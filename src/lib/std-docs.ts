@@ -2,11 +2,13 @@
  * Tài liệu chuẩn dự án người dùng nạp một lần trên máy: Pipe Support Standard và Piping Material Specification.
  * PDF giữ lại trên máy để dựng đúng trang bản vẽ khi bấm; không gửi đi đâu.
  */
-import { StdLibrary, getPdf, savePdf, saveStd, stdPack } from '@/lib/db';
+import { StdLibrary, getStd, savePdf, saveStd, stdPack } from '@/lib/db';
 import { buildPipingSpec, isPipingSpec } from '@/lib/piping-class';
 import { closeSession, openPdf, readPageText } from '@/lib/pdf-session';
-import { ensurePage } from '@/lib/prepare';
-import { StdPage, buildSupportStandard, decodeSupport, isSupportStandard } from '@/lib/support-standard';
+import { ensureStdPage } from '@/lib/prepare';
+import { builtinReady, ensureBuiltinStd, isBuiltinRev } from '@/lib/std-builtin';
+import { BadCode, hostedOk } from '@/lib/std-pages';
+import { StdPage, buildSupportStandard, decodeSupport, isSupportStandard, latestRev } from '@/lib/support-standard';
 import type { IsoSheet } from '@/lib/iso-parser';
 import { classOfLine } from '@/lib/piping-class';
 
@@ -33,6 +35,13 @@ export async function importStandard(file: File, onProgress: (pct: number, text:
     if (pages.some((p) => p.toks.some((t) => /^TP-[A-Z]{3,4}-\d{2}-/.test(t.s)))) return null;
     const id: StdId | null = isSupportStandard(pages) ? 'SUP' : isPipingSpec(pages) ? 'PMS' : null;
     if (!id) return null;
+    // Đúng Rev đã bóc sẵn trong app: giữ số liệu của app, chỉ lưu PDF để xem bản vẽ khi mất mạng
+    if (isBuiltinRev(id, latestRev(pages.slice(0, 1))) && builtinReady(id)) {
+      closeSession();
+      await savePdf(stdPack(id), file);
+      await ensureBuiltinStd(await getStd());
+      return id;
+    }
     for (let i = 4; i <= doc.numPages; i++) {
       await read(i);
       if (i % 5 === 0 || i === doc.numPages) onProgress(Math.round((i / doc.numPages) * 95), `${STD_NAME[id]}: trang ${i}/${doc.numPages}`);
@@ -66,11 +75,15 @@ export function stdPagesFor(sheets: IsoSheet[], frames: string[], std: StdLibrar
   return [...out.values()];
 }
 
-export async function prepareStd(list: { id: StdId; page: number }[], signal: AbortSignal): Promise<void> {
+export async function prepareStd(list: { id: StdId; page: number }[], std: StdLibrary, signal: AbortSignal): Promise<void> {
   for (const { id, page } of list) {
     if (signal.aborted) return;
-    if (!(await getPdf(stdPack(id)))) continue;
-    await ensurePage(stdPack(id), page, false);
+    try {
+      await ensureStdPage(id, page, hostedOk(std, id));
+    } catch (e) {
+      // Mất mạng hoặc mã sai: thôi, trang nào bấm tới sẽ báo lại
+      if (e instanceof BadCode || !navigator.onLine) return;
+    }
     await new Promise((r) => setTimeout(r, 30));
   }
 }

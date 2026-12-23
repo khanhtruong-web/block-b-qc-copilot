@@ -180,6 +180,23 @@ export interface PipeSupportRecord {
   sourcePage: number;
   verified?: boolean;
   frame?: SupportFrame;
+  /** số liệu trên tờ Special Pipe Support Detail */
+  sps?: SpsDetail;
+}
+
+export interface SpsDetail {
+  /** các tờ sau của cùng mã, nếu có */
+  sheets?: number[];
+  drawingNo: string;
+  rev: string;
+  /** các ống nằm trên support */
+  lines: { no: string; line: string; calc: string }[];
+  /** Material list: qty là số tấm, hoặc chiều dài cắt (mm) nếu là thép hình và ống */
+  materials: { no: string; desc: string; mat: string; qty: string; kg: string }[];
+  totalKg?: number;
+  levels: string[];
+  existing: string[];
+  notes: string[];
 }
 
 export interface JuniorTrapAlert {

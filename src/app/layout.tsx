@@ -1,9 +1,15 @@
 import type { Metadata, Viewport } from 'next';
+import { COPYRIGHT, OWNER } from '@/lib/about';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Block B Piping QC – P02-A, P05-A',
   description: 'Kiểm line check P02-A và reinstatement P05-A bằng cách bấm trên bản vẽ ISO.',
+  applicationName: 'Block B Piping QC',
+  authors: [{ name: OWNER }],
+  creator: OWNER,
+  publisher: OWNER,
+  other: { copyright: COPYRIGHT },
   robots: { index: false, follow: false },
   icons: {
     icon: [
@@ -23,8 +29,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 5,
-  userScalable: true,
+  maximumScale: 1,
   viewportFit: 'cover',
   themeColor: '#0F172A',
 };

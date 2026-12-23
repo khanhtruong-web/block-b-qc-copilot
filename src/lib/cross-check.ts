@@ -2,6 +2,7 @@
  * Đối chiếu chéo hồ sơ trong một gói Test Pack: ISO ↔ P-05A ↔ BOM ↔ P&ID ↔ P01-A ↔ Support schedule.
  * Kết quả là nghi vấn hồ sơ để chủ đầu tư hỏi nhà thầu, không phải kết luận lỗi thi công.
  */
+import { FarSupport, findSupport, lineKey, spsHasLine } from '@/lib/sps';
 import { BomRow, IsoSheet, IsoSpot, lockStateOf } from '@/lib/iso-parser';
 import { NO_STD, StdLibrary } from '@/lib/db';
 import { PackContext, flangeFacts, inch, isoKey } from '@/lib/iso-checks';
@@ -24,7 +25,7 @@ export interface Finding {
   otherPage?: number;
 }
 
-export function buildContext(pack: TestPackData, std: StdLibrary = NO_STD): PackContext {
+export function buildContext(pack: TestPackData, std: StdLibrary = NO_STD, far?: Map<string, FarSupport>): PackContext {
   const pidLocks: PackContext['pidLocks'] = new Map();
   for (const p of pack.pids) for (const v of p.lockingValves) if (!pidLocks.has(v.tag)) pidLocks.set(v.tag, { state: v.state, pidNo: p.pidNo });
   const valveTypes: PackContext['valveTypes'] = new Map();
@@ -35,6 +36,7 @@ export function buildContext(pack: TestPackData, std: StdLibrary = NO_STD): Pack
     std,
     flanges: pack.flanges,
     supports: new Map(pack.supports.map((s) => [s.tag, s])),
+    far,
     pidLocks,
     isA12: pack.cover.pipeSpecs.includes('A12') || pack.isos.some((i) => /-A12/.test(i.lineNo)),
   };
@@ -129,6 +131,22 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
     const lostSup = sh.spots
       .filter((q) => q.kind === 'SUPPORT' && /-(STD|SPS)-/.test(q.tag ?? ''))
       .filter((s) => !known[s.tag!] && !known[s.tag!.replace(/[.-]\d+$/, '')] && !ctx.supports.has(s.tag!));
+    const strangers = new Set<string>();
+    for (const s of sh.spots) {
+      const rec = s.kind === 'SUPPORT' && /-SPS-/.test(s.tag ?? '') ? findSupport(ctx.supports, s.tag) : undefined;
+      if (!rec?.sps || strangers.has(rec.tag) || spsHasLine(rec.sps, sh.lineNo) !== false) continue;
+      strangers.add(rec.tag);
+      add({
+        id: `sps-${rec.tag}`,
+        level: 'CONFIRM',
+        group: 'Support',
+        title: `${key}: tờ ${rec.tag} không ghi line ${lineKey(sh.lineNo)}`,
+        detail: `Bản vẽ SPS liệt kê: ${rec.sps.lines.map((l) => l.line).join(', ')}. Xác nhận support này có tính cho ống của ISO không.`,
+        clause: 'P02-A 2.07',
+        spotId: s.id,
+        otherPage: rec.sourcePage,
+      });
+    }
     if (Object.keys(known).length && lostSup.length)
       add({
         id: 'sup',

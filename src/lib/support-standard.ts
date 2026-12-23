@@ -4,6 +4,7 @@
  *  - Quy tắc lắp của từng họ support, diễn giải từ bản vẽ chuẩn.
  *  - Bóc mục lục và bảng kích thước từ file PDF. Bản N01 đã bóc sẵn ở public/std; bản vẽ gốc thì người dùng tự nạp.
  */
+import { CODE_FIELDS, MATERIAL_CODE } from '@/data/support-codes';
 import type { Tok } from '@/lib/iso-parser';
 
 export type WeldRule = 'WELD' | 'FREE' | 'BOLT' | 'PIPE' | 'NONE';
@@ -38,6 +39,8 @@ export interface SupportItem {
   slope?: boolean;
   ori?: string;
   gap?: string;
+  /** cỡ ống làm trunnion (ô thứ hai của mã VA-11, 16, 23…) */
+  trunnion?: string;
   member?: string;
   mat?: string;
 }
@@ -122,21 +125,35 @@ export function decodeSupport(text: string): SupportItem | null {
   m = s.match(FRAME);
   if (m) return { std: `${m[2]}-CL150-HD`, family: m[2], raw: m[0], nps: m[1], h: m[3] ? Number(m[3]) : undefined, mat: /CS/.test(m[4]) ? 'CS' : undefined };
   m = s.match(TRUNNION);
-  if (m) return { std: `VA-${m[4]}`, family: `VA${m[4]}`, raw: m[0], nps: m[1], ori: m[5].split('-').pop() };
+  if (m) return { std: `VA-${m[4]}`, family: `VA${m[4]}`, raw: m[0], nps: m[1], trunnion: m[2], ori: m[5].split('-').pop() };
   m = s.match(OTHER);
   if (!m || !/^(GU|CL|SH|VA|PL|BR|LG|FL|SP)$/.test(m[2])) return null;
   const parts = m[4].split('-').filter(Boolean);
   const item: SupportItem = { std: `${m[2]}-${m[3]}`, family: `${m[2]}${m[3]}`, raw: m[0], nps: m[1] };
   if (m[2] === 'GU') {
-    item.member = parts[0];
-    item.h = Number(parts[1]) || undefined;
+    const plain = !/^(20|28)$/.test(m[3]);
+    item.member = plain ? parts[0] : undefined;
+    item.h = (plain && Number(parts[1])) || undefined;
     if (/^(37|38)$/.test(m[3])) item.gap = parts.length >= 6 ? `ngang ${parts[4]} mm, đứng ${parts[5]} mm` : undefined;
-    else if (parts.length >= 3) item.gap = `${parts[parts.length - 1]} mm`;
+    else if (/^(40|41)$/.test(m[3])) item.gap = parts.length >= 4 ? `ngang ${parts[2]} mm, dọc ${parts[3]} mm` : undefined;
+    else if (plain && parts.length >= 3) item.gap = `${parts[parts.length - 1]} mm`;
   } else if (m[2] === 'SH') {
     item.h = Number(parts[0]) || undefined;
     item.ori = parts[parts.length - 1];
   }
   return item;
+}
+
+/** Từng ô trong mã hàng, theo EXAMPLE ITEM CODE trên bản vẽ của loại đó */
+export function codeFields(item: SupportItem): [string, string][] {
+  const labels = CODE_FIELDS[item.family];
+  const tail = item.raw.split(/(?:GU|CL|SH|VA|PL|BR|LG)-?\d{2}-?/)[1];
+  if (!labels || !tail) return [];
+  return tail
+    .split('-')
+    .filter(Boolean)
+    .slice(0, labels.length)
+    .map((v, i) => [labels[i], /^Vật liệu/.test(labels[i]) && MATERIAL_CODE[v] ? `${v} (${MATERIAL_CODE[v]})` : v]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -160,9 +177,21 @@ export interface SupportStandard {
   /** mã → tiêu đề và các trang bản vẽ */
   index: Record<string, { title: string; pages: number[] }>;
   dims: Record<string, DimTable>;
-  /** bảng có sẵn trong app, chưa kèm PDF bản vẽ */
+  /** số liệu bóc sẵn trong app, không phải đọc từ PDF người dùng nạp */
   builtin?: boolean;
+  v?: number;
+  sections?: StdSection[];
+  comments?: StdComments;
 }
+
+/** Các trang chung không thuộc riêng một mã */
+export interface StdSection {
+  title: string;
+  pages: number[];
+}
+
+/** Trang → ý kiến COMPANY ghi trên bản Code 2 */
+export type StdComments = Record<string, string[]>;
 
 const CODE_RE = /\b((?:VA|GU|CL|SH|SP|PL|BR|LG)-\d{1,2}|(?:A0[123]|G0[257]|R03)-(?:2000M(?:-FP)?|2420)|(?:FA|FGR|FG|FR)-CL150-HD)(?![\w])/g;
 
@@ -225,6 +254,11 @@ export function parseDims(p: StdPage): DimTable | null {
   return Object.keys(rows).length ? { page: p.page, cols: cols.map((c) => c.name), rows } : null;
 }
 
+/** Rev mới nhất trong bảng Rev ở trang bìa (J01 < K01 < L01 < N01 < N02) */
+export function latestRev(first: StdPage[]): string {
+  return first.flatMap((p) => p.toks).map((t) => t.s).filter((x) => /^[JKLMNSZ]\d\d$/.test(x)).sort().pop() ?? '';
+}
+
 export function isSupportStandard(first: StdPage[]): boolean {
   return first.some((p) => p.toks.some((t) => /PQ-CP[A-Z][0O]-PIP-STD-MPC-00003/.test(t.s)));
 }
@@ -250,7 +284,7 @@ export function buildSupportStandard(pages: StdPage[], fileName: string): Suppor
     const n = sheet1 ? titleOf(sheet1).match(/SHT\.?\s*0?(\d+) OF/i)?.[1] : undefined;
     for (let k = 1; k < Number(n ?? 1); k++) if (!taken.has(e.pages[0] - 1) && e.pages[0] > 1) e.pages.unshift(e.pages[0] - 1);
   }
-  const rev = pages[0]?.toks.find((t) => /^N\d\d$/.test(t.s))?.s ?? '';
+  const rev = latestRev(pages.slice(0, 1));
   return { id: 'SUP', docNo: 'PQ-CPC0-PIP-STD-MPC-00003-00', rev, fileName, pages: pages.length, loadedAt: new Date().toISOString(), index, dims };
 }
 

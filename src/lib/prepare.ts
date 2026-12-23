@@ -2,9 +2,10 @@
  * Dựng sẵn ảnh bản vẽ để ra công trường mở tức thì, không cần PDF và không cần mạng.
  * Chạy nền từng trang một; trang inspector đang mở luôn được ưu tiên.
  */
-import { PageImage, getImage, getPdf, listImagePages, saveImage, saveSheets } from '@/lib/db';
+import { PageImage, getImage, getPdf, listImagePages, saveImage, saveSheets, stdPack } from '@/lib/db';
 import { IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
 import { readPageText, renderPage, sessionFor } from '@/lib/pdf-session';
+import { hostedPage } from '@/lib/std-pages';
 import { TestPackData } from '@/types/qc';
 
 let urgent = 0;
@@ -52,6 +53,15 @@ export async function ensurePage(packId: string, page: number, isIso: boolean): 
   } finally {
     urgent--;
   }
+}
+
+/**
+ * Một trang của tài liệu chuẩn: ảnh đã lưu, rồi PDF người dùng nạp, rồi ảnh trên máy chủ.
+ * null: máy không có PDF và cũng chưa có mã đội.
+ */
+export async function ensureStdPage(doc: 'SUP' | 'PMS', page: number, hosted: boolean): Promise<PageImage | null> {
+  const local = await ensurePage(stdPack(doc), page, false);
+  return local?.image ?? (hosted ? hostedPage(doc, page) : null);
 }
 
 export function pagesToPrepare(pack: TestPackData): { page: number; iso: boolean }[] {

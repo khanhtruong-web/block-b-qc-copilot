@@ -4,6 +4,7 @@ import { PARSER_VERSION, PageTokens, packTokens } from '@/lib/page-text';
 import { PageText, PositionedItem, openPdf, readPageText } from '@/lib/pdf-session';
 import { runTrapEngine } from '@/lib/rules-engine';
 import { VALVE_CODE_RE, classOfLine } from '@/lib/piping-class';
+import { parseSps, withSps } from '@/lib/sps';
 import { parseSchedule } from '@/lib/support-schedule';
 import {
   FlangeJointRecord,
@@ -495,13 +496,13 @@ export function summarizeIso(sheet: IsoSheet, rawText: string): IsoDrawingSummar
 }
 
 function parseSupportPages(
-  spsPages: { pno: number; text: string }[],
+  spsPages: { pno: number; text: string; pt: PageText }[],
   stdPages: PageText[]
 ): PipeSupportRecord[] {
   const out: PipeSupportRecord[] = [];
   const seen = new Set<string>();
 
-  for (const { pno, text } of spsPages) {
+  for (const { pno, text, pt } of spsPages) {
     const t = norm(text);
     const mTag = t.match(/(XP[A-Z0-9]{2,5}-SPS-\d+(?:\.\d+)?)/);
     const tag = mTag ? mTag[1] : `SPS-Page-${pno}`;
@@ -509,7 +510,8 @@ function parseSupportPages(
     const lineNo = mLine ? mLine[1].replace(/\s+/g, '') : '';
     const mDatum = t.match(/DATUM\s+E\s*(\d+)\s+N\s*(\d+)\s+U\s*(\d+)/);
     const isGre = lineNo.includes('A10') || lineNo.includes('A12');
-    out.push({
+    const detail = parseSps(pt);
+    const rec: PipeSupportRecord = {
       tag,
       lineNo,
       category: 'PIPING_SPS',
@@ -528,7 +530,14 @@ function parseSupportPages(
       hasMasticWeepHoleRule: t.toUpperCase().includes('WEEP HOLES'),
       remarks: '',
       sourcePage: pno,
-    });
+    };
+    const full = detail ? withSps(rec, detail) : rec;
+    const first = out.find((r) => r.tag === full.tag);
+    if (first) {
+      if (first.sps) first.sps.sheets = [...(first.sps.sheets ?? []), pno];
+      continue;
+    }
+    out.push(full);
   }
 
   for (const pt of stdPages) {
@@ -639,7 +648,7 @@ export async function parsePages(
   const boltPages: { pno: number; items: PositionedItem[]; text: string }[] = [];
   const llPages: PageText[] = [];
   const pidPages: { pt: PageText; text: string; lines: string[] }[] = [];
-  const spsPages: { pno: number; text: string }[] = [];
+  const spsPages: { pno: number; text: string; pt: PageText }[] = [];
   const stdPages: PageText[] = [];
   const supportPages: Record<string, number> = {};
   const sheets: IsoSheet[] = [];
@@ -676,7 +685,7 @@ export async function parsePages(
       sheets.push(sheet);
       isos.push(summarizeIso(sheet, rawText));
     }
-    if (cat === 'SUPPORT_SPS') spsPages.push({ pno: i, text: rawText });
+    if (cat === 'SUPPORT_SPS') spsPages.push({ pno: i, text: rawText, pt });
     if (cat === 'SUPPORT_STD') stdPages.push(pt);
     if (cat === 'SUPPORT_SPS' || cat === 'SUPPORT_STD')
       for (const tag of rawText.match(/XP[A-Z0-9]{2,5}-(?:STD|SPS|ANC)-\d+(?:[.-]\d+)?/g) || []) supportPages[tag] ??= i;

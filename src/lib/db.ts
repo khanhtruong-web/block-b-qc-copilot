@@ -239,17 +239,6 @@ export async function getStd(): Promise<StdLibrary> {
   return { sup: rows.find((r): r is SupportStandard => r.id === 'SUP') ?? null, pms: rows.find((r): r is PipingSpec => r.id === 'PMS') ?? null };
 }
 
-/** Bảng support 00003-00 có sẵn trong app: chép vào máy ở lần mở đầu tiên để dùng khi mất mạng */
-export async function ensureBuiltinStd(): Promise<StdLibrary> {
-  const have = await getStd();
-  if (have.sup) return have;
-  const r = await fetch('/std/sup-00003-00-N01.json');
-  if (!r.ok) return have;
-  const sup = { ...((await r.json()) as SupportStandard), builtin: true };
-  await saveStd(sup);
-  return { ...have, sup };
-}
-
 export async function deleteStd(id: 'SUP' | 'PMS'): Promise<void> {
   await withStore(STORES.STD, 'readwrite', (s) => s.delete(id));
   await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(stdPack(id)));

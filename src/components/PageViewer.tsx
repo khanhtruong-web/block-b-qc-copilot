@@ -23,6 +23,10 @@ interface Props {
   onPage: (n: number, query?: string) => void;
   onStd: (doc: StdDoc, page: number) => void;
   onIso: (iso: string, spotId?: string) => void;
+  /** link sang trang của gói khác trên máy */
+  onFar: (page: number, packId: string) => void;
+  /** đang xem trang của gói không phải gói đang kiểm */
+  guest?: boolean;
   onPidFlow: (t: PidExplorerTarget) => void;
   onClose: () => void;
 }
@@ -39,7 +43,7 @@ const GROUPS: { label: string; cats: string[] }[] = [
 ];
 
 /** Xem các trang không phải ISO: P&ID, bản vẽ support, line list, biểu mẫu. Bấm vào chữ nào cũng tra chéo được. */
-export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onStd, onIso, onPidFlow, onClose }: Props) {
+export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onStd, onIso, onFar, guest, onPidFlow, onClose }: Props) {
   const draw = useRef<DrawingHandle>(null);
   const [loaded, setLoaded] = useState<{ page: number; image: PageImage } | null>(null);
   const [error, setError] = useState<{ page: number; text: string } | null>(null);
@@ -109,6 +113,7 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
   const follow = (l: LookupLink) => {
     if (l.std) onStd(l.std.doc, l.std.page);
     else if (l.iso) onIso(l.iso, l.spot);
+    else if (l.page && l.packId) onFar(l.page, l.packId);
     else if (l.page) onPage(l.page, l.query);
   };
 
@@ -139,6 +144,7 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
           <ChevronRight className="h-6 w-6" />
         </button>
       </header>
+      {guest && <p className="bg-amber-300 px-3 py-2 text-sm font-bold text-slate-950">Trang này của gói {pack.cover.testPackNo}, không phải gói đang kiểm.</p>}
       <div className="relative min-h-0 flex-1 bg-slate-300">
         {image ? (
           <DrawingCanvas

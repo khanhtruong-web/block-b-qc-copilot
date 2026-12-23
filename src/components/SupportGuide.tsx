@@ -1,16 +1,42 @@
 'use client';
 
-import { ClipboardList, Search } from 'lucide-react';
+import { ClipboardList, Images, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import SpsCard from '@/components/SpsCard';
 import { WELD_LABEL } from '@/components/iso/SpecBlock';
+import { Fold, LazyList } from '@/components/ui';
+import { sizeText } from '@/data/support-codes';
 import type { StdDoc } from '@/lib/lookup';
-import { SUPPORT_FAMILIES, SupportStandard, WeldRule, decodeSupport, familyOf } from '@/lib/support-standard';
+import type { FarSupport } from '@/lib/sps';
+import { SUPPORT_FAMILIES, SupportStandard, WeldRule, codeFields, decodeSupport, familyOf } from '@/lib/support-standard';
+import type { PipeSupportRecord } from '@/types/qc';
 
 interface Props {
   std: SupportStandard | null;
   onStd: (doc: StdDoc, page: number) => void;
   onOps: (code: string) => void;
+  packNo: string;
+  sps: PipeSupportRecord[];
+  far?: Map<string, FarSupport>;
+  onSps: (page: number, packId?: string) => void;
 }
+
+const FAMILY: { title: string; re: RegExp }[] = [
+  { title: 'Kẹp ống GRE (A, G, R)', re: /^(A0|G0|R0)/ },
+  { title: 'Khung mặt bích GRE (F)', re: /^F/ },
+  { title: 'Guide, stop, hold down (GU)', re: /^GU/ },
+  { title: 'Shoe (SH)', re: /^SH/ },
+  { title: 'Trunnion, wear pad, lug (VA, LG)', re: /^(VA|LG)/ },
+  { title: 'Clamp, rod, U-bolt (CL)', re: /^CL/ },
+  { title: 'Khung thép (SP)', re: /^SP/ },
+  { title: 'I-Rod, PTFE, doubler plate (PL)', re: /^PL/ },
+  { title: 'Bracing cho nhánh nhỏ (BR)', re: /^BR/ },
+];
+
+/** Trang đầu của 10 tờ Pictorial Selection Chart */
+const PICTURES = 38;
+
+const flat = (s: string) => s.toUpperCase().replace(/[\s"“”-]/g, '');
 
 const GROUP: { title: string; note: string; codes: string[] }[] = [
   { title: 'Kẹp ống GRE', note: 'Có tấm lót cao su hoặc PVC 3 mm, thép không chạm ống', codes: ['A01', 'A02', 'A03', 'G02', 'G05', 'G07', 'R03'] },
@@ -26,58 +52,193 @@ const RULE_TITLE: Partial<Record<WeldRule, string>> = {
   BOLT: 'Bắt bulong vào thép đỡ',
 };
 
-/** Tra loại support: gõ mã hàng trên tem hoặc trong BOM, xem quy tắc hàn và mở bản vẽ chuẩn */
-export default function SupportGuide({ std, onStd, onOps }: Props) {
+function StdRow({ code, title, pages, onOpen }: { code?: string; title: string; pages: number[]; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="flex min-h-12 w-full items-center gap-2 py-1.5 text-left text-sm active:bg-slate-100">
+      {code && <span className="min-w-16 shrink-0 text-base font-bold text-sky-900">{code}</span>}
+      <span className={`min-w-0 flex-1 ${code ? '' : 'text-base font-bold text-sky-900'}`}>{title}</span>
+      {pages.length > 1 && <span className="shrink-0 text-xs text-slate-600">{pages.length} tờ</span>}
+    </button>
+  );
+}
+
+function SpsRow({ rec, from, onOpen }: { rec: PipeSupportRecord; from?: string; onOpen: (page: number) => void }) {
+  const [on, setOn] = useState(false);
+  return (
+    <details open={on} onToggle={(e) => setOn(e.currentTarget.open)}>
+      <summary className="flex min-h-13 cursor-pointer items-center gap-2 py-2 text-sm">
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-bold text-slate-950">{rec.tag}</span>
+          <span className="block truncate text-slate-700">{from ? `Ở gói ${from}` : rec.sps?.lines.map((l) => l.line).join(', ') || rec.lineNo}</span>
+        </span>
+      </summary>
+      {on && (
+        <div className="pb-3">
+          {[rec.sourcePage, ...(rec.sps?.sheets ?? [])].map((n, i, all) => (
+            <button key={n} type="button" onClick={() => onOpen(n)} className="mr-2 mb-3 h-12 rounded-lg bg-sky-900 px-4 text-base font-bold text-white">
+              Mở bản vẽ SPS{all.length > 1 ? ` tờ ${i + 1}` : ''}
+            </button>
+          ))}
+          <SpsCard rec={rec} />
+        </div>
+      )}
+    </details>
+  );
+}
+
+/** Tra loại support: gõ mã hàng trên tem, mã loại, hoặc số SPS; xem quy tắc hàn và mở bản vẽ */
+export default function SupportGuide({ std, onStd, onOps, packNo, sps, far, onSps }: Props) {
   const [text, setText] = useState('');
   const item = useMemo(() => (text.trim() ? decodeSupport(text) : null), [text]);
   const fam = item && familyOf(item);
-  const page = item && std?.index[item.std]?.pages[0];
-  const q = text.trim().toUpperCase().replace(/[\s-]/g, '');
-  const matches = useMemo(
-    () => (std ? Object.entries(std.index).filter(([c, e]) => !q || `${c}${e.title}`.toUpperCase().replace(/[\s-]/g, '').includes(q)) : []),
-    [std, q]
-  );
+  const entry = item && std?.index[item.std];
+  const fields = item ? codeFields(item) : [];
+  const q = flat(text.trim());
+  const all = useMemo(() => Object.entries(std?.index ?? {}), [std]);
+  const hits = useMemo(() => {
+    if (q.length < 2) return null;
+    const near = sps.filter((r) => flat(r.tag).includes(q));
+    const others = [...(far?.values() ?? [])].filter((f) => flat(f.rec.tag).includes(q) && !near.some((r) => r.tag === f.rec.tag));
+    return { near, others, std: all.filter(([c, e]) => flat(`${c}${e.title}`).includes(q)) };
+  }, [q, sps, far, all]);
 
   return (
     <div className="space-y-3" data-testid="support-guide">
       <section className="rounded-xl border border-slate-300 bg-white p-3">
         <label className="block text-sm font-bold" htmlFor="sup-code">
-          Gõ mã trên tem hoặc trong BOM
+          Gõ mã trên tem, mã trong BOM hoặc số SPS
         </label>
         <div className="relative mt-1">
           <Search className="absolute top-3.5 left-3 h-5 w-5 text-slate-500" aria-hidden />
-          <input id="sup-code" value={text} onChange={(e) => setText(e.target.value)} placeholder="10-FGR-CL150-HD-280-CS" autoCapitalize="characters" autoCorrect="off" spellCheck={false} className="h-12 w-full rounded-lg border border-slate-400 pr-3 pl-10 text-base" />
+          <input id="sup-code" value={text} onChange={(e) => setText(e.target.value)} placeholder="28-GU37-6-50-15-25-3-3" autoCapitalize="characters" autoCorrect="off" spellCheck={false} className="h-12 w-full rounded-lg border border-slate-400 pr-3 pl-10 text-base" />
         </div>
-        {item && fam && (
+        {!q && std && (
+          <button type="button" onClick={() => onStd('SUP', PICTURES)} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-slate-400 text-base font-bold text-sky-900">
+            <Images className="h-5 w-5" aria-hidden /> Không biết mã? Xem bảng hình
+          </button>
+        )}
+        {item && (
           <div className="mt-2 rounded-lg bg-slate-100 p-3 text-sm" data-testid="support-decoded">
-            <p className="text-base font-bold">{fam.name}</p>
+            <p className="text-base font-bold">{fam ? fam.name : (entry?.title ?? item.std)}</p>
             <p>
-              Ống {item.nps}&quot;{item.h ? `, chiều cao H ${item.h} mm` : ''}
-              {item.gap ? `, khe ${item.gap}` : ''}
+              {sizeText(item)}
+              {item.h && !fields.length ? `, chiều cao H ${item.h} mm` : ''}
               {item.series ? `, kẹp cho ống ${item.series}` : ''}
-              {item.slope !== undefined ? `, ${item.slope ? 'ống có độ dốc' : 'ống không dốc'}` : ''}
-              {item.ori ? `, hướng ${item.ori}` : ''}
+              {item.slope !== undefined && !fields.length ? `, ${item.slope ? 'ống có độ dốc' : 'ống không dốc'}` : ''}
+              {item.ori && !fields.length ? `, hướng ${item.ori}` : ''}
             </p>
-            <p className="mt-1 flex flex-wrap items-center gap-2">
-              <span className={`rounded px-2 py-0.5 text-xs font-bold ${WELD_LABEL[fam.weld].c}`}>{WELD_LABEL[fam.weld].t}</span>
-              {fam.role}. {fam.weldText}.
-            </p>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              {fam.checks.map((c) => (
-                <li key={c.id}>
-                  {c.text}
-                  {c.expect ? <b> ({c.expect})</b> : null}
+            {fields.length > 0 && (
+              <dl className="mt-2 divide-y divide-slate-300 border-y border-slate-300" data-testid="code-fields">
+                {fields.map(([k, v]) => (
+                  <div key={k} className="flex items-baseline justify-between gap-3 py-1.5">
+                    <dt>{k}</dt>
+                    <dd className="shrink-0 text-base font-bold">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {fam && (
+              <>
+                <p className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className={`rounded px-2 py-0.5 text-xs font-bold ${WELD_LABEL[fam.weld].c}`}>{WELD_LABEL[fam.weld].t}</span>
+                  {fam.role}. {fam.weldText}.
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {fam.checks.map((c) => (
+                    <li key={c.id}>
+                      {c.text}
+                      {c.expect ? <b> ({c.expect})</b> : null}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {entry
+              ? entry.pages.map((n, i) => (
+                  <button key={n} type="button" onClick={() => onStd('SUP', n)} className={`mt-2 mr-2 h-12 rounded-lg px-4 text-base font-bold ${i ? 'border border-slate-400 bg-white text-sky-900' : 'bg-sky-900 text-white'}`}>
+                    {i ? `Tờ ${i + 1}` : `Mở bản vẽ ${item.std}`}
+                  </button>
+                ))
+              : std && <p className="mt-2 font-bold text-red-800">Mã {item.std} không có trong {std.docNo || 'Pipe Support Standard'}.</p>}
+          </div>
+        )}
+        {hits && !item && (
+          <div className="mt-2" data-testid="support-hits">
+            <ul className="divide-y divide-slate-200">
+              {hits.near.map((r) => (
+                <li key={r.tag}>
+                  <SpsRow rec={r} onOpen={(n) => onSps(n)} />
+                </li>
+              ))}
+              {hits.others.map((f) => (
+                <li key={f.rec.tag}>
+                  <SpsRow rec={f.rec} from={f.packNo} onOpen={(n) => onSps(n, f.packId)} />
+                </li>
+              ))}
+              {hits.std.map(([c, e]) => (
+                <li key={c}>
+                  <StdRow code={c} title={e.title} pages={e.pages} onOpen={() => onStd('SUP', e.pages[0])} />
                 </li>
               ))}
             </ul>
-            {page ? (
-              <button type="button" onClick={() => onStd('SUP', page)} className="mt-2 h-11 rounded-lg bg-sky-900 px-4 font-bold text-white">
-                Mở bản vẽ chuẩn {item.std}
-              </button>
-            ) : (
-              std && <p className="mt-2 font-bold text-red-800">Mã {item.std} không có trong {std.docNo || 'Pipe Support Standard'}.</p>
+            {!hits.near.length && !hits.others.length && !hits.std.length && (
+              <p className="text-sm font-bold text-slate-800">{/SPS|^\d{5}/.test(q) ? 'Chưa có tờ SPS này. SPS nằm trong gói test pack: nạp gói có support đó là tra được.' : 'Không có mã nào khớp.'}</p>
             )}
           </div>
+        )}
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-slate-300 bg-white" data-testid="sps-list">
+        <div className="px-3 py-3">
+          <h3 className="text-base font-bold">SPS, support làm riêng</h3>
+          <p className="text-sm text-slate-700">
+            {sps.length ? `${sps.length} tờ Special Pipe Support Detail đọc từ gói ${packNo}. Loại này không có trong 00003-00.` : 'Không có trong 00003-00. Nạp gói test pack thì app tự đọc các tờ Special Pipe Support Detail của gói đó.'}
+          </p>
+        </div>
+        {sps.length > 0 && (
+          <Fold title="Danh sách SPS của gói" count={sps.length}>
+            <LazyList
+              className="divide-y divide-slate-200"
+              items={sps}
+              render={(r) => (
+                <li key={r.tag}>
+                  <SpsRow rec={r} onOpen={(n) => onSps(n)} />
+                </li>
+              )}
+            />
+          </Fold>
+        )}
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-slate-300 bg-white" data-testid="std-list">
+        <div className="px-3 py-3">
+          <h3 className="text-base font-bold">Bản vẽ chuẩn 00003-00</h3>
+          <p className="text-sm text-slate-700">{std ? `Rev ${std.rev || '?'}, ${all.length} loại support, ${std.pages} trang. Bấm vào mã để mở bản vẽ.` : 'Đang tải bảng support. Cần mạng ở lần mở đầu tiên.'}</p>
+        </div>
+        {FAMILY.map((f) => {
+          const list = all.filter(([c]) => f.re.test(c));
+          return list.length ? (
+            <Fold key={f.title} title={f.title} count={list.length}>
+              <ul className="divide-y divide-slate-200">
+                {list.map(([c, e]) => (
+                  <li key={c}>
+                    <StdRow code={c} title={e.title} pages={e.pages} onOpen={() => onStd('SUP', e.pages[0])} />
+                  </li>
+                ))}
+              </ul>
+            </Fold>
+          ) : null;
+        })}
+        {std?.sections && (
+          <Fold title="Phần chung và bảng tra" count={std.sections.length}>
+            <ul className="divide-y divide-slate-200">
+              {std.sections.map((x) => (
+                <li key={x.title}>
+                  <StdRow title={x.title} pages={x.pages} onOpen={() => onStd('SUP', x.pages[0])} />
+                </li>
+              ))}
+            </ul>
+          </Fold>
         )}
       </section>
 
@@ -137,25 +298,6 @@ export default function SupportGuide({ std, onStd, onOps }: Props) {
           </ul>
         </section>
       ))}
-
-      <section className="rounded-xl border border-slate-300 bg-white">
-        <div className="px-3 pt-3">
-          <h3 className="text-base font-bold">Mục lục bản vẽ chuẩn</h3>
-          <p className="text-sm text-slate-700">
-            {std ? `${std.docNo} Rev ${std.rev || '?'}, ${matches.length} loại${q ? ' khớp chữ đang gõ' : ''}` : 'Chưa nạp Pipe Support Standard 00003-00. Vào mục Gói, phần “Tài liệu chuẩn” để nạp.'}
-          </p>
-        </div>
-        <ul className="mt-1 divide-y divide-slate-200">
-          {matches.map(([c, e]) => (
-            <li key={c} className="[contain-intrinsic-size:auto_48px] [content-visibility:auto]">
-              <button type="button" onClick={() => onStd('SUP', e.pages[0])} className="flex min-h-12 w-full items-center gap-2 px-3 py-1.5 text-left text-sm">
-                <span className="w-28 shrink-0 font-bold text-sky-900">{c}</span>
-                <span className="min-w-0 flex-1">{e.title}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
 
       <button type="button" onClick={() => onOps('')} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-400 bg-white text-sm font-bold">
         <ClipboardList className="h-5 w-5" /> Mở bảng OPS Findings (cần mạng)

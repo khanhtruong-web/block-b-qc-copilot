@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Box as Cube, Check, ChevronLeft, ChevronRight, FileText, GitCompareArrows, ScanLine, TriangleAlert, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { BandRow, BoltColourRow, SpecBlock, SupportCard, SupportFacts } from '@/components/iso/SpecBlock';
+import { BandRow, BoltColourRow, OpenPage, SpecBlock, SupportCard, SupportFacts } from '@/components/iso/SpecBlock';
 import { Fold } from '@/components/ui';
 import PhotoStrip from '@/components/iso/PhotoStrip';
 import { BoltColour, boltColour } from '@/data/colour-codes';
@@ -94,7 +94,7 @@ interface PanelProps {
   onStep: (d: 1 | -1) => void;
   onPick: (id: string) => void;
   onPunch: () => void;
-  onOpenPage: (page: number, query?: string) => void;
+  onOpenPage: OpenPage;
   onMap3d: () => void;
   photos: PhotoInfo[];
   /** kết quả ghi ở Rev cũ của ISO, chỉ để biết */
@@ -190,7 +190,7 @@ export default function SpotPanel(p: PanelProps) {
             </details>
           ))}
 
-          <SupportFacts spot={spot} sheet={sheet} ctx={ctx} onStd={p.onStd} />
+          <SupportFacts spot={spot} sheet={sheet} ctx={ctx} onStd={p.onStd} onPage={p.onOpenPage} />
           {facts && <FlangeStrip facts={facts} hue={boltHue} />}
           {specBad && spec}
           {band && <BandRow band={band} />}
@@ -240,7 +240,7 @@ export default function SpotPanel(p: PanelProps) {
         <div className="border-t border-slate-300">
           {spot.kind === 'SUPPORT' && (
             <Fold title="Kích thước và bản vẽ support">
-              <SupportCard spot={spot} sheet={sheet} ctx={ctx} onStd={p.onStd} />
+              <SupportCard spot={spot} sheet={sheet} ctx={ctx} onStd={p.onStd} onPage={p.onOpenPage} />
             </Fold>
           )}
           {!specBad && (specs.length > 0 || (needPms && !ctx.std.pms)) && <div className="border-b border-slate-300 px-3 pb-3">{spec}</div>}

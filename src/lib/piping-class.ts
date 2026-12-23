@@ -4,7 +4,7 @@
  * rồi so vật tư trong BOM ISO: có đúng loại class cho phép hay không.
  */
 import type { Tok } from '@/lib/iso-parser';
-import type { StdPage, Verified } from '@/lib/support-standard';
+import { StdComments, StdPage, StdSection, Verified, latestRev } from '@/lib/support-standard';
 
 export type ClassSection = 'PIPE' | 'FITTINGS' | 'VALVES' | 'FLANGES' | 'GASKETS' | 'BOLTING';
 
@@ -33,6 +33,15 @@ export interface PipingClass {
   maxBarg: number;
   pages: number[];
   rows: ClassRow[];
+  corrosion?: string;
+  trim?: string;
+  design?: string;
+  stress?: string;
+  /** [nhiệt độ °C, áp suất barg] theo từng cột của bảng P–T */
+  pt?: [string[], string[]];
+  /** dải cỡ ống của class, nguyên văn */
+  range?: string;
+  hold?: boolean;
 }
 
 export interface PipingSpec {
@@ -43,6 +52,12 @@ export interface PipingSpec {
   pages: number;
   loadedAt: string;
   classes: Record<string, PipingClass>;
+  builtin?: boolean;
+  v?: number;
+  /** Appendix 5: số ghi chú → nội dung */
+  notes?: Record<string, string>;
+  sections?: StdSection[];
+  comments?: StdComments;
 }
 
 /** File gốc dùng bảng mã Windows-1252: dấu ngoặc và gạch nối nằm ở vùng ký tự điều khiển */
@@ -115,7 +130,7 @@ export function buildPipingSpec(pages: StdPage[], fileName: string): PipingSpec 
     const h = (s: string) => p.toks.find((t) => t.s === s && t.y > label.y + 60 && t.y < label.y + 140);
     const [notes, nps, sch, ends, codeCol] = [h('NOTES'), h('NPS'), h('SCH/RAT'), h('ENDS'), h('ITEM CODE')];
     if (!notes || !nps || !sch || !ends || !codeCol) continue;
-    const body = p.toks.filter((t) => t.y > nps.y + 4 && t.y < p.h * 0.905 && t.s.trim()).sort((a, b) => a.y - b.y || a.x - b.x);
+    const body = p.toks.filter((t) => t.y > nps.y + 4 && t.y < p.h * 0.94 && !/^(CONFIDENTIAL|PQPOC\. The|The Receiving|Page \d)/.test(t.s) && t.s.trim()).sort((a, b) => a.y - b.y || a.x - b.x);
     const col = (t: Tok): 'item' | 'notes' | 'nps' | 'sch' | 'ends' | 'desc' | 'code' | 'rev' =>
       t.x >= codeCol.x - 9
         ? /^N\d\d$/.test(t.s) || t.x > codeCol.x + 40
@@ -170,10 +185,10 @@ export function buildPipingSpec(pages: StdPage[], fileName: string): PipingSpec 
   for (const c of Object.values(classes))
     for (const r of c.rows) {
       if (r.sec !== 'VALVES' || r.code) continue;
-      const m = r.desc.match(/^(.*\S)\s+(V[A-Z]{1,2}-\d+[A-Z0-9-]*)$/);
-      if (m) [r.desc, r.code] = [m[1], m[2]];
+      const m = r.desc.match(/^(.*\S)\s+(V[A-Z]{1,2}-\d+[A-Z0-9-]*)(\s+[A-Z ]+)?$/);
+      if (m) [r.desc, r.code] = [`${m[1]}${m[3] ?? ''}`, m[2]];
     }
-  const rev = pages.slice(0, 3).flatMap((p) => p.toks).find((t) => /^N\d\d$/.test(t.s))?.s ?? '';
+  const rev = latestRev(pages.slice(0, 1));
   return { id: 'PMS', docNo: 'PQ-CPC0-PIP-SPC-MPC-00002-00', rev, fileName, pages: pages.length, loadedAt: new Date().toISOString(), classes };
 }
 
@@ -203,7 +218,7 @@ export function classOfRow(row: { code: string }, line: string): string {
   return row.code.match(/^([A-Z][A-Z0-9]{1,5})\//)?.[1] ?? classOfLine(line);
 }
 
-export const VALVE_CODE_RE = /\b(VBI|VNI|VGL|VB|VW|VG|VC|VN|VD)-(\d{2,3})((?:N|-(?:ED|FB|HP|HT|M|MO|LT|WO|N))*)(?![\d])/;
+export const VALVE_CODE_RE = /\b(VBI|VNI|VGL|VB|VW|VG|VC|VN|VD)-(\d{1,3})((?:N|-(?:ED|FB|HP|HT|M|MO|LT|WO|N))*)(?![\d])/;
 
 /** Loại van theo Valve Material Specification 00001-00 mục 5.0 */
 export const VALVE_TYPE: Record<string, { vi: string; en: RegExp }> = {
@@ -261,6 +276,9 @@ export function checkValve(row: BomLike, spec: PipingSpec | null, cls: string, p
   const same = valves.filter((r) => r.code === code);
   const size = sizeOf(row.ns);
   if (!same.length) {
+    // Ví dụ A10 thiếu VC-158 16": COMPANY đã ghi ý kiến trên bản Code 2, chưa phải lỗi của ISO
+    const said = c.pages.flatMap((p) => (spec.comments?.[p] ?? []).map((t) => ({ p, t }))).find((x) => x.t.includes(code));
+    if (said) return [...out, { level: 'WARN', text: `${code} chưa có trong class ${cls} của Rev ${spec.rev}, COMPANY đã ghi ý kiến`, detail: said.t, page: said.p }];
     const alike = valves.filter((r) => r.code.startsWith(`${code.split('-')[0]}-`) && fits(r, size)).map((r) => r.code);
     out.push({ level: 'NG', text: `${code} không có trong class ${cls}`, detail: alike.length ? `Class ${cls} cho phép: ${[...new Set(alike)].join(', ')}.` : `Class ${cls} không có loại này ở cỡ ${row.ns}".`, page: valves[0]?.page });
     return out;

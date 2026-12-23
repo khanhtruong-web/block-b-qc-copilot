@@ -2,12 +2,16 @@
 
 import dynamic from 'next/dynamic';
 import { BookOpen, ClipboardCheck, FileText, FolderOpen, Route, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import PackTab, { PrepState } from '@/components/PackTab';
 import type { ScanTarget } from '@/components/ScanPanel';
 import type { PunchSeed } from '@/components/iso/IsoViewer';
 import { PHASE_LINE, PhaseSwitch } from '@/components/ui';
 import { Finding, buildContext, crossCheck, warmChecks } from '@/lib/cross-check';
+import { APP_VERSION, COPYRIGHT } from '@/lib/about';
+import { farSupports, upgradeSps } from '@/lib/sps';
+import { ensureBuiltinStd } from '@/lib/std-builtin';
+import { applyCode, codeInUrl, hasCode, teamLink, watchCode } from '@/lib/std-pages';
 import {
   DEFAULT_SETTINGS,
   IsoMarks,
@@ -19,7 +23,6 @@ import {
   deletePunchItem,
   deleteStd,
   deleteTestPack,
-  ensureBuiltinStd,
   getAllA12Records,
   getAllPunchItems,
   getAllTestPacks,
@@ -28,6 +31,7 @@ import {
   getPdf,
   getSheets,
   getStd,
+  getText,
   listImagePages,
   listPdfIds,
   listPhotos,
@@ -47,7 +51,7 @@ import {
 import { EMPTY_CONTEXT, Phase, isoKey } from '@/lib/iso-checks';
 import type { IsoSheet } from '@/lib/iso-parser';
 import type { StdDoc } from '@/lib/lookup';
-import { PARSER_VERSION } from '@/lib/page-text';
+import { PARSER_VERSION, unpack } from '@/lib/page-text';
 import { closeSession } from '@/lib/pdf-session';
 import { pagesToPrepare, preparePack, settled } from '@/lib/prepare';
 import { packProgress, sheetProgress, warmProgress } from '@/lib/progress';
@@ -73,7 +77,7 @@ type Tab = 'PACK' | 'ISO' | 'CHECK' | 'LOOKUP' | 'REPORT';
 /** Mỗi lớp phủ là một bước trong lịch sử, nên nút Back của Android đóng đúng lớp trên cùng */
 type Layer =
   | { t: 'iso'; iso: string; spot?: string; n: number }
-  | { t: 'page'; page: number; query?: string }
+  | { t: 'page'; page: number; query?: string; packId?: string }
   | { t: 'std'; doc: StdDoc; page: number }
   | { t: 'scan'; target?: ScanTarget }
   | { t: 'punch'; seed: PunchSeed }
@@ -114,6 +118,8 @@ function writeUi(patch: { packId?: string; phase?: Phase }): void {
   }
 }
 
+const NO_SHEETS: IsoSheet[] = [];
+
 export default function QcCopilotApp() {
   const [booted, setBooted] = useState(false);
   const [tab, setTab] = useState<Tab>('PACK');
@@ -134,6 +140,8 @@ export default function QcCopilotApp() {
   const [punches, setPunches] = useState<PunchItem[]>([]);
   const [a12, setA12] = useState<A12CoatingRecord[]>([]);
   const [std, setStd] = useState<StdLibrary>(NO_STD);
+  /** máy đã có mã đội, mở được bản vẽ chuẩn trên máy chủ */
+  const coded = useSyncExternalStore(watchCode, hasCode, () => false);
   const [photos, setPhotos] = useState<PhotoInfo[]>([]);
 
   const [busy, setBusy] = useState<{ pct: number; text: string } | null>(null);
@@ -143,7 +151,9 @@ export default function QcCopilotApp() {
   const serial = useRef(0);
   const reparsed = useRef(new Set<string>());
 
-  const ctx = useMemo(() => (active ? buildContext(active, std) : EMPTY_CONTEXT), [active, std]);
+  const activeId = active?.id;
+  const far = useMemo(() => farSupports(packs.filter((p) => p.id !== activeId)), [packs, activeId]);
+  const ctx = useMemo(() => (active ? buildContext(active, std, far) : EMPTY_CONTEXT), [active, std, far]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const mine = useMemo(() => punches.filter((p) => p.packId === active?.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [punches, active]);
   const report = useMemo(
@@ -284,6 +294,7 @@ export default function QcCopilotApp() {
       setPunches(await getAllPunchItems());
       setStd(await getStd());
       await select(got.pack);
+      await fillSps([got.pack]);
       if (got.note) setMessage(got.note);
       setToast(`Đã nạp gói ${got.pack.cover.testPackNo}.`);
     } catch (e) {
@@ -346,6 +357,55 @@ export default function QcCopilotApp() {
     if (active?.id === id && left[0]) await activate(left[0]);
   };
 
+  /** Gói lưu từ bản app trước: đọc thêm số liệu các tờ SPS từ lớp chữ đã có trên máy */
+  const fillSps = useCallback(async (list: TestPackData[]) => {
+    for (const old of list) {
+      const next = await upgradeSps(old, async (page) => {
+        const t = await getText(old.id, page);
+        return t && { w: t.w, h: t.h, toks: unpack(t) };
+      });
+      if (!next) continue;
+      await saveTestPack(next);
+      setPacks((all) => all.map((x) => (x === old ? next : x)));
+      setActive((a) => (a === old ? next : a));
+    }
+  }, []);
+
+  /** Mở bằng link đội (…/#k=MÃ): nhớ mã vào máy rồi bỏ khỏi thanh địa chỉ */
+  const readTeamLink = useCallback(async () => {
+    const code = codeInUrl();
+    if (code) {
+      history.replaceState(history.state, '', '/');
+      try {
+        await applyCode(code);
+        setToast('Đã mở khoá bản vẽ chuẩn 00003-00 và 00002-00 trên máy này.');
+      } catch (e) {
+        setMessage(`Link đội chưa dùng được: ${errorText(e)}`);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const on = () => {
+      readTeamLink().catch(() => undefined);
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, [readTeamLink]);
+
+  const shareLink = async () => {
+    const url = teamLink();
+    try {
+      if (navigator.share) await navigator.share({ title: 'Block B Piping QC', text: 'App line check và reinstatement Block B', url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setToast('Đã chép link đội.');
+      }
+    } catch (e) {
+      if ((e as { name?: string }).name !== 'AbortError') setToast(`Không chia sẻ được. Link: ${url}`);
+    }
+  };
+
   /* ---------- Khởi động ---------- */
   const first = useRef(true);
   useEffect(() => {
@@ -358,20 +418,26 @@ export default function QcCopilotApp() {
       if (ui.phase) setPhaseState(ui.phase);
       setOnline(navigator.onLine);
       setInstalled(window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as { standalone?: boolean }).standalone));
+      readTeamLink().catch(() => undefined);
       if (location.search) history.replaceState({ qc: 0 }, '', '/');
       const [p, pl, r, ids, lib] = await Promise.all([getAllTestPacks(), getAllPunchItems(), getAllA12Records(), listPdfIds(), getStd()]);
       setStd(lib);
-      if (!lib.sup) ensureBuiltinStd().then(setStd).catch(() => undefined);
       setPacks(p);
       setPunches(pl);
       setA12(r);
       setPdfIds(ids);
       const start = p.find((x) => x.id === ui.packId) ?? p[0];
       if (start) await select(start);
+      await fillSps(p);
     })()
       .catch((e: unknown) => setMessage(`Không đọc được dữ liệu trên máy: ${errorText(e)}`))
       .finally(() => setBooted(true));
-  }, [select]);
+  }, [select, fillSps, readTeamLink]);
+
+  // Số liệu 00003-00, 00002-00 bóc sẵn: tải lần đầu, và tải thêm phần đi kèm mã đội ngay khi máy có mã
+  useEffect(() => {
+    if (booted) ensureBuiltinStd(std).then(setStd).catch(() => undefined);
+  }, [booted, coded, online, std]);
 
   useEffect(() => {
     const net = () => setOnline(navigator.onLine);
@@ -455,13 +521,13 @@ export default function QcCopilotApp() {
     (async () => {
       const { prepareStd, stdPagesFor } = await import('@/lib/std-docs');
       const frames = active.supports.map((s) => s.supportCode.match(/SP-\d+/)?.[0] ?? '').filter(Boolean);
-      await prepareStd(stdPagesFor(await getSheets(active.id), frames, std), ac.signal);
+      await prepareStd(stdPagesFor(await getSheets(active.id), frames, std), std, ac.signal);
       if (ac.signal.aborted) return;
       const { preloadOcr } = await import('@/lib/ocr');
       await preloadOcr();
     })().catch(() => undefined);
     return () => ac.abort();
-  }, [packReady, active, std]);
+  }, [packReady, active, std, coded]);
 
   // Giữ màn hình sáng khi đang đọc PDF hoặc dựng bản vẽ
   const working = importing || Boolean(hasPdf && prep && !prep.error && prep.done < prep.total);
@@ -550,6 +616,7 @@ export default function QcCopilotApp() {
     })?.isoDrawing;
   };
   const openStd = (doc: StdDoc, page: number) => push({ t: 'std', doc, page });
+  const openPage = (page: number, query?: string, packId?: string) => push({ t: 'page', page, query, packId: packId === activeId ? undefined : packId });
   const openMap3d = (target: Map3DTarget) => push({ t: 'map3d', target });
 
   const openCount = mine.filter((p) => p.status === 'OPEN').length;
@@ -589,12 +656,14 @@ export default function QcCopilotApp() {
             message={message}
             findings={findings}
             std={std}
+            coded={coded}
+            onShareLink={shareLink}
             onStd={openStd}
             onDeleteStd={async (id) => {
-              if (!window.confirm('Xoá file PDF và bản vẽ của tài liệu chuẩn này khỏi máy? Muốn xem lại phải nạp lại file PDF.')) return;
+              if (!window.confirm('Xoá bản vẽ đã lưu của tài liệu này để nhẹ máy? Bảng tra vẫn giữ, bản vẽ sẽ tải lại khi bấm mở.')) return;
               closeSession();
               await deleteStd(id);
-              setStd(id === 'SUP' ? await ensureBuiltinStd() : await getStd());
+              setStd(await ensureBuiltinStd(await getStd()));
               setPdfIds(await listPdfIds());
             }}
             settings={settings}
@@ -621,7 +690,7 @@ export default function QcCopilotApp() {
             }}
             onShare={share}
             onFinding={openFinding}
-            onPage={(page, query) => push({ t: 'page', page, query })}
+            onPage={openPage}
             onIsoTab={() => go('ISO')}
             onMap3d={openMap3d}
             onPack={(p) => {
@@ -662,6 +731,9 @@ export default function QcCopilotApp() {
             onOpenOpsFindings={(code) => push({ t: 'ops', code })}
             std={std}
             onStd={openStd}
+            coded={coded}
+            far={far}
+            onPage={openPage}
           />
         )}
         {booted && tab === 'REPORT' && (
@@ -692,6 +764,13 @@ export default function QcCopilotApp() {
             onMap3d={() => openMap3d({ kind: 'pack', code: active?.cover.testPackNo ?? '' })}
           />
         )}
+        {booted && (
+          <footer className="px-3 py-5 text-center text-xs text-slate-600" data-testid="copyright">
+            {COPYRIGHT}
+            <br />
+            Block B Piping QC {APP_VERSION}
+          </footer>
+        )}
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-300 bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Chức năng">
@@ -714,6 +793,27 @@ export default function QcCopilotApp() {
         if (l.t === 'pid') return <PidExplorerDrawer key={key} open onClose={back} baseUrl={settings.pidExplorerUrl} target={l.target} packNo={active?.cover.testPackNo ?? ''} />;
         if (l.t === 'ops') return <OpsFindingsDrawer key={key} open onClose={back} baseUrl={settings.opsFindingsUrl} targetCode={l.code} />;
         if (l.t === 'std') return <StdViewer key={key} std={std} doc={l.doc} page={l.page} onPage={(page) => swap({ ...l, page })} onClose={back} />;
+        if (l.t === 'page') {
+          const other = l.packId ? packs.find((x) => x.id === l.packId) : undefined;
+          const pack = other ?? active;
+          return pack ? (
+            <PageViewer
+              key={key}
+              pack={pack}
+              sheets={other ? NO_SHEETS : sheets}
+              ctx={other ? buildContext(other, std) : ctx}
+              page={l.page}
+              query={l.query}
+              onPage={(page, query) => swap({ t: 'page', page, query, packId: l.packId })}
+              onStd={openStd}
+              onIso={(iso, spot) => swap({ t: 'iso', iso, spot, n: ++serial.current })}
+              onFar={(page, packId) => push({ t: 'page', page, packId })}
+              guest={Boolean(other)}
+              onPidFlow={(target) => push({ t: 'pid', target })}
+              onClose={back}
+            />
+          ) : null;
+        }
         if (!active) return null;
         if (l.t === 'punch') return <PunchModal key={key} pack={active} inspector={settings.inspectorName} seed={l.seed} onSave={savePunch} onClose={back} />;
         if (l.t === 'scan')
@@ -727,22 +827,6 @@ export default function QcCopilotApp() {
               onKeep={(iso, spot, photo, text) => {
                 addPhoto(iso, spot, photo, text).catch(failSave);
               }}
-              onClose={back}
-            />
-          );
-        if (l.t === 'page')
-          return (
-            <PageViewer
-              key={key}
-              pack={active}
-              sheets={sheets}
-              ctx={ctx}
-              page={l.page}
-              query={l.query}
-              onPage={(page, query) => swap({ t: 'page', page, query })}
-              onStd={openStd}
-              onIso={(iso, spot) => swap({ t: 'iso', iso, spot, n: ++serial.current })}
-              onPidFlow={(target) => push({ t: 'pid', target })}
               onClose={back}
             />
           );
@@ -781,7 +865,7 @@ export default function QcCopilotApp() {
             onStd={openStd}
             onGo={(iso, spot) => swap({ t: 'iso', iso, spot, n: ++serial.current })}
             onPunch={(seed) => push({ t: 'punch', seed })}
-            onOpenPage={(page, query) => push({ t: 'page', page, query })}
+            onOpenPage={openPage}
             onMap3d={openMap3d}
             onBack={back}
           />

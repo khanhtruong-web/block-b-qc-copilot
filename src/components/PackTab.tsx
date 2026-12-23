@@ -3,6 +3,7 @@
 import { AlertTriangle, FileUp, Route, Share2, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 import AiPanel from '@/components/AiPanel';
+import StdDocs from '@/components/StdDocs';
 import { Bar, Fold, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
 import type { StdLibrary } from '@/lib/db';
@@ -28,6 +29,8 @@ interface Props {
   message: string;
   findings: Finding[];
   std: StdLibrary;
+  coded: boolean;
+  onShareLink: () => void;
   onStd: (doc: StdDoc, page: number) => void;
   onDeleteStd: (id: StdDoc) => void;
   settings: AppSettings;
@@ -299,35 +302,7 @@ export default function PackTab(p: Props) {
         </section>
       )}
 
-      <section className="mt-2 border-y border-slate-300 bg-white" data-testid="std-docs">
-        <div className="px-3 pt-3">
-          <h2 className="text-base font-bold">Tài liệu chuẩn</h2>
-          <p className="text-sm text-slate-700">Bảng lực siết 50010-00, yêu cầu van 00001-00 và loại support 00003-00 có sẵn trong app. File PDF dưới đây nạp bằng nút nạp gói, một lần cho mỗi máy; ai nhận .qcpack thì có sẵn.</p>
-        </div>
-        <ul className="divide-y divide-slate-200">
-          {(
-            [
-              ['SUP', 'Pipe Support Standard (STD 00003-00)', p.std.sup ? `Rev ${p.std.sup.rev || '?'} · ${Object.keys(p.std.sup.index).length} loại support${p.std.sup.builtin ? ', có sẵn trong app. Nạp thêm PDF nếu muốn xem bản vẽ' : ''}` : '', 'Để biết loại support, hàn hay không hàn, kích thước'],
-              ['PMS', 'Piping Material Specification (SPC 00002-00)', p.std.pms ? `Rev ${p.std.pms.rev || '?'} · ${Object.keys(p.std.pms.classes).length} piping class` : '', 'Để kiểm loại van, gasket, bulong theo class'],
-            ] as const
-          ).map(([id, title, have, why]) => {
-            const file = Boolean(have) && !(id === 'SUP' && p.std.sup?.builtin);
-            return (
-            <li key={id} className="flex items-center">
-              <button type="button" disabled={!file} onClick={() => p.onStd(id, 1)} className="min-h-15 min-w-0 flex-1 px-3 py-2 text-left text-sm">
-                <span className={`block text-base font-bold ${file ? 'text-sky-900' : ''}`}>{title}</span>
-                <span className={`block ${have ? 'text-slate-700' : 'text-amber-900'}`}>{have || `Chưa nạp. ${why}`}</span>
-              </button>
-              {file && (
-                <button type="button" onClick={() => p.onDeleteStd(id)} aria-label={`Xoá ${title}`} className="flex h-15 w-14 shrink-0 items-center justify-center text-slate-600">
-                  <Trash2 className="h-5 w-5" />
-                </button>
-              )}
-            </li>
-            );
-          })}
-        </ul>
-      </section>
+      <StdDocs std={p.std} pdfIds={p.pdfIds} coded={p.coded} onStd={p.onStd} onDelete={p.onDeleteStd} onShareLink={p.onShareLink} />
     </div>
   );
 }

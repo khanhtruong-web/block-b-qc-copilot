@@ -8,7 +8,8 @@ import { IsoSheet, IsoSpot, LOCK_TEXT, Tok, lockStateOf } from '@/lib/iso-parser
 import { PageTokens } from '@/lib/page-text';
 import { SpecVerdict, VALVE_CODE_RE, classOfLine, explainValveCode } from '@/lib/piping-class';
 import { fieldChecks } from '@/lib/spec-check';
-import { TestPackData } from '@/types/qc';
+import { findSupport, spsHasLine } from '@/lib/sps';
+import { PipeSupportRecord, TestPackData } from '@/types/qc';
 
 export type StdDoc = 'SUP' | 'PMS';
 
@@ -19,6 +20,8 @@ export interface LookupLink {
   iso?: string;
   spot?: string;
   std?: { doc: StdDoc; page: number };
+  /** trang nằm trong gói khác trên máy */
+  packId?: string;
 }
 
 export interface LookupResult {
@@ -184,21 +187,39 @@ function aboutValve(env: LookupEnv, tag: string): LookupResult {
   return r;
 }
 
+export function spsFacts(rec: PipeSupportRecord): [string, string][] {
+  const d = rec.sps;
+  if (!d) return [];
+  return ([
+    ['Bản vẽ', `${d.drawingNo} Rev ${d.rev || '?'}`],
+    ['Ống trên support', d.lines.map((l) => l.line).join('; ')],
+    ['Cao độ', d.levels.join(', ')],
+    ['Gắn vào', d.existing.join(', ')],
+  ] as [string, string][]).filter(([, v]) => v);
+}
+
 function aboutSupport(env: LookupEnv, tag: string): LookupResult {
   const { ctx, sheets, pack } = env;
   const r = empty(tag, 'Support');
-  const rec = ctx.supports.get(tag);
+  const near = findSupport(ctx.supports, tag);
+  const far = near ? undefined : ctx.far?.get(tag);
+  const rec = near ?? far?.rec;
   const on = sheets.flatMap((s) => s.spots.filter((q) => q.kind === 'SUPPORT' && q.tag === tag).map((q) => ({ s, q })));
   if (rec) {
     const f = rec.frame;
-    r.facts.push(['Khung', rec.supportCode]);
+    if (!rec.sps) r.facts.push(['Khung', rec.supportCode]);
     if (rec.memberSizes.length) r.facts.push(['Thép', rec.memberSizes.join(' · ')]);
     if (f) r.facts.push(['L / L1 / H / H1', [f.L, f.L1, f.H, f.H1].map((x) => x ?? '–').join(' / ')]);
     if (rec.datum) r.facts.push(['Toạ độ', `E ${rec.datum.east} · N ${rec.datum.north} · EL ${rec.datum.vertical}`]);
     if (rec.orientation) r.facts.push(['Nhìn về hướng', rec.orientation]);
     if (rec.weldTarget) r.facts.push(['Hàn vào', rec.weldTarget]);
     if (rec.remarks) r.facts.push(['Ghi chú', rec.remarks]);
-    r.links.push({ label: rec.category === 'STD' ? 'Dòng trong Support schedule' : 'Bản vẽ SPS', page: rec.sourcePage, query: tag });
+    if (rec.sps) {
+      r.facts.push(...spsFacts(rec));
+      r.kind = 'Support đặc biệt (SPS)';
+    }
+    if (far) r.verdicts.push({ level: 'WARN', text: `Gói này không kèm tờ SPS, app lấy từ gói ${far.packNo}` });
+    r.links.push({ label: rec.category === 'STD' ? 'Dòng trong Support schedule' : 'Mở bản vẽ SPS', page: rec.sourcePage, query: rec.category === 'STD' ? tag : undefined, packId: far?.packId });
     const std = rec.supportCode.match(/SP-\d+/)?.[0];
     const page = std && ctx.std.sup?.index[std]?.pages[0];
     if (page) r.links.push({ label: `Bản vẽ chuẩn ${std}`, std: { doc: 'SUP', page } });
@@ -206,7 +227,14 @@ function aboutSupport(env: LookupEnv, tag: string): LookupResult {
   else r.verdicts.push({ level: /-ANC-/.test(tag) ? 'INFO' : 'WARN', text: /-ANC-/.test(tag) ? 'Loại ANC gắn thẳng vào kết cấu có sẵn, không có khung riêng' : 'Gói không kèm bản vẽ của support này' });
   for (const { s, q } of on) {
     r.links.push({ label: `Tới support trên ISO ${isoKey(s.isoDrawing)}`, iso: s.isoDrawing, spot: q.id });
-    if (rec?.lineNo && !rec.lineNo.includes(shortLine(s.lineNo))) r.verdicts.push({ level: 'NG', text: `Support schedule ghi cho line ${shortLine(rec.lineNo)}, ISO là ${shortLine(s.lineNo)}` });
+    const listed = rec?.sps ? spsHasLine(rec.sps, s.lineNo) : undefined;
+    if (rec?.sps)
+      r.verdicts.push(
+        listed === false
+          ? { level: 'WARN', text: `Tờ SPS không ghi line ${shortLine(s.lineNo)} của ISO ${isoKey(s.isoDrawing)}`, detail: 'Hỏi nhà thầu support này có tính cho ống của ISO không.' }
+          : { level: 'OK', text: `Tờ SPS có ghi line của ISO ${isoKey(s.isoDrawing)}` }
+      );
+    else if (rec?.lineNo && !rec.lineNo.includes(shortLine(s.lineNo))) r.verdicts.push({ level: 'NG', text: `Support schedule ghi cho line ${shortLine(rec.lineNo)}, ISO là ${shortLine(s.lineNo)}` });
     else if (rec) r.verdicts.push({ level: 'OK', text: `Line khớp giữa ISO ${isoKey(s.isoDrawing)} và bản vẽ support` });
   }
   if (!on.length) r.verdicts.push({ level: 'NG', text: 'Có trong hồ sơ support nhưng không thấy trên ISO nào của gói' });

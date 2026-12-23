@@ -4,6 +4,7 @@
  *  - các mục phải kiểm ở P02-A (trước thử áp) hoặc P05-A (re-instatement)
  * Số mục theo form ITR P02-A / P05-A Rev 00; viện dẫn theo quy trình 50006, 50009, 50010.
  */
+import { FarSupport, findSupport } from '@/lib/sps';
 import { VALVE_POINTS, ValveType, bodyBolt, needsGear } from '@/data/valve-standard';
 import { Band, bandOf, boltColour, serviceOfLine } from '@/data/colour-codes';
 import { METALLIC_TORQUE_TABLE, MetallicTorqueRow } from '@/data/project-standards';
@@ -50,6 +51,8 @@ export interface PackContext {
   lines: Map<string, LineListItem>;
   std: StdLibrary;
   isA12: boolean;
+  /** tờ SPS ở các gói khác trên máy */
+  far?: Map<string, FarSupport>;
 }
 
 export const EMPTY_CONTEXT: PackContext = { flanges: [], supports: new Map(), pidLocks: new Map(), valveTypes: new Map(), lines: new Map(), std: { sup: null, pms: null }, isA12: false };
@@ -403,7 +406,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
     }
 
     case 'SUPPORT': {
-      const rec = spot.tag ? ctx.supports.get(spot.tag) : undefined;
+      const rec = findSupport(ctx.supports, spot.tag) ?? ctx.far?.get(spot.tag ?? '')?.rec;
       const ori = spot.lines.find((l) => /ORI/i.test(l))?.replace(/^ORI\s*=?-?\s*/i, '');
       const note = spot.lines.filter((l) => /NOT WELD|SECONDARY|GUIDE|WING PLATE|SITE CONDITION|INSTALL|DIRECTION/.test(l)).join(' ');
       const spring = /SPRING/.test(desc);
@@ -414,6 +417,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
         rec?.supportCode && !/Special/.test(rec.supportCode) ? `khung ${rec.supportCode}` : '',
         ori ? `hướng ${ori}` : '',
         rec?.weldTarget && rec.category === 'STD' ? `khung hàn vào ${rec.weldTarget}` : '',
+        rec?.sps ? [`thép ${rec.memberSizes.join(', ')}`, ...rec.sps.levels, rec.sps.existing.length ? `gắn vào ${rec.sps.existing.join(', ')}` : ''].filter(Boolean).join(' · ') : '',
       ]
         .filter(Boolean)
         .join(' · ');
@@ -423,7 +427,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
           clause,
           text: p02 ? `Đúng loại, đúng vị trí${spot.tag ? ` – ${spot.tag}` : ''}` : 'Đúng loại, còn đủ và nguyên vẹn sau thử áp',
           expect: where || undefined,
-          ref: p02 ? 'ISO, Support schedule' : `${P009} §5.3`,
+          ref: p02 ? (rec?.sps ? `ISO, bản vẽ ${rec.tag} Rev ${rec.sps.rev || '?'}` : 'ISO, Support schedule') : `${P009} §5.3`,
         },
       ];
       items.forEach(({ item }, i) => {
@@ -441,7 +445,12 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
       if (p02) {
         list.push(
           { id: 'temp', clause, text: 'Support tạm đã được thay bằng support dự án trước khi thử áp', ref: `${P006} §6.2`, critical: lineGre },
-          { id: 'weld', clause: '1.04', text: 'Mối hàn khung vào kết cấu hoàn tất, đạt ngoại quan' }
+          {
+            id: 'weld',
+            clause: '1.04',
+            text: 'Mối hàn khung vào kết cấu hoàn tất, đạt ngoại quan',
+            expect: rec?.sps ? ['Hàn góc ≥ 0,7 × bề dày mỏng nhất và ≥ 6 mm, trừ chỗ bản vẽ ghi khác (SPS Note 3)', ...rec.sps.notes].join('. ') : undefined,
+          }
         );
       } else {
         list.push(

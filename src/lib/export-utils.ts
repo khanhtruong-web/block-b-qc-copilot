@@ -1,3 +1,5 @@
+import { APP_VERSION, COPYRIGHT, OWNER } from '@/lib/about';
+import { findSupport } from '@/lib/sps';
 import { boltColour } from '@/data/colour-codes';
 import { P02A_CHECKLIST_ITEMS, P05A_CHECKLIST_ITEMS } from '@/data/project-standards';
 import { Finding } from '@/lib/cross-check';
@@ -42,6 +44,16 @@ export function saveBlob(blob: Blob, name: string): void {
   a.remove();
   // Safari cần thời gian đọc blob trước khi thu hồi
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Thư viện ghi Excel đặt sẵn phông Calibri; đổi sang Arial như mọi hồ sơ khác của app */
+function inArial(XLSX: typeof import('xlsx'), file: ArrayBuffer): BlobPart {
+  const zip = XLSX.CFB.read(new Uint8Array(file), { type: 'array' });
+  const styles = XLSX.CFB.find(zip, '/xl/styles.xml');
+  if (!styles) return file;
+  const xml = new TextDecoder().decode(new Uint8Array(styles.content as unknown as ArrayLike<number>));
+  styles.content = new TextEncoder().encode(xml.replace(/Calibri/g, 'Arial')) as unknown as typeof styles.content;
+  return XLSX.CFB.write(zip, { fileType: 'zip', type: 'array', compression: true } as Parameters<typeof XLSX.CFB.write>[1]) as BlobPart;
 }
 
 export async function exportExcel(d: ReportData): Promise<void> {
@@ -156,7 +168,7 @@ export async function exportExcel(d: ReportData): Promise<void> {
         .filter((s) => s.kind === 'SUPPORT')
         .map((s) => {
           const items = supportItems(s, sh).flatMap(({ item }) => (item ? [item] : []));
-          const rec = s.tag ? d.ctx.supports.get(s.tag) : undefined;
+          const rec = findSupport(d.ctx.supports, s.tag);
           const st = (ph: Phase) => WORD[statusOf(planOf(sh, ph, d.ctx).get(s.id), liveMark(d.marks[sh.isoDrawing]?.[ph]?.[s.id], sh))];
           const bad = specGroups(s, sh, d.ctx).flatMap((g) => g.list.filter((v) => v.level === 'NG' || v.level === 'WARN').map((v) => v.text));
           return {
@@ -166,7 +178,7 @@ export async function exportExcel(d: ReportData): Promise<void> {
             Function: items.map((i) => familyOf(i)?.name ?? '').join('; '),
             Weld: items.map((i) => { const f = familyOf(i); return f ? weld[f.weld] : ''; }).join('; '),
             'H mm': items.map((i) => i.h ?? '').join('; '),
-            Frame: rec?.supportCode ?? '',
+            Frame: rec?.sps ? `SPS ${rec.sps.drawingNo} Rev ${rec.sps.rev}: ${rec.memberSizes.join(', ')}` : (rec?.supportCode ?? ''),
             'Cần làm rõ': bad.join('; '),
             'P02-A': st('P02'),
             'P05-A': st('P05'),
@@ -188,7 +200,21 @@ export async function exportExcel(d: ReportData): Promise<void> {
     [5, 14, 14, 60, 80, 22, 10]
   );
 
-  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  const { sup, pms } = d.ctx.std;
+  add(
+    'About',
+    [
+      { Item: 'Bản quyền', Value: COPYRIGHT },
+      { Item: 'App', Value: `Block B Piping QC ${APP_VERSION}` },
+      { Item: 'Lập lúc', Value: when(new Date().toISOString()) },
+      { Item: 'Pipe Support Standard', Value: sup ? `${sup.docNo} Rev ${sup.rev}` : '' },
+      { Item: 'Piping Material Specification', Value: pms ? `${pms.docNo} Rev ${pms.rev}` : '' },
+    ],
+    [32, 60]
+  );
+  wb.Props = { Title: `${d.pack.cover.testPackNo} QC Report`, Author: OWNER, Company: OWNER };
+
+  const out = inArial(XLSX, XLSX.write(wb, { bookType: 'xlsx', type: 'array', Props: wb.Props }) as ArrayBuffer);
   saveBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${d.pack.cover.testPackNo}_QC_Report.xlsx`);
 }
 
@@ -197,6 +223,11 @@ function evidenceText(e?: ClauseEvidence): string {
   const left = e.total - e.done - e.ng;
   return `ISO: ${e.done}/${e.total} OK${e.ng ? `, ${e.ng} NOT OK` : ''}${left ? `, ${left} chưa kiểm` : ''}`;
 }
+
+/** Cửa sổ báo cáo là trang riêng nên phải khai lại phông cho máy không có Arial */
+const ARIAL = ([400, 700] as const)
+  .flatMap((w) => (['latin', 'vietnamese'] as const).map((s) => `@font-face{font-family:Arial;font-weight:${w};src:${w === 400 ? "local('Arial')" : "local('Arial Bold')"},url('${typeof location === 'undefined' ? '' : location.origin}/fonts/arimo-${s}-${w}-normal.woff2') format('woff2');${s === 'vietnamese' ? 'unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB' : ''}}`))
+  .join('');
 
 /** Bố cục theo form ITR gốc: Item – mô tả – OK – N/A – PL no. */
 export function reportHtml(d: ReportData, phase: Phase, shots: { url: string; name: string; note: string }[] = []): string {
@@ -218,6 +249,7 @@ export function reportHtml(d: ReportData, phase: Phase, shots: { url: string; na
   const title = phase === 'P02' ? 'Pre-Test Check Sheet' : 'Re-Instatement Certificate';
   const c = pack.cover;
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.testPackNo)} ${phase === 'P02' ? 'P02-A' : 'P05-A'}</title><style>
+${ARIAL}
 *{font-family:Arial,Helvetica,sans-serif;box-sizing:border-box}body{margin:12mm;color:#111;font-size:11pt}h1{font-size:13pt;text-align:center;margin:0}h2{font-size:12pt;margin:16px 0 4px}
 table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid #333;padding:4px 6px;vertical-align:top;text-align:left}th{background:#e5e7eb}.nw{white-space:nowrap}.n{width:44px;font-weight:bold}.c{text-align:center;white-space:nowrap}
 .ev{color:#334155;font-size:10pt}.sec td{background:#e5e7eb;font-weight:bold}.sig td{height:58px}.shots{display:grid;grid-template-columns:1fr 1fr;gap:10px}figure{margin:0;break-inside:avoid}figure img{width:100%;max-height:240px;object-fit:contain;border:1px solid #333}figcaption{font-size:10pt}thead{display:table-header-group}tr{break-inside:avoid}button{font-size:14pt;padding:10px 18px;margin-bottom:12px}@media print{button{display:none}body{margin:0}@page{size:A4;margin:12mm}}
@@ -233,7 +265,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid 
 ${punches.length ? `<h2>Punch list (${punches.length})</h2><table><thead><tr><th>PL no.</th><th>Cat</th><th>ISO / Tag</th><th>Nội dung</th><th>Status</th></tr></thead><tbody>${punches.map((p) => `<tr><td>${esc(p.id)}</td><td class="c">${p.category}</td><td>${esc([p.isoDrawing && isoKey(p.isoDrawing), p.tagNo].filter(Boolean).join(' '))}</td><td>${esc(p.title)}. ${esc(p.description)}${p.photoDataUrl ? `<br><img src="${esc(p.photoDataUrl)}" alt="" style="max-width:260px;max-height:200px;margin-top:4px">` : ''}</td><td>${p.status}</td></tr>`).join('')}</tbody></table>` : ''}
 <h2>Kết quả đối chiếu theo ISO</h2><table><thead><tr><th>ISO</th><th>Rev</th><th>Line</th><th class="c">Đạt</th><th class="c">Lỗi</th><th class="c">Xác nhận theo nhóm</th></tr></thead><tbody>${isoRows}</tbody></table>
 ${shots.length ? `<h2>Ảnh hiện trường (${shots.length})</h2><div class="shots">${shots.map((p) => `<figure><img src="${esc(p.url)}" alt=""><figcaption><b>${esc(p.name)}</b><br>${esc(p.note)}</figcaption></figure>`).join('')}</div>` : ''}
-<p class="ev">Lập lúc ${esc(when(new Date().toISOString()))}. Bản này hỗ trợ kiểm tra hiện trường, không thay chữ ký trên form ITR gốc.</p></body></html>`;
+<p class="ev">Lập lúc ${esc(when(new Date().toISOString()))}. Bản này hỗ trợ kiểm tra hiện trường, không thay chữ ký trên form ITR gốc.</p><p class="ev">${esc(COPYRIGHT)}. Block B Piping QC ${APP_VERSION}.</p></body></html>`;
 }
 
 export async function openReport(d: ReportData, phase: Phase): Promise<void> {

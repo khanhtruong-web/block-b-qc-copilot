@@ -34,6 +34,8 @@ import {
 } from '@/lib/db';
 import { IsoSheet } from '@/lib/iso-parser';
 import { PageTokens } from '@/lib/page-text';
+import type { PipingSpec } from '@/lib/piping-class';
+import { stdPagesFor } from '@/lib/std-docs';
 import { CheckItemState, PunchItem, TestPackData } from '@/types/qc';
 
 const MAGIC = 'BBQC1';
@@ -64,12 +66,13 @@ export async function buildPackFile(pack: TestPackData, by: string): Promise<Blo
     getStd(),
     listPhotos(pack.id),
   ]);
+  // Chỉ kèm trang chuẩn mà gói này dùng tới, máy đã tải cả tài liệu thì file cũng không phình ra
   const library: PageImage[] = [];
-  for (const id of ['SUP', 'PMS'] as const)
-    for (const n of await listImagePages(stdPack(id))) {
-      const img = await getImage(stdPack(id), n);
-      if (img) library.push(img);
-    }
+  const frames = pack.supports.map((s) => s.supportCode.match(/SP-\d+/)?.[0] ?? '').filter(Boolean);
+  for (const { id, page } of stdPagesFor(sheets, frames, std)) {
+    const img = await getImage(stdPack(id), page);
+    if (img) library.push(img);
+  }
   const imgs = (await Promise.all(pages.map((p) => getImage(pack.id, p)))).filter((x): x is PageImage => Boolean(x));
   const shots: SpotPhoto[] = [];
   for (const p of photos) {
@@ -94,6 +97,15 @@ export async function buildPackFile(pack: TestPackData, by: string): Promise<Blo
   new DataView(len.buffer).setUint32(0, json.length);
   return new Blob([MAGIC, len, json, ...imgs.map((i) => i.blob), ...library.map((i) => i.blob), ...shots.map((p) => p.blob)], { type: 'application/octet-stream' });
 }
+
+/** Tài liệu chuẩn người gửi kèm có mới hoặc đầy đủ hơn bản đang có trên máy không */
+function better(theirs: StdMeta, mine: StdMeta | null): boolean {
+  if (!mine) return true;
+  if (theirs.rev !== mine.rev) return theirs.rev > mine.rev;
+  const [a, b] = [theirs.v ?? 0, mine.v ?? 0];
+  return a > b || (a === b && Boolean(theirs.comments) && !mine.comments);
+}
+type StdMeta = Pick<PipingSpec, 'rev' | 'v' | 'comments'>;
 
 const RANK: Record<string, number> = { NG: 3, OK: 2, NA: 1 };
 
@@ -185,13 +197,13 @@ export async function importPackFile(file: Blob, onStep: (pct: number) => void =
   }
   if (h.std) {
     const have = await getStd();
-    if (h.std.sup && (!have.sup || (have.sup.builtin && !h.std.sup.builtin))) await saveStd(h.std.sup);
-    if (h.std.pms && !have.pms) await saveStd(h.std.pms);
+    if (h.std.sup && better(h.std.sup, have.sup)) await saveStd(h.std.sup);
+    if (h.std.pms && better(h.std.pms, have.pms)) await saveStd(h.std.pms);
   }
   const skip = new Set(use === 'THEIRS' ? [] : await listImagePages(id));
   let at = 9 + size;
   for (const [n, i] of h.images.entries()) {
-    const wanted = i.doc || (use !== 'MINE' && !skip.has(i.page));
+    const wanted = i.doc ? !(await getImage(i.doc, i.page)) : use !== 'MINE' && !skip.has(i.page);
     // Đọc hẳn vào bộ nhớ rồi mới lưu: Blob cắt từ file gốc sẽ hỏng nếu người dùng xoá file sau khi nạp
     if (wanted) await saveImage({ packId: i.doc ?? id, page: i.page, w: i.w, h: i.h, blob: new Blob([await file.slice(at, at + i.size).arrayBuffer()], { type: i.type }) });
     at += i.size;

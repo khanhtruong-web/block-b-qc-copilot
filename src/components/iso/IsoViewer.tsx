@@ -3,6 +3,7 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Ellipsis, Eye, EyeOff, Maximize2, Minus, Plus, ScanLine, TableProperties } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BottomSheet, { HALF, PEEK_PX, Snap } from '@/components/BottomSheet';
+import type { OpenPage } from '@/components/iso/SpecBlock';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
 import SpotPanel, { BomPanel } from '@/components/iso/SpotPanel';
 import LookupPanel from '@/components/LookupPanel';
@@ -13,6 +14,7 @@ import { Finding, findingsForSpot } from '@/lib/cross-check';
 import { IsoMarks, PageImage, PhotoInfo, SpotMark, deviceId, emptyMarks } from '@/lib/db';
 import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey, materialLines } from '@/lib/iso-checks';
 import { Box, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
+import { findSupport } from '@/lib/sps';
 import { LookupLink, LookupResult, StdDoc, lookup, packTexts } from '@/lib/lookup';
 import { tokenAt, unpack } from '@/lib/page-text';
 import { ensurePage } from '@/lib/prepare';
@@ -55,7 +57,7 @@ interface Props {
   onScan: (t?: ScanTarget) => void;
   onStd: (doc: StdDoc, page: number) => void;
   onPunch: (seed: PunchSeed) => void;
-  onOpenPage: (page: number, query?: string) => void;
+  onOpenPage: OpenPage;
   onMap3d: (t: Map3DTarget) => void;
   onBack: () => void;
 }
@@ -351,7 +353,7 @@ export default function IsoViewer(p: Props) {
     if (l.std) p.onStd(l.std.doc, l.std.page);
     else if (l.iso === sheet.isoDrawing && l.spot) pick(l.spot);
     else if (l.iso && l.iso !== sheet.isoDrawing) p.onGo(l.iso, l.spot);
-    else if (l.page) p.onOpenPage(l.page, l.query);
+    else if (l.page) p.onOpenPage(l.page, l.query, l.packId);
   };
 
   const highlight = useMemo<Box[]>(() => {
@@ -402,7 +404,7 @@ export default function IsoViewer(p: Props) {
       nearby={nearby.map((id) => byId.get(id)).filter((s): s is IsoSpot => Boolean(s))}
       index={Math.max(0, walk.findIndex((s) => s.id === spot.id))}
       count={walk.length}
-      supportPage={spot.tag ? pack.supportPages?.[spot.tag] : undefined}
+      supportPage={spot.tag ? (findSupport(ctx.supports, spot.tag)?.sourcePage ?? pack.supportPages?.[spot.tag]) : undefined}
       canMap3d={navigator.onLine}
       onVerdict={setVerdict}
       onNote={(note) => write(spot.id, (m) => ({ ...m, note }))}
