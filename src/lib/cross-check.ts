@@ -188,7 +188,10 @@ export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackCont
     }
   }
   const order: Record<FindingLevel, number> = { ERROR: 0, CONFIRM: 1 };
-  return out.sort((a, b) => order[a.level] - order[b.level] || a.group.localeCompare(b.group) || a.page - b.page);
+  // Đã có PMS chỉ rõ phải dùng Flat Ring thì khỏi hỏi lại chung chung về chính orifice đó
+  const settled = out.filter((f) => /ghép RF với FF/.test(f.title)).map((f) => f.detail.match(/RO-\d+/)?.[0] ?? '');
+  const list = out.filter((f) => !/orifice RF kẹp/.test(f.title) || !settled.includes(f.detail.match(/RO-\d+/)?.[0] ?? '-'));
+  return list.sort((a, b) => order[a.level] - order[b.level] || a.group.localeCompare(b.group) || a.page - b.page);
 }
 
 export function findingsForSpot(all: Finding[], sheet: IsoSheet, spot: IsoSpot): Finding[] {
