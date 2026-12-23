@@ -146,7 +146,7 @@ export default function PackTab(p: Props) {
           <ol className="mt-4 space-y-2.5 text-sm text-slate-700">
             {[
               'Nạp file PDF gói test pack, hoặc file .qcpack đồng nghiệp gửi.',
-              'Mở bản vẽ ISO, đối chiếu Rev và từng vị trí theo đúng BOM & quy trình.',
+              'Mở bản vẽ ISO, đối chiếu Rev và từng vị trí theo đúng vật tư ISO & quy trình.',
               'Đi dọc ống: đúng bấm ✓, sai bấm ✕ là tự lập Punch kèm mã thiết bị.',
               'Xuất báo cáo P02-A, P05-A, Punch List và file Excel chuẩn dự án.',
             ].map((t, i) => (
@@ -307,7 +307,7 @@ export default function PackTab(p: Props) {
       {a && (
         <div className="space-y-2">
           <Fold title="Sai khác hồ sơ, cần hỏi nhà thầu" count={p.findings.length}>
-            {!p.findings.length && <p className="text-sm text-slate-700">Không thấy sai khác giữa ISO, P-05A, BOM, P&amp;ID, P01-A và bản vẽ support.</p>}
+            {!p.findings.length && <p className="text-sm text-slate-700">Không thấy sai khác giữa ISO, P-05A, vật tư ISO, P&amp;ID, P01-A và bản vẽ support.</p>}
             {pid.length > 0 && <FindingList title="ISO và P&ID" list={pid} onOpen={p.onFinding} />}
             {errors.length > 0 && <FindingList title="Hai tài liệu ghi khác nhau" list={errors} onOpen={p.onFinding} />}
             {confirms.length > 0 && <FindingList title="Cần xác nhận" list={confirms} onOpen={p.onFinding} />}

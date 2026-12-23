@@ -32,7 +32,7 @@ function punchNo(packNo: string): string {
 
 const DISCIPLINES: [PunchItem['discipline'], string][] = [
   ['PIPING', 'Ống, spool, mối nối'],
-  ['BOLT_FLANGE', 'Bích, ron, bulong'],
+  ['BOLT_FLANGE', 'Flange, gasket, bulong'],
   ['SUPPORT', 'Support'],
   ['GRE_COATING', 'Dán GRE, chống cháy'],
   ['VALVE_INST', 'Van, thiết bị'],

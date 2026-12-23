@@ -73,7 +73,7 @@ export function bandOfLine(line: string): Band | undefined {
 }
 
 export const KIND_LABEL: Record<SpotKind, string> = {
-  FLANGE: 'Mặt bích',
+  FLANGE: 'Flange',
   JOINT: 'Mối nối',
   SUPPORT: 'Support',
   VALVE: 'Van',
@@ -235,11 +235,11 @@ export function shortName(r: BomRow): string {
   const d = r.desc.toUpperCase();
   const mat = isGreRow(r) ? 'GRE' : /CUNI|C7060X/.test(d) ? 'Cu-Ni 90/10' : /316/.test(d) && r.cat !== 'BOLTS' ? 'SS316' : '';
   const base = (() => {
-    if (r.cat === 'GASKETS') return /FLAT RING/.test(d) ? 'Ron Flat Ring' : /FULL FACE/.test(d) ? 'Ron Full Face' : /SPW|SPIRAL/.test(d) ? 'Ron xoắn SPW' : /RING JOINT|RTJ/.test(d) ? 'Ron RTJ' : 'Ron';
+    if (r.cat === 'GASKETS') return /FLAT RING/.test(d) ? 'Gasket Flat Ring' : /FULL FACE/.test(d) ? 'Gasket Full Face' : /SPW|SPIRAL/.test(d) ? 'Gasket xoắn SPW' : /RING JOINT|RTJ/.test(d) ? 'Gasket RTJ' : 'Gasket';
     if (r.cat === 'BOLTS') return 'Bulong + 2 đai ốc';
-    if (/BLIND FLANGE/.test(d)) return 'Bích mù';
+    if (/BLIND FLANGE/.test(d)) return 'Blind flange';
     if (/SPECTACLE/.test(d)) return 'Spectacle blind';
-    if (r.cat === 'FLANGES') return 'Mặt bích';
+    if (r.cat === 'FLANGES') return 'Flange';
     if (/REDUCING TEE/.test(d)) return 'Tê giảm';
     if (/EQUAL TEE|\bTEE\b/.test(d)) return 'Tê đều';
     if (/45 DEG|ELBOW 45/.test(d)) return 'Co 45°';
@@ -279,7 +279,7 @@ export function lookFor(r: BomRow): string[] {
     add(/(A193|A320)-(\w+(?: CL\.?\s?\d)?)/, (m) => `${m[1]}-${m[2]}`);
     add(/A194-(\w+)/, (m) => `Đai ốc A194-${m[1]}`);
     if (/WASHER/.test(d)) out.push('2 long-đền phẳng SS316');
-    else out.push('BOM không ghi long-đền');
+    else out.push('ISO không ghi long-đền');
     if (/PTFE/.test(d)) out.push('Phủ PTFE');
     return out;
   }
@@ -353,7 +353,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
       const washer = [...flangeRefs(spot, sheet).own, ...flangeRefs(spot, sheet).borrowed].some((r) => /WASHER/i.test(r.desc));
       if (p02) {
         const list: SpotCheck[] = [
-          { id: 'face', clause: '1.06', text: 'Hai mặt bích song song, thẳng tâm, không nứt, không dị vật; ron nằm đúng tâm', expect: mis, ref: f.gre ? `${P006} Table 8.2` : `${P010} §5.10` },
+          { id: 'face', clause: '1.06', text: 'Hai mặt flange song song, thẳng tâm, không nứt, không dị vật; gasket nằm đúng tâm', expect: mis, ref: f.gre ? `${P006} Table 8.2` : `${P010} §5.10` },
         ];
         if (washer || f.gre)
           list.push({ id: 'washer', clause: '1.06', text: 'Đủ long-đền phẳng dưới cả đầu bulong và đai ốc', ref: `${P006} §6.3`, critical: f.gre });
@@ -361,18 +361,18 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
           ...paint,
           { id: 'thread', clause: '1.06', text: 'Ren nhô khỏi đai ốc ở cả hai đầu, hai bên xấp xỉ nhau', expect: `Tối thiểu 6 mm hoặc 2 bước ren, lấy số lớn hơn${tension ? '; dùng tensioner thì ít nhất bằng 1 lần đường kính bulong' : ''}`, ref: `${P010} §5.10` },
           { id: 'torque', clause: '1.07', text: 'Đã siết đủ lực, theo thứ tự chéo và đã ghi vào Flange Database', expect: torque, ref: f.gre ? `${P006} §6.3` : `${P010} §5.11`, critical: true },
-          { id: 'tag', clause: '1.07', text: `Thẻ mối bích treo tại chỗ, ghi đủ và đúng: ${spot.tag ?? 'joint tag'}`, expect: `Unique No. ${isoKey(sheet.isoDrawing)} · line ${shortLine(sheet.lineNo) || sheet.lineNo} · ${f.sizeText} ${f.rating} · lực siết, ngày, chữ ký`, ref: `${P010} §5.4` }
+          { id: 'tag', clause: '1.07', text: `Thẻ flange treo tại chỗ, ghi đủ và đúng: ${spot.tag ?? 'joint tag'}`, expect: `Unique No. ${isoKey(sheet.isoDrawing)} · line ${shortLine(sheet.lineNo) || sheet.lineNo} · ${f.sizeText} ${f.rating} · lực siết, ngày, chữ ký`, ref: `${P010} §5.4` }
         );
         if (ctx.isA12 && f.gre)
           list.push({ id: 'nocover', clause: '2.09', text: 'CHƯA bọc flange cover – để hở để soi rò rỉ khi thử áp', ref: `${P006} §6.4`, critical: true });
         return list;
       }
       const list: SpotCheck[] = [
-        { id: 'newgasket', clause: '2.01', text: 'Nếu mối này đã mở khi thử áp: đã thay ron MỚI, không dùng lại ron cũ', ref: `${P009} §5.3, ${P010} §5.10`, critical: true },
-        { id: 'perm', clause: '2.03', text: 'Đủ bulong ở mọi lỗ, đúng line class; không còn bulong, bích tạm sơn đỏ', ref: `${P009} §5.4` },
+        { id: 'newgasket', clause: '2.01', text: 'Nếu mối này đã mở khi thử áp: đã thay gasket MỚI, không dùng lại gasket cũ', ref: `${P009} §5.3, ${P010} §5.10`, critical: true },
+        { id: 'perm', clause: '2.03', text: 'Đủ bulong ở mọi lỗ, đúng line class; không còn bulong, flange tạm sơn đỏ', ref: `${P009} §5.4` },
         ...paint,
         { id: 'torque', clause: '2.01', text: 'Lực siết cuối đã ghi vào bảng P-05A, có xác nhận Tested/Witness Joint', expect: torque, ref: `${P009} §5.4`, critical: true },
-        { id: 'tag', clause: '2.01', text: `Thẻ mối bích còn nguyên, đúng số ${spot.tag ?? 'joint tag'}`, ref: `${P010} §5.4` },
+        { id: 'tag', clause: '2.01', text: `Thẻ flange còn nguyên, đúng số ${spot.tag ?? 'joint tag'}`, ref: `${P010} §5.4` },
       ];
       if (ctx.isA12 && f.gre)
         list.push({ id: 'cover', clause: '1.05', text: 'Đã lắp flange cover chống cháy sau khi thử áp đạt', ref: `${P006} §6.4 & App. 6`, critical: true });
@@ -490,7 +490,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
         else list.push({ id: 'pos', clause: '1.01', text: 'Van để đúng trạng thái trong test pack đã duyệt', expect: 'Form P02-A không quy định riêng cho loại van này' });
         list.push(
           typeCheck,
-          { id: 'tag', clause: '1.01', text: `Đúng tag${spot.tag ? ` ${spot.tag}` : ''}, đúng vị trí, đúng chiều dòng chảy`, expect: vendor ? 'Không có trong BOM ISO – đối chiếu P&ID / datasheet' : flow, ref: oneWay ? '00001-00 §7.1g, 7.12, 7.13' : undefined, critical: oneWay },
+          { id: 'tag', clause: '1.01', text: `Đúng tag${spot.tag ? ` ${spot.tag}` : ''}, đúng vị trí, đúng chiều dòng chảy`, expect: vendor ? 'Không có trong bảng vật tư ISO – đối chiếu P&ID / datasheet' : flow, ref: oneWay ? '00001-00 §7.1g, 7.12, 7.13' : undefined, critical: oneWay },
           { id: 'spindle', clause: '1.11', text: 'Đúng hướng tay van, thao tác được, có chain wheel / extended spindle nếu yêu cầu', expect: spindle || undefined }
         );
         return list;
@@ -521,13 +521,13 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
             ]
           : [
               { id: 'in', clause: '2.09', text: 'Đã lắp lại đúng tag, đúng chiều dòng chảy', expect: spot.lines.join(' · ') || undefined, ref: `${P009} §5.4`, critical: true },
-              { id: 'gasket', clause: '2.01', text: 'Dùng ron mới và bulong line class', ref: `${P009} §5.3`, critical: true },
+              { id: 'gasket', clause: '2.01', text: 'Dùng gasket mới và bulong line class', ref: `${P009} §5.3`, critical: true },
             ];
       }
       if (/BLIND FLANGE/.test(desc))
         return p02
-          ? [{ id: 'blind', clause: '2.06', text: 'Bích mù đúng size, rating và đã siết đủ' }]
-          : [{ id: 'blind', clause: '2.05', text: 'Bích mù cố định lắp đúng P&ID, có thẻ flange management', ref: `${P009} §5.4` }];
+          ? [{ id: 'blind', clause: '2.06', text: 'Blind flange đúng size, rating và đã siết đủ' }]
+          : [{ id: 'blind', clause: '2.05', text: 'Blind flange cố định lắp đúng P&ID, có thẻ flange management', ref: `${P009} §5.4` }];
       const tee = /TEE|SADDLE|OLET/.test(desc);
       const forged = /COUPLING|SOCKOLET|FORGED|BUSH/.test(desc);
       if (!p02) return [{ id: 'intact', clause: '2.10', text: 'Còn nguyên vẹn sau thử áp, không va đập, sơn/bảo quản hoàn tất' }];
@@ -573,7 +573,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
           ]
         : [
             { id: 'in', clause: nozzle ? '2.10' : '2.09', text: `${spot.title.replace(/^Tháo khi thử áp: /, '')} ĐÃ LẮP LẠI đúng chiều`, critical: true, ref: `${P009} §5.4` },
-            { id: 'gasket', clause: '2.01', text: nozzle ? 'Ren sạch, không nứt bush' : 'Ron mới 100% tại các bích đã mở', critical: true, ref: `${P009} §5.3` },
+            { id: 'gasket', clause: '2.01', text: nozzle ? 'Ren sạch, không nứt bush' : 'Gasket mới 100% tại các flange đã mở', critical: true, ref: `${P009} §5.3` },
           ];
     }
 
@@ -590,7 +590,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
           ]
         : [
             { id: 'gone', clause: '2.03', text: 'Đã tháo blind/spade tạm tại cờ đỏ', ref: `${P009} §5.4`, critical: true },
-            { id: 'gasket', clause: '2.01', text: 'Ghép lại bằng ron mới, siết và treo thẻ lại', ref: `${P009} §5.3`, critical: true },
+            { id: 'gasket', clause: '2.01', text: 'Ghép lại bằng gasket mới, siết và treo thẻ lại', ref: `${P009} §5.3`, critical: true },
           ];
 
     case 'PENETRATION':

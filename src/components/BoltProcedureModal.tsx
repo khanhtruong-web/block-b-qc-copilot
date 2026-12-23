@@ -135,7 +135,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
       issues.push(`Cỡ ống lệch: ISO ${facts.sizeText} vs P-05A ${rec.sizeInch}`);
     }
     if (facts.facing && rec.facing !== 'UNKNOWN' && rec.facing !== facts.facing) {
-      issues.push(`Mặt bích lệch: ISO ${facts.facing} vs P-05A ${rec.facing}`);
+      issues.push(`Flange lệch: ISO ${facts.facing} vs P-05A ${rec.facing}`);
     }
     const p05Nm = rec.torqueLoadSpec.match(/(\d+(?:\.\d+)?)\s*N\.?m/i)?.[1];
     if (p05Nm && torque.nm !== undefined && Math.abs(Number(p05Nm) - torque.nm) > 2) {
@@ -223,20 +223,21 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
 
             <div className="mt-2 space-y-1.5">
               {bomRows.map((b) => {
-                const prefix = b.cat === 'FLANGES' ? 'F' : b.cat === 'GASKETS' ? 'G' : b.cat === 'BOLTS' ? 'B' : 'PT';
+                const prefix = b.cat === 'FLANGES' ? 'F' : b.cat === 'GASKETS' ? 'G' : b.cat === 'BOLTS' ? 'B' : '';
                 const isBolt = b.cat === 'BOLTS';
                 return (
                   <div key={b.pt} className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded bg-slate-900 px-1.5 py-0.5 font-bold text-white tabular-nums">
-                        {prefix}{b.pt}
-                      </span>
-                      <span className="rounded border border-sky-400 bg-white px-1.5 py-0.5 font-bold text-sky-950 tabular-nums">
-                        Code: {b.code || 'Không ghi'}
-                      </span>
-                      <span className="font-bold text-slate-700 tabular-nums">
-                        N.S {b.ns || '?'}&quot; · QTY ISO: {b.qty || '?'}
-                      </span>
+                      {prefix && (
+                        <span className="rounded bg-slate-900 px-1.5 py-0.5 font-bold text-white tabular-nums">
+                          {prefix}{b.pt}
+                        </span>
+                      )}
+                      {b.code && (
+                        <span className="rounded border border-sky-400 bg-white px-1.5 py-0.5 font-bold text-sky-950 tabular-nums">
+                          Code: {b.code}
+                        </span>
+                      )}
                       {isBolt && boltHue && (
                         <span className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-bold text-slate-900">
                           <span className="h-3 w-4 rounded-xs border border-slate-600" style={{ backgroundColor: boltHue.hex }} />
@@ -252,7 +253,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
 
             <p className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs text-sky-950">
               <b>Cơ sở chọn bảng 50010-00:</b>{' '}
-              {itemCodes.length ? `Item Code (${itemCodes.join(', ')})` : `BOM ${flangeBom ? `F${flangeBom.pt}` : ''} ${gasketBom ? `G${gasketBom.pt}` : ''} ${boltBom ? `B${boltBom.pt}` : ''}`}{' '}
+              {itemCodes.length ? `Item Code (${itemCodes.join(', ')})` : `ISO ${flangeBom ? `F${flangeBom.pt}` : ''} ${gasketBom ? `G${gasketBom.pt}` : ''} ${boltBom ? `B${boltBom.pt}` : ''}`}{' '}
               → <b>{proc.tableTitle}</b> ({proc.appendix}).
             </p>
           </section>

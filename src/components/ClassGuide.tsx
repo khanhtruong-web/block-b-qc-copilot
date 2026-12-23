@@ -16,7 +16,7 @@ interface Props {
 
 const SECTION: { id: ClassSection; title: string }[] = [
   { id: 'VALVES', title: 'Van' },
-  { id: 'FLANGES', title: 'Mặt bích' },
+  { id: 'FLANGES', title: 'Flange' },
   { id: 'GASKETS', title: 'Gasket' },
   { id: 'BOLTING', title: 'Bulong' },
   { id: 'PIPE', title: 'Ống' },

@@ -284,7 +284,7 @@ function parseBoltPages(pages: { pno: number; items: PositionedItem[]; text: str
         verified: false,
         gasketReplacedNew: false,
         flangeCoverInstalled: false,
-        remarks: facing === 'UNKNOWN' ? 'Thiếu mặt bích FF/RF trên P-05A' : '',
+        remarks: facing === 'UNKNOWN' ? 'Thiếu flange FF/RF trên P-05A' : '',
         sourcePage: pno,
       });
     }
@@ -333,7 +333,7 @@ function parseBoltPages(pages: { pno: number; items: PositionedItem[]; text: str
         verified: false,
         gasketReplacedNew: false,
         flangeCoverInstalled: false,
-        remarks: facing === 'UNKNOWN' ? 'Thiếu mặt bích FF/RF trên P-05A' : '',
+        remarks: facing === 'UNKNOWN' ? 'Thiếu flange FF/RF trên P-05A' : '',
         sourcePage: pno,
       });
     }

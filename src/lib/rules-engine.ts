@@ -71,11 +71,11 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       id: 'trap-gasket-face',
       severity: 'CRITICAL',
       phase: 'BOTH',
-      category: 'Lệch chuẩn Ron & Mặt bích (FF vs RF)',
-      title: 'Bẫy mặt bích RF / Ron Flat Ring / Thiếu thông tin FF-RF trên P-05A',
-      description: `Phát hiện ${rfFlanges.length} bích RF, ${unkFlanges.length} bích thiếu ký hiệu FF/RF trên P-05A, ${flatRingIsos.length} ISO dùng ron Flat Ring và ${rfSpwIsos.length} ISO dùng ron xoắn SPW RF.`,
+      category: 'Lệch chuẩn Gasket & Flange (FF vs RF)',
+      title: 'Bẫy flange RF / Gasket Flat Ring / Thiếu thông tin FF-RF trên P-05A',
+      description: `Phát hiện ${rfFlanges.length} flange RF, ${unkFlanges.length} flange thiếu ký hiệu FF/RF trên P-05A, ${flatRingIsos.length} ISO dùng gasket Flat Ring và ${rfSpwIsos.length} ISO dùng gasket xoắn SPW RF.`,
       actionRequired:
-        'TUYỆT ĐỐI không lắp ron xoắn RF vào bích GRE Flat Face (FF) và không siết quá lực GRE Max Torque — sẽ nứt vỡ bích ngay lập tức!',
+        'TUYỆT ĐỐI không lắp gasket xoắn RF vào flange GRE Flat Face (FF) và không siết quá lực GRE Max Torque — sẽ nứt vỡ flange ngay lập tức!',
       affectedItems: [
         ...rfFlanges.concat(unkFlanges).slice(0, 8).map((f) => `${f.uniqueTag} (${f.sizeClassType})`),
         ...flatRingIsos.slice(0, 4).map((i) => `${i.isoDrawing} (Flat Ring)`),
@@ -100,7 +100,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       description:
         'Các hạng mục Y-Strainer (SPYS), Restriction Orifice (RO), Deluge Spray Nozzle có khung đỏ "Remove during Hydrotest" hoặc cần nút kín trước khi bơm thử áp.',
       actionRequired:
-        'P02-A (2.05/2.08): Tháo thiết bị & bịt bích mù/plug chịu áp. P05-A (2.09/2.10/2.01): Lắp lại đúng chiều + thay RON MỚI 100%.',
+        'P02-A (2.05/2.08): Tháo thiết bị & bịt blind flange/plug chịu áp. P05-A (2.09/2.10/2.01): Lắp lại đúng chiều + thay GASKET MỚI 100%.',
       affectedItems: remIsos
         .slice(0, 10)
         .map((i) => `${i.isoDrawing}: ${i.removeItems.map((r) => r.tagOrDesc).join(', ')}`),
@@ -134,7 +134,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       description:
         'Ống GRE 2000M-FP-PP-G/B có vỏ chống cháy 7mm (KHÔNG sơn ngoài thân ống GRE, chỉ sơn RAL 3000 cho nhánh Cu-Ni). Fitting FP-PP-G dùng PSX-111 (3oz, WFT >= 7mm); Fitting FP-PP-B dùng RP-10 (6oz, WFT >= 2mm).',
       actionRequired:
-        'P02-A: KHÔNG bọc Flange Cover để còn soi rò rỉ mặt bích. P05-A: Bắt buộc xác nhận 100% bích A12 đã bọc Flange Cover (Pitt-Char XP, cure 5–6h).',
+        'P02-A: KHÔNG bọc Flange Cover để còn soi rò rỉ flange. P05-A: Bắt buộc xác nhận 100% flange A12 đã bọc Flange Cover (Pitt-Char XP, cure 5–6h).',
       affectedItems: isos.filter((i) => i.flags.hasFpPpG || i.flags.hasFpPpB).slice(0, 10).map((i) => i.isoDrawing),
       sourcePages: isos.filter((i) => i.flags.hasFpPpG || i.flags.hasFpPpB).slice(0, 8).map((i) => i.sourcePage),
     });
@@ -217,10 +217,10 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       id: 'trap-hp-rtj',
       severity: 'CRITICAL',
       phase: 'BOTH',
-      category: 'Mặt Bích Áp Cao (>= 600# / RTJ)',
-      title: `${hpRtjFlanges.length} mối bích áp cao / rãnh RTJ cần kiểm soát vòng ron & Tensioner`,
+      category: 'Flange Áp Cao (>= 600# / RTJ)',
+      title: `${hpRtjFlanges.length} mối flange áp cao / rãnh RTJ cần kiểm soát gasket & Tensioner`,
       description:
-        'Bích áp cao 600#–2500# / RTJ tuyệt đối không dùng lại vòng ron kim loại (Ring Joint) đã nén ở P02-A. Bắt buộc kiểm rãnh sạch, không xước dọc bán kính.',
+        'Flange áp cao 600#–2500# / RTJ tuyệt đối không dùng lại gasket kim loại (Ring Joint) đã nén ở P02-A. Bắt buộc kiểm rãnh sạch, không xước dọc bán kính.',
       actionRequired:
         'Đối chiếu bảng Tensioning Atlas Copco (P1/P2 Bar) và chứng nhận thay vòng RTJ mới 100% ở P05-A 2.01.',
       affectedItems: hpRtjFlanges.slice(0, 8).map((f) => `${f.uniqueTag} (${f.sizeClassType})`),
@@ -334,7 +334,7 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
       rfOrUnk.slice(0, 8).forEach((f) =>
         items.push({
           label: `${f.uniqueTag} (${f.sizeClassType})`,
-          detail: f.facing === 'RF' ? 'Bích Raised Face (RF) — Chú ý đúng ron SPW RF & lực siết kim loại!' : 'Chưa ghi rõ FF/RF trên P-05A — Mở ISO kiểm tra BOM!',
+          detail: f.facing === 'RF' ? 'Flange Raised Face (RF) — Chú ý đúng gasket SPW RF & lực siết kim loại!' : 'Chưa ghi rõ FF/RF trên P-05A — Mở ISO kiểm tra bảng vật tư!',
           page: f.sourcePage,
           highlightType: 'CRITICAL',
         })

@@ -75,11 +75,11 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.06',
     officialTextEn: 'Confirm that correct specification of bolts and gaskets are installed at all mechanical joints.',
-    titleVi: 'Đúng chủng loại Bulong, Long-đền SS316 & Ron (Gasket) ở mọi mặt bích',
+    titleVi: 'Đúng chủng loại Bulong, Long-đền SS316 & Gasket ở mọi flange',
     howToCheckVi:
-      'Kiểm tra bích GRE Flat Face (FF) dùng ron Full Face 3.2mm Neoprene (Shore A 60±5), bulong A193-B8M Cl.2 phủ PTFE màu Xám (RAL 7048) siết KHÔ và CÓ ĐỦ long-đền phẳng SS316 dưới cả đầu bulong và đai ốc. Kiểm tra riêng các vị trí bích RF hoặc ron Flat Ring.',
+      'Kiểm tra flange GRE Flat Face (FF) dùng gasket Full Face 3.2mm Neoprene (Shore A 60±5), bulong A193-B8M Cl.2 phủ PTFE màu Xám (RAL 7048) siết KHÔ và CÓ ĐỦ long-đền phẳng SS316 dưới cả đầu bulong và đai ốc. Kiểm tra riêng các vị trí flange RF hoặc gasket Flat Ring.',
     juniorTrapWarningVi:
-      'BẪY LỚN NHẤT: Lắp nhầm ron xoắn RF (Spiral Wound) vào bích GRE Flat Face (FF) hoặc thiếu long-đền phẳng sẽ làm nứt vỡ bích ngay khi siết!',
+      'BẪY LỚN NHẤT: Lắp nhầm gasket xoắn RF (Spiral Wound) vào flange GRE Flat Face (FF) hoặc thiếu long-đền phẳng sẽ làm nứt vỡ flange ngay khi siết!',
     specReferences: ['PQ-CPC0-CNS-PCD-MPC-50010-00 Sec 5.10', '50006-00 Sec 6.3'],
     evidenceType: 'BOLTS_GASKETS',
   },
@@ -92,7 +92,7 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
       'Confirm the Flange management Database complete for both temporary test joints and permanent joints required for test are available.',
     titleVi: 'Hoàn tất dữ liệu Flange Management cho cả mối nối cố định & mối nối tạm',
     howToCheckVi:
-      'Mở bảng Bolt Tightening Completion Summary (đính kèm P-05A) và đối chiếu thực địa: mọi mối bích vĩnh viễn và mặt bích mù tạm (Test Blind màu Đỏ, bulong B7/2H tạm) đều phải có Tag đánh số, được siết đúng lực GRE/kim loại (không vượt Max Torque) và ghi nhận trạng thái.',
+      'Mở bảng Bolt Tightening Completion Summary (đính kèm P-05A) và đối chiếu thực địa: mọi flange vĩnh viễn và blind flange tạm (Test Blind màu Đỏ, bulong B7/2H tạm) đều phải có Tag đánh số, được siết đúng lực GRE/kim loại (không vượt Max Torque) và ghi nhận trạng thái.',
     specReferences: ['PQ-CPC0-CNS-PCD-MPC-50010-00 Sec 5.3-5.6'],
     evidenceType: 'FLANGE_DB',
   },
@@ -104,7 +104,7 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Ensure Piping is correct and as per schedule and type.',
     titleVi: 'Kiểm tra đúng vật tư ống, dòng Bondstrand & bề dày thành ống (Schedule)',
     howToCheckVi:
-      'Kiểm tra nhãn in trên thân ống: Spec A10 dùng Bondstrand 2420 (20 Bar) hoặc 2000M; Spec A12 dùng Bondstrand 2000M-FP-PPG / 2000M-FP-PPB (16 Bar, có sẵn vỏ chống cháy 7mm). Nhánh nhỏ Cu-Ni dùng đúng ASTM B466 UNS C7060X WT 2.0/2.5mm. Đủ độ sâu cắm (Scribe line) hoặc khoảng hở mặt bích.',
+      'Kiểm tra nhãn in trên thân ống: Spec A10 dùng Bondstrand 2420 (20 Bar) hoặc 2000M; Spec A12 dùng Bondstrand 2000M-FP-PPG / 2000M-FP-PPB (16 Bar, có sẵn vỏ chống cháy 7mm). Nhánh nhỏ Cu-Ni dùng đúng ASTM B466 UNS C7060X WT 2.0/2.5mm. Đủ độ sâu cắm (Scribe line) hoặc khoảng hở flange.',
     juniorTrapWarningVi:
       'Hệ A12 KHÔNG sơn phủ màu nhận diện bên ngoài ống GRE (chỉ sơn RAL 3000 cho nhánh Cu-Ni). Hệ A10 sơn đỏ RAL 3000 (BD-12).',
     specReferences: ['PQ-CPC0-PIP-SPC-MPC-00002-00', '50006-00 Sec 5-6'],
@@ -118,7 +118,7 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Confirm rating of all forged steel fittings is correct.',
     titleVi: 'Kiểm tra đúng cấp áp lực (Rating) của phụ kiện kim loại / rèn',
     howToCheckVi:
-      'Kiểm tra ký hiệu đúc/dập trên thân phụ kiện Cu-Ni, mặt bích C7060X, khớp nối 150#/20 Bar hoặc 16 Bar. Nếu không có phụ kiện thép rèn áp cao, xác nhận khớp 100% rating 150# / PN20 trong BOM ISO.',
+      'Kiểm tra ký hiệu đúc/dập trên thân phụ kiện Cu-Ni, flange C7060X, khớp nối 150#/20 Bar hoặc 16 Bar. Nếu không có phụ kiện thép rèn áp cao, xác nhận khớp 100% rating 150# / PN20 trong bảng vật tư ISO.',
     specReferences: ['ASME B16.5 / B16.11', 'EEMUA 234'],
     evidenceType: 'FORGED_RATING',
   },
@@ -218,9 +218,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.06',
     officialTextEn: 'Check that all flanges are blinded off.',
-    titleVi: 'Xác nhận toàn bộ mặt bích ranh giới đã được bịt Blind Flange đúng cấp áp',
+    titleVi: 'Xác nhận toàn bộ flange ranh giới đã được bịt Blind Flange đúng cấp áp',
     howToCheckVi:
-      'Kiểm tra tất cả điểm đầu/cuối ranh giới thử áp (TP Tie-in, van biên, đầu chờ thiết bị, vị trí tháo Y-Strainer/RO/DV) đã bịt mặt bích mù đúng chiều dày chịu áp 24–28.5 Barg. Nếu dùng blind thép carbon áp vào bích CRA/Inox phải có tấm lót cách ly.',
+      'Kiểm tra tất cả điểm đầu/cuối ranh giới thử áp (TP Tie-in, van biên, đầu chờ thiết bị, vị trí tháo Y-Strainer/RO/DV) đã bịt blind flange đúng chiều dày chịu áp 24–28.5 Barg. Nếu dùng blind thép carbon áp vào flange CRA/Inox phải có tấm lót cách ly.',
     specReferences: ['50010-00 Sec 5.5'],
     evidenceType: 'BLIND_FLANGES',
   },
@@ -324,7 +324,7 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     howToCheckVi:
       'Kiểm tra: (1) Sơn hoàn thiện mã BD-12 (RAL 3000 cho A10 & nhánh Cu-Ni; KHÔNG sơn lên thân ống GRE A12); (2) Hệ A12: ĐÃ PHỦ keo chống cháy mép mối dán (PSX-111 >= 7mm cho FP-PP-G, RP-10 >= 2mm cho FP-PP-B) VÀ BẮT BUỘC lắp đặt 100% Flange Cover (Pitt-Char XP, cure 5-6h); (3) Đầu hở/van được bảo quản đúng chuẩn.',
     juniorTrapWarningVi:
-      'CHỐT CHẶN A12: Tuyệt đối không ký P05-A nếu bất kỳ mặt bích GRE A12 nào chưa lắp hộp Flange Cover hoặc mối dán chưa phủ PSX-111/RP-10 đạt chuẩn WFT!',
+      'CHỐT CHẶN A12: Tuyệt đối không ký P05-A nếu bất kỳ flange GRE A12 nào chưa lắp hộp Flange Cover hoặc mối dán chưa phủ PSX-111/RP-10 đạt chuẩn WFT!',
     specReferences: ['50006-00 Sec 6.4-6.5 & App. 6,7,8', 'WI A12', '50009-00 Sec 5.4'],
     evidenceType: 'PRESERVATION_A12_COVER',
   },
@@ -334,9 +334,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.01',
     officialTextEn: 'Confirm Flange management completion status (all tested and witness joints) are correct and attached.',
-    titleVi: 'Hoàn tất Flange Management, thay RON MỚI 100% & đủ chữ ký Tested/Witness',
+    titleVi: 'Hoàn tất Flange Management, thay GASKET MỚI 100% & đủ chữ ký Tested/Witness',
     howToCheckVi:
-      'MỌI mặt bích đã mở ra trong hoặc sau khi thử áp (để tháo blind/spade, lắp RO/Strainer/Valve) BẮT BUỘC thay RON MỚI 100% (tuyệt đối không dùng lại ron cũ theo 50010-00 Sec 5.10 & 50009-00 Sec 5.3). Xác nhận bảng Bolt Tightening Summary (Sheet 2..N) điền đủ lực siết Torque/Tensioner, gắn thẻ Flange Tag nhựa và đủ chữ ký nghiệm thu.',
+      'MỌI flange đã mở ra trong hoặc sau khi thử áp (để tháo blind/spade, lắp RO/Strainer/Valve) BẮT BUỘC thay GASKET MỚI 100% (tuyệt đối không dùng lại gasket cũ theo 50010-00 Sec 5.10 & 50009-00 Sec 5.3). Xác nhận bảng Bolt Tightening Summary (Sheet 2..N) điền đủ lực siết Torque/Tensioner, gắn thẻ Flange Tag nhựa và đủ chữ ký nghiệm thu.',
     juniorTrapWarningVi:
       'CẤM dùng lại Gasket đã tháo! Phải đối chiếu đủ từng Unique Tag trên bảng Bolt Tightening Completion Summary — không để trống cột lực siết và Tested/Witness Joint.',
     specReferences: ['50010-00 Sec 5.10 & Sec 6', '50009-00 Sec 5.3-5.4'],
@@ -386,7 +386,7 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Confirm that all process blinds and spades have been correctly installed as indicated on P&ID along with Flange management tags',
     titleVi: 'Lắp đặt đúng Process Blinds / Spades theo P&ID kèm Flange Tag',
     howToCheckVi:
-      'Kiểm tra các vị trí blind/spade công nghệ cố định (ví dụ blind bích chờ tương lai FUTURE hoặc mặt bích đầu nhánh xả) đúng vật liệu/rating trên P&ID & ISO và đã treo Flange Management Tag.',
+      'Kiểm tra các vị trí blind/spade công nghệ cố định (ví dụ blind flange chờ tương lai FUTURE hoặc flange đầu nhánh xả) đúng vật liệu/rating trên P&ID & ISO và đã treo Flange Management Tag.',
     specReferences: ['50009-00 Sec 5.4', '50010-00 Sec 5.4'],
     evidenceType: 'PROCESS_BLINDS',
   },
@@ -584,7 +584,7 @@ export const A12_SEVEN_STEPS_VI = [
   'Bước 4 (Kiểm tra Kit & Trộn 100%): Kiểm tra đủ số lượng Kit theo size ống, Batch No., Expiry Date (bảo quản 0–38°C). Đổ 100% Part B vào Part A, trộn đều tối thiểu 60 giây (CẤM chia lẻ kit!).',
   'Bước 5 (Thi công & Đo WFT khi ướt): Trét đều phủ kín tràn mép Fitting, không rỗ khí/pinhole/chảy sệ/nứt. Đo ngay bằng kim đo (pins): PSX-111 >= 7 mm (wet); RP-10 >= 2 mm (wet).',
   'Bước 6 (Đóng rắn & Nghiệm thu): Để tự đóng rắn (không va chạm khi đang khô). Lỗi rỗ/nứt/mỏng phải mài 40–60 grit làm sạch và phủ lại.',
-  'Bước 7 (P05-A Flange Cover): Giữ hở mặt bích khi thử áp (P02-A/P04-A). Sau thử áp ĐẠT, bọc 100% Flange Cover bằng keo Pitt-Char XP + lưới/băng thủy tinh + dây SS316, để đóng rắn 5–6 giờ.',
+  'Bước 7 (P05-A Flange Cover): Giữ hở flange khi thử áp (P02-A/P04-A). Sau thử áp ĐẠT, bọc 100% Flange Cover bằng keo Pitt-Char XP + lưới/băng thủy tinh + dây SS316, để đóng rắn 5–6 giờ.',
 ];
 
 export const A12_FIVE_COMMON_MISTAKES_VI = [

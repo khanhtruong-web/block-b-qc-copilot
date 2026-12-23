@@ -175,7 +175,7 @@ function aboutValve(env: LookupEnv, tag: string): LookupResult {
     const row = q.refs.map((n) => s.bom.find((b) => b.pt === n)).find((b) => b?.cat === 'VALVES');
     const code = row?.desc.toUpperCase().match(VALVE_CODE_RE)?.[0];
     const state = lockStateOf(q);
-    if (row) r.facts.push([`BOM ISO ${isoKey(s.isoDrawing)}`, `${row.desc} (${row.ns}")`]);
+    if (row) r.facts.push([`Vật tư ISO ${isoKey(s.isoDrawing)}`, `${row.desc} (${row.ns}")`]);
     if (code && type) r.verdicts.push(code === type.code ? { level: 'OK', text: `Loại van khớp: ${code}` } : { level: 'NG', text: `ISO ghi loại ${code}, P&ID ghi ${type.code}` });
     if (state && pid) r.verdicts.push(state === pid.state ? { level: 'OK', text: `Trạng thái khớp: ${state}` } : { level: 'NG', text: `ISO ghi ${state}, P&ID ghi ${pid.state}` });
     r.links.push({ label: `Tới van trên ISO ${isoKey(s.isoDrawing)}`, iso: s.isoDrawing, spot: q.id });
@@ -243,10 +243,10 @@ function aboutSupport(env: LookupEnv, tag: string): LookupResult {
 
 function aboutFlange(env: LookupEnv, sheet: IsoSheet, spot: IsoSpot): LookupResult {
   const f = flangeFacts(spot, sheet, env.ctx);
-  const r = empty(`${isoKey(sheet.isoDrawing)}-${spot.tag}`, 'Mối bích');
+  const r = empty(`${isoKey(sheet.isoDrawing)}-${spot.tag}`, 'Flange');
   r.facts.push(['Cỡ, rating', [f.sizeText, f.rating, f.facing].filter(Boolean).join(' ')], ['Lực siết', torqueText(f)]);
   r.verdicts.push(f.record ? { level: 'OK', text: `Có trong bảng P-05A: ${f.record.sizeClassType}` } : { level: 'NG', text: 'Không có trong bảng P-05A' });
-  r.links.push({ label: 'Tới mối bích trên ISO', iso: sheet.isoDrawing, spot: spot.id });
+  r.links.push({ label: 'Tới flange trên ISO', iso: sheet.isoDrawing, spot: spot.id });
   if (f.record) r.links.push({ label: 'Bảng P-05A', page: f.record.sourcePage, query: f.record.uniqueTag });
   return r;
 }
@@ -364,7 +364,7 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
     const on = sheets.flatMap((s) => s.spots.filter((q) => q.tag?.replace(/^CPPT-/, '').startsWith(bare)).map((q) => ({ s, q })));
     for (const { s, q } of on) r.links.push({ label: `Tới vị trí trên ISO ${isoKey(s.isoDrawing)}`, iso: s.isoDrawing, spot: q.id });
     const inBom = sheets.flatMap((s) => s.bom.filter((b) => flat(`${b.desc}${b.code}`).includes(flat(bare))).map((b) => `${isoKey(s.isoDrawing)} PT ${b.pt}: ${b.desc}`));
-    if (inBom.length) r.facts.push(['BOM', inBom.slice(0, 3).join('; ')]);
+    if (inBom.length) r.facts.push(['Bảng vật tư ISO', inBom.slice(0, 3).join('; ')]);
     r.verdicts.push(on.length || inBom.length ? { level: 'OK', text: 'Có trên ISO của gói' } : { level: 'WARN', text: 'Không thấy trên ISO nào của gói', detail: 'Có thể nằm ngoài phạm vi gói thử.' });
     return done(r, bare);
   }
@@ -390,7 +390,7 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
     }
     if (/^\d{2,5}$/.test(text)) {
       const r = empty(`${text} mm`, 'Kích thước trên bản vẽ');
-      r.facts.push(['Cách kiểm', 'Đo tại chỗ từ tâm tới tâm hoặc từ mặt bích, theo đường kích thước trên hình.']);
+      r.facts.push(['Cách kiểm', 'Đo tại chỗ từ tâm tới tâm hoặc từ flange, theo đường kích thước trên hình.']);
       return r;
     }
   }
@@ -409,7 +409,7 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
   const size = text.match(/^(\d+\/\d+|\d+(?:\s\d+\/\d+)?)"\s*(?:x|NS|$)/i);
   if (size) {
     const r = empty(text, 'Cỡ ống danh nghĩa');
-    if (cat === 'PID') r.facts.push(['Cách kiểm', 'So với cỡ ghi trong số line và BOM của ISO tương ứng.']);
+    if (cat === 'PID') r.facts.push(['Cách kiểm', 'So với cỡ ghi trong số line và bảng vật tư ISO tương ứng.']);
     return r;
   }
 

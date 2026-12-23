@@ -61,7 +61,7 @@ export function specGroups(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): Sp
       doc: 'SUP' as const,
       list: item
         ? verifySupport(item, { std: sup, pipeClass: classOfLine(sheet.lineNo), pipeSizes: pipe, note: spot.lines.join(' '), stressCritical: stress, ori }).map((v) => ({ ...v, page: v.level === 'OK' || v.level === 'WARN' ? sup?.index[item.std]?.pages[0] : undefined }))
-        : [{ level: 'INFO' as const, text: 'Không đọc được mã loại support trong mô tả BOM' }],
+        : [{ level: 'INFO' as const, text: 'Không đọc được mã loại support trong mô tả ISO' }],
     }));
   }
   if (spot.kind === 'VALVE') {

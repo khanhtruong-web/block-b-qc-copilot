@@ -157,7 +157,7 @@ export function torqueFor(q: TorqueInput): TorqueAnswer {
       docNo: BOLT_DOC_NO,
       rev: BOLT_DOC_REV,
       tableKind: 'RUBBER',
-      tableTitle: 'LỰC SIẾT THAM KHẢO RON CAO SU (SHORE A < 75, BÍCH RF)',
+      tableTitle: 'LỰC SIẾT THAM KHẢO GASKET CAO SU (SHORE A < 75, FLANGE RF)',
       appendix: '50010-00 (tr. 45 NOTE)',
       page: 45,
       rating,

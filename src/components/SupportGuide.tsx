@@ -22,7 +22,7 @@ interface Props {
 
 const FAMILY: { title: string; re: RegExp }[] = [
   { title: 'Kẹp ống GRE (A, G, R)', re: /^(A0|G0|R0)/ },
-  { title: 'Khung mặt bích GRE (F)', re: /^F/ },
+  { title: 'Khung flange GRE (F)', re: /^F/ },
   { title: 'Guide, stop, hold down (GU)', re: /^GU/ },
   { title: 'Shoe (SH)', re: /^SH/ },
   { title: 'Trunnion, wear pad, lug (VA, LG)', re: /^(VA|LG)/ },
@@ -39,7 +39,7 @@ const flat = (s: string) => s.toUpperCase().replace(/[\s"“”-]/g, '');
 
 const GROUP: { title: string; note: string; codes: string[] }[] = [
   { title: 'Kẹp ống GRE', note: 'Có tấm lót cao su hoặc PVC 3 mm, thép không chạm ống', codes: ['A01', 'A02', 'A03', 'G02', 'G05', 'G07', 'R03'] },
-  { title: 'Khung mặt bích GRE', note: 'Bắt vào bích CL150 bằng chính bulong của mối', codes: ['FA', 'FG', 'FGR', 'FR'] },
+  { title: 'Khung flange GRE', note: 'Bắt vào flange CL150 bằng chính bulong của mối', codes: ['FA', 'FG', 'FGR', 'FR'] },
   { title: 'Guide và stop', note: 'Đo khe hai bên, so với số cuối của mã hàng', codes: ['GU31', 'GU32', 'GU33', 'GU34', 'GU37', 'GU39'] },
   { title: 'U-bolt và shoe kẹp ống kim loại', note: 'Có vỏ neoprene, thanh I-Rod dưới ống', codes: ['CL45', 'CL46', 'CL47', 'CL48', 'SH23'] },
 ];
@@ -105,7 +105,7 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
     <div className="space-y-3" data-testid="support-guide">
       <section className="rounded-xl border border-slate-300 bg-white p-3">
         <label className="block text-sm font-bold" htmlFor="sup-code">
-          Gõ mã trên tem, mã trong BOM hoặc số SPS
+          Gõ mã trên tem, mã trên ISO hoặc số SPS
         </label>
         <div className="relative mt-1">
           <Search className="absolute top-3.5 left-3 h-5 w-5 text-slate-500" aria-hidden />

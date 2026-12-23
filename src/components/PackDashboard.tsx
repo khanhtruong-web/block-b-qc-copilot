@@ -35,7 +35,7 @@ interface CatStat {
 }
 
 const GROUPS: { id: string; label: string; kinds: SpotKind[] }[] = [
-  { id: 'FLANGE', label: 'A. Mặt bích (FLJ)', kinds: ['FLANGE'] },
+  { id: 'FLANGE', label: 'A. Flange (FLJ)', kinds: ['FLANGE'] },
   { id: 'SUPPORT', label: 'B. Pipe Support', kinds: ['SUPPORT'] },
   { id: 'VALVE', label: 'C. Van (Valve)', kinds: ['VALVE'] },
   { id: 'CRITICAL', label: 'D. Phải tháo & Cờ đỏ', kinds: ['REMOVE', 'NOTEST', 'LIMIT'] },

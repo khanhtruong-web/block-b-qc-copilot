@@ -1,7 +1,7 @@
 'use client';
 
-import { ArrowLeft, Box as Cube, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Home, Maximize2, Minus, Plus, Search, TableProperties, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Box as Cube, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Fullscreen, Home, Maximize2, Minimize2, Minus, Plus, Scan, Search, TableProperties, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import BottomSheet, { HALF, PEEK_PX, Snap } from '@/components/BottomSheet';
 import type { OpenPage } from '@/components/iso/SupportDocs';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
@@ -105,6 +105,13 @@ export default function IsoViewer(p: Props) {
   const [nearby, setNearby] = useState<string[]>([]);
   const [kind, setKind] = useState<SpotKind | null>(null);
   const [clean, setClean] = useState(false);
+  const [fullView, setFullView] = useState(false);
+  const [isBrowserFs, setIsBrowserFs] = useState(false);
+  const canBrowserFs = useSyncExternalStore(
+    () => () => undefined,
+    () => Boolean(document.fullscreenEnabled),
+    () => false
+  );
   const [snap, setSnap] = useState<Snap>('HALF');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [isoQuery, setIsoQuery] = useState('');
@@ -122,9 +129,33 @@ export default function IsoViewer(p: Props) {
       setWide(innerWidth >= 640 && innerWidth > innerHeight ? Math.min(420, Math.round(innerWidth * 0.46)) : 0);
       setTall(innerHeight >= 560);
     };
+    const onFs = () => setIsBrowserFs(Boolean(document.fullscreenElement));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullView(false);
+    };
     f();
     window.addEventListener('resize', f);
-    return () => window.removeEventListener('resize', f);
+    document.addEventListener('fullscreenchange', onFs);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('resize', f);
+      document.removeEventListener('fullscreenchange', onFs);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  const toggleFullView = useCallback(() => {
+    setFullView((prev) => {
+      const next = !prev;
+      window.setTimeout(() => draw.current?.fit(), 90);
+      return next;
+    });
+  }, []);
+
+  const toggleBrowserFullscreen = useCallback(() => {
+    if (typeof document === 'undefined' || !document.fullscreenEnabled) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    else document.documentElement.requestFullscreen().catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -524,8 +555,9 @@ export default function IsoViewer(p: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0B1528]" data-testid="iso-viewer">
-      <header className={`border-b-[3px] bg-[#0B1528] pt-[env(safe-area-inset-top)] text-white ${PHASE_LINE[phase]}`}>
-        <div className="flex items-center gap-1 py-1 pr-2 pl-1">
+      {!fullView && (
+        <header className={`border-b-[3px] bg-[#0B1528] pt-[env(safe-area-inset-top)] text-white ${PHASE_LINE[phase]}`}>
+          <div className="flex items-center gap-1 py-1 pr-2 pl-1">
           <button type="button" onClick={p.onBack} aria-label="Về danh sách ISO" className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-slate-200 hover:bg-slate-800">
             <ArrowLeft className="h-5 w-5" />
           </button>
@@ -593,9 +625,23 @@ export default function IsoViewer(p: Props) {
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={toggleFullView}
+            data-testid="iso-fullview-btn"
+            aria-pressed={fullView}
+            aria-label="Zoom full màn hình bản vẽ"
+            title="Zoom full màn hình bản vẽ"
+            className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2 text-xs font-bold text-slate-100 hover:bg-slate-700 active:scale-95"
+          >
+            <Maximize2 className="h-3.5 w-3.5 text-amber-300" aria-hidden />
+            <span className="hidden sm:inline">Full</span>
+          </button>
+
           <PhaseSwitch short value={phase} onChange={p.onPhase} />
         </div>
       </header>
+      )}
 
       {/* Cửa sổ chọn nhanh đổi ISO khác ngay trong lúc kiểm */}
       {pickerOpen && (
@@ -723,8 +769,8 @@ export default function IsoViewer(p: Props) {
         </div>
       )}
 
-      {/* Đang mở một vị trí thì nhường chỗ cho bản vẽ */}
-      {(wide ? tall : !open) && (
+      {/* Đang mở một vị trí hoặc xem Full màn hình thì nhường chỗ hoàn toàn cho bản vẽ */}
+      {!fullView && (wide ? tall : !open) && (
         <div className="flex gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-2.5 py-1.5" role="group" aria-label="Lọc loại vị trí">
           {kinds.map((k) => {
             const c = counts.get(k)!;
@@ -768,12 +814,15 @@ export default function IsoViewer(p: Props) {
             selectedId={here}
             highlight={highlight}
             fitBox={fitBox}
-            insetBottom={cover}
-            insetRight={wide}
+            insetBottom={fullView ? 0 : cover}
+            insetRight={fullView ? 0 : wide}
             hideMarkers={clean}
             onSharpRender={p.hasPdf ? sharpRender : undefined}
-            onTap={tap}
-            label={`Bản vẽ ISO ${sheet.isoDrawing}. Chạm vào mối bích, mối nối, van, support hoặc dòng BOM để mở bảng kiểm. Chạm đúp để phóng to bằng 1 tay.`}
+            onTap={(x, y, r) => {
+              if (fullView) setFullView(false);
+              tap(x, y, r);
+            }}
+            label={`Bản vẽ ISO ${sheet.isoDrawing}. Chạm vào flange, mối nối, van, support hoặc dòng vật tư ISO để mở bảng kiểm. Chạm đúp để phóng to bằng 1 tay.`}
           />
         ) : (
           <p className="absolute inset-x-6 top-1/4 rounded-lg bg-white p-4 text-center text-sm font-bold text-slate-800" role="status">
@@ -781,15 +830,52 @@ export default function IsoViewer(p: Props) {
           </p>
         )}
 
-        {/* Thanh công cụ dọc luôn sẵn 1 chạm (+, -, Toàn tuyến, BOM, 3D, Ẩn dấu) như hình mẫu */}
-        {image && (wide > 0 || snap !== 'FULL') && (
+        {/* Thanh nổi khi đang Zoom Full màn hình (cả điện thoại và máy tính) */}
+        {fullView && (
+          <div
+            data-testid="iso-exit-fullview-bar"
+            className="absolute top-[max(10px,env(safe-area-inset-top))] left-2.5 z-20 flex items-center gap-1.5 rounded-2xl border border-slate-700/80 bg-[#0B1528]/90 px-2 py-1.5 text-white shadow-lg backdrop-blur"
+          >
+            <button
+              type="button"
+              onClick={toggleFullView}
+              data-testid="iso-exit-fullview-btn"
+              className="flex h-8 items-center gap-1.5 rounded-xl bg-amber-400 px-2.5 text-xs font-bold text-slate-950 active:scale-95"
+            >
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden />
+              Hiện bảng kiểm
+            </button>
+            <span className="max-w-36 truncate px-1 text-xs font-bold text-slate-200 tabular-nums sm:max-w-60">
+              {isoKey(sheet.isoDrawing)}
+            </span>
+            {canBrowserFs && (
+              <button
+                type="button"
+                onClick={toggleBrowserFullscreen}
+                data-testid="iso-browser-fs-btn"
+                aria-label={isBrowserFs ? 'Thu nhỏ cửa sổ trình duyệt' : 'Toàn màn hình trình duyệt'}
+                title={isBrowserFs ? 'Thoát toàn màn hình (Esc)' : 'Mở rộng toàn màn hình máy tính/điện thoại'}
+                className={`flex h-8 w-8 items-center justify-center rounded-xl border ${
+                  isBrowserFs ? 'border-amber-400 bg-amber-400/20 text-amber-300' : 'border-slate-600 bg-slate-800 text-slate-200'
+                }`}
+              >
+                <Fullscreen className="h-4 w-4" aria-hidden />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Thanh công cụ dọc luôn sẵn 1 chạm (+, -, Căn vừa, Vật tư, 3D, Ẩn dấu, Full màn hình) */}
+        {image && (fullView || wide > 0 || snap !== 'FULL') && (
           <div
             data-testid="iso-zoom-bar"
             className="absolute flex flex-col gap-1.5"
             style={
-              wide > 0
-                ? { right: wide + 8, top: 10 }
-                : { right: 8, bottom: `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` }
+              fullView
+                ? { right: 10, bottom: 16 }
+                : wide > 0
+                  ? { right: wide + 8, top: 10 }
+                  : { right: 8, bottom: `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` }
             }
           >
             <ToolButton label="Phóng to" onClick={() => draw.current?.zoomBy(1.65)}>
@@ -798,11 +884,14 @@ export default function IsoViewer(p: Props) {
             <ToolButton label="Thu nhỏ" onClick={() => draw.current?.zoomBy(1 / 1.65)}>
               <Minus className="h-5 w-5" />
             </ToolButton>
-            <ToolButton label="Xem toàn tuyến" onClick={() => draw.current?.fit()}>
-              <Maximize2 className="h-5 w-5" />
+            <ToolButton label="Căn vừa bản vẽ" onClick={() => draw.current?.fit()}>
+              <Scan className="h-5 w-5" />
+            </ToolButton>
+            <ToolButton label={fullView ? 'Thu gọn khỏi Full màn hình' : 'Zoom full màn hình'} on={fullView} onClick={toggleFullView}>
+              {fullView ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
             </ToolButton>
             {bomBox && (
-              <ToolButton label="Tới bảng vật tư" onClick={() => draw.current?.focus(bomBox)}>
+              <ToolButton label="Tới bảng vật tư ISO" onClick={() => draw.current?.focus(bomBox)}>
                 <TableProperties className="h-5 w-5" />
               </ToolButton>
             )}
@@ -815,15 +904,16 @@ export default function IsoViewer(p: Props) {
           </div>
         )}
 
-        {wide ? (
-          <div style={{ width: wide }} className="absolute inset-y-0 right-0 z-10 bg-white pt-2 shadow-xl">
-            {panel}
-          </div>
-        ) : (
-          <BottomSheet snap={snap} onSnap={setSnap} onClose={() => (open ? closePanel() : setSnap('PEEK'))}>
-            {panel}
-          </BottomSheet>
-        )}
+        {!fullView &&
+          (wide ? (
+            <div style={{ width: wide }} className="absolute inset-y-0 right-0 z-10 bg-white pt-2 shadow-xl">
+              {panel}
+            </div>
+          ) : (
+            <BottomSheet snap={snap} onSnap={setSnap} onClose={() => (open ? closePanel() : setSnap('PEEK'))}>
+              {panel}
+            </BottomSheet>
+          ))}
       </div>
 
       {cameraCtx && (

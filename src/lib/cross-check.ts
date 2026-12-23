@@ -15,7 +15,7 @@ export type FindingLevel = 'ERROR' | 'CONFIRM';
 export interface Finding {
   id: string;
   level: FindingLevel;
-  group: 'Mặt bích' | 'BOM' | 'Bulong' | 'Van' | 'Support' | 'Spool / Rev' | 'Mối nối' | 'Áp suất' | 'P&ID' | 'Line list';
+  group: 'Flange' | 'Vật tư ISO' | 'Bulong' | 'Van' | 'Support' | 'Spool / Rev' | 'Mối nối' | 'Áp suất' | 'P&ID' | 'Line list';
   title: string;
   detail: string;
   clause: string;
@@ -64,7 +64,7 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
     const row = (n: number): BomRow | undefined => sh.bom.find((r) => r.pt === n);
     const add = (f: Omit<Finding, 'page' | 'iso'> & { page?: number }) => out.push({ page: sh.page, iso: sh.isoDrawing, ...f, id: `${key}|${f.id}` });
 
-    /* --- Mặt bích: ISO ↔ P-05A --- */
+    /* --- Flange: ISO ↔ P-05A --- */
     for (const s of sh.spots.filter((q) => q.kind === 'FLANGE' && q.tag)) {
       const facts = flangeFacts(s, sh, ctx);
       const tag = `${key}-${s.tag}`;
@@ -72,49 +72,49 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
       const rec = facts.record;
       if (!rec) {
         if (pack.flanges.length)
-          add({ id: `fl-miss-${s.id}`, level: 'ERROR', group: 'Mặt bích', title: `${tag} thiếu trong bảng P-05A`, detail: `ISO có mối ${s.tag} (${facts.sizeText || '?'}) nhưng Bolt tightening completion summary không liệt kê.`, clause: 'P02-A 1.07', spotId: s.id });
+          add({ id: `fl-miss-${s.id}`, level: 'ERROR', group: 'Flange', title: `${tag} thiếu trong bảng P-05A`, detail: `ISO có mối ${s.tag} (${facts.sizeText || '?'}) nhưng Bolt tightening completion summary không liệt kê.`, clause: 'P02-A 1.07', spotId: s.id });
         continue;
       }
       if (facts.size && rec.sizeInch && Math.abs(inch(rec.sizeInch) - facts.size) > 0.01)
         add({
           id: `fl-size-${s.id}`,
           level: 'ERROR',
-          group: 'Mặt bích',
+          group: 'Flange',
           title: `${tag}: P-05A ghi ${rec.sizeInch}", ISO là ${facts.sizeText}`,
-          detail: `Callout ISO ${s.lines[0]} → ron/bích ${facts.sizeText}. P-05A ghi ${rec.sizeClassType}. Sai size sẽ kéo theo sai lực siết.`,
+          detail: `Callout ISO ${s.lines[0]} → gasket/flange ${facts.sizeText}. P-05A ghi ${rec.sizeClassType}. Sai size sẽ kéo theo sai lực siết.`,
           clause: 'P02-A 1.07 / P05-A 2.01',
           spotId: s.id,
           otherPage: rec.sourcePage,
         });
       if (rec.facing === 'UNKNOWN')
-        add({ id: `fl-face-${s.id}`, level: 'CONFIRM', group: 'Mặt bích', title: `${tag}: P-05A thiếu loại mặt bích`, detail: `P-05A ghi "${rec.sizeClassType}", chưa có FF/RF/RTJ. ISO: ${facts.facing || 'không rõ'}.`, clause: 'P02-A 1.07', spotId: s.id, otherPage: rec.sourcePage });
+        add({ id: `fl-face-${s.id}`, level: 'CONFIRM', group: 'Flange', title: `${tag}: P-05A thiếu loại flange`, detail: `P-05A ghi "${rec.sizeClassType}", chưa có FF/RF/RTJ. ISO: ${facts.facing || 'không rõ'}.`, clause: 'P02-A 1.07', spotId: s.id, otherPage: rec.sourcePage });
       else if (facts.facing && rec.facing !== facts.facing)
-        add({ id: `fl-facing-${s.id}`, level: 'ERROR', group: 'Mặt bích', title: `${tag}: P-05A ghi ${rec.facing}, BOM ISO là ${facts.facing}`, detail: `Kiểm lại loại mặt bích và ron: ${s.lines[0]}.`, clause: 'P02-A 1.06', spotId: s.id, otherPage: rec.sourcePage });
+        add({ id: `fl-facing-${s.id}`, level: 'ERROR', group: 'Flange', title: `${tag}: P-05A ghi ${rec.facing}, bảng ISO là ${facts.facing}`, detail: `Kiểm lại loại flange và gasket: ${s.lines[0]}.`, clause: 'P02-A 1.06', spotId: s.id, otherPage: rec.sourcePage });
     }
 
-    /* --- BOM: số lượng ↔ số lần vẽ --- */
+    /* --- Vật tư ISO: số lượng ↔ số lần vẽ --- */
     for (const r of !sh.traced ? [] : sh.bom.filter((q) => q.cat === 'FLANGES' || q.cat === 'GASKETS')) {
       const n = sh.spots.filter((s) => s.refs.includes(r.pt) && (s.kind === 'FLANGE' || s.kind === 'ITEM')).length;
       if (/^\d+$/.test(r.qty) && n !== Number(r.qty))
-        add({ id: `qty-${r.pt}`, level: 'CONFIRM', group: 'BOM', title: `${key}: PT ${r.pt} – BOM ${r.qty}, trên hình ${n}`, detail: `${r.desc.slice(0, 90)} (${r.ns}")`, clause: 'P02-A 1.06' });
+        add({ id: `qty-${r.pt}`, level: 'CONFIRM', group: 'Vật tư ISO', title: `${key}: PT ${r.pt} – ISO ghi ${r.qty}, trên hình ${n}`, detail: `${r.desc.slice(0, 90)} (${r.ns}")`, clause: 'P02-A 1.06' });
     }
     if (!ctx.std.pms && sh.bom.some((r) => /GASKET.*SPW|SPIRAL/.test(r.desc.toUpperCase())) && sh.bom.some((r) => r.cat === 'FLANGES' && /;FF;/.test(r.desc)))
-      add({ id: 'spw', level: 'CONFIRM', group: 'BOM', title: `${key}: ISO có cả ron xoắn RF và bích FF`, detail: 'Xác nhận ron xoắn chỉ lắp vào cặp bích RF, không lắp vào bích GRE FF.', clause: 'P02-A 1.06', spotId: sh.spots.find((s) => s.kind === 'FLANGE' && s.refs.some((n) => /SPW|SPIRAL/.test(row(n)?.desc.toUpperCase() ?? '')))?.id });
+      add({ id: 'spw', level: 'CONFIRM', group: 'Vật tư ISO', title: `${key}: ISO có cả gasket xoắn RF và flange FF`, detail: 'Xác nhận gasket xoắn chỉ lắp vào cặp flange RF, không lắp vào flange GRE FF.', clause: 'P02-A 1.06', spotId: sh.spots.find((s) => s.kind === 'FLANGE' && s.refs.some((n) => /SPW|SPIRAL/.test(row(n)?.desc.toUpperCase() ?? '')))?.id });
     for (const r of sh.bom.filter((q) => /ORIFICE/.test(q.desc) && /\bRF\b/.test(q.desc)))
       if (sh.bom.some((q) => q.cat === 'FLANGES' && inch(q.ns) === inch(r.ns) && /;FF;/.test(q.desc)))
-        add({ id: `ro-${r.pt}`, level: 'CONFIRM', group: 'BOM', title: `${key}: orifice RF kẹp giữa bích FF`, detail: `${r.desc} – cỡ ${r.ns}" trong khi bích cùng cỡ là FF. Cần xác nhận kiểu mặt và ron với kỹ thuật.`, clause: 'P05-A 2.09', spotId: sh.spots.find((s) => s.refs.includes(r.pt))?.id });
+        add({ id: `ro-${r.pt}`, level: 'CONFIRM', group: 'Vật tư ISO', title: `${key}: orifice RF kẹp giữa flange FF`, detail: `${r.desc} – cỡ ${r.ns}" trong khi flange cùng cỡ là FF. Cần xác nhận kiểu mặt và gasket với kỹ thuật.`, clause: 'P05-A 2.09', spotId: sh.spots.find((s) => s.refs.includes(r.pt))?.id });
 
-    /* --- Bulong: số cái mỗi mối ↔ tiêu chuẩn mặt bích --- */
+    /* --- Bulong: số cái mỗi mối ↔ tiêu chuẩn flange --- */
     for (const r of sh.bom.filter((q) => q.cat === 'BOLTS')) {
       const users = sh.spots.filter((s) => s.kind === 'FLANGE' && s.refs.includes(r.pt));
       if (!users.length) {
-        add({ id: `bolt-unused-${r.pt}`, level: 'CONFIRM', group: 'Bulong', title: `${key}: B${r.pt} không gắn với mối bích nào trên hình`, detail: `${r.desc.slice(0, 80)} · QTY ${r.qty}`, clause: 'P02-A 1.06' });
+        add({ id: `bolt-unused-${r.pt}`, level: 'CONFIRM', group: 'Bulong', title: `${key}: B${r.pt} không gắn với mối flange nào trên hình`, detail: `${r.desc.slice(0, 80)} · QTY ${r.qty}`, clause: 'P02-A 1.06' });
         continue;
       }
       const per = Number(r.qty) / users.length;
       const facts = flangeFacts(users[0], sh, ctx);
       if (facts.std && Number.isFinite(per) && per !== facts.std.numBolts)
-        add({ id: `bolt-n-${r.pt}`, level: 'CONFIRM', group: 'Bulong', title: `${key}: B${r.pt} chia ra ${+per.toFixed(1)} bulong/mối, chuẩn ${facts.std.numBolts}`, detail: `BOM ${r.qty} bộ cho ${users.length} mối ${facts.sizeText} ${facts.rating || '150#'} (${users.map((u) => u.tag ?? u.lines[0]).join(', ')}).`, clause: 'P02-A 1.06', spotId: users[0].id });
+        add({ id: `bolt-n-${r.pt}`, level: 'CONFIRM', group: 'Bulong', title: `${key}: B${r.pt} chia ra ${+per.toFixed(1)} bulong/mối, chuẩn ${facts.std.numBolts}`, detail: `ISO ghi ${r.qty} bộ cho ${users.length} mối ${facts.sizeText} ${facts.rating || '150#'} (${users.map((u) => u.tag ?? u.lines[0]).join(', ')}).`, clause: 'P02-A 1.06', spotId: users[0].id });
       if (facts.std && r.ns && Math.abs(inch(r.ns) - facts.std.boltSizeDecimal) > 0.01)
         add({ id: `bolt-d-${r.pt}`, level: 'CONFIRM', group: 'Bulong', title: `${key}: B${r.pt} đường kính ${r.ns}", chuẩn ${facts.std.boltSize}`, detail: `Mối ${facts.sizeText} ${facts.rating || '150#'}.`, clause: 'P02-A 1.06', spotId: users[0].id });
     }
@@ -126,7 +126,7 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
       if (iso && pid && iso !== pid.state)
         add({ id: `lock-${s.id}`, level: 'ERROR', group: 'Van', title: `${s.tag}: ISO ghi ${iso}, P&ID ghi ${pid.state}`, detail: `P&ID ${pid.pidNo}. Phải chốt trạng thái đúng trước khi ký P05-A 2.08.`, clause: 'P05-A 2.08', spotId: s.id, otherPage: pack.pids.find((p) => p.pidNo === pid.pidNo)?.sourcePage });
       if (!s.refs.length)
-        add({ id: `v-bom-${s.id}`, level: 'CONFIRM', group: 'Van', title: `${s.tag} có trên hình nhưng không có trong BOM`, detail: `Callout: ${s.lines.join(' / ')}. Xác nhận phạm vi cấp hàng.`, clause: 'P02-A 1.01', spotId: s.id });
+        add({ id: `v-bom-${s.id}`, level: 'CONFIRM', group: 'Van', title: `${s.tag} có trên hình nhưng không có trong bảng vật tư ISO`, detail: `Callout: ${s.lines.join(' / ')}. Xác nhận phạm vi cấp hàng.`, clause: 'P02-A 1.01', spotId: s.id });
     }
 
     /* --- Support --- */
@@ -249,7 +249,7 @@ export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackCont
     const pageOf = new Map(sheets.map((s) => [isoKey(s.isoDrawing), s.page]));
     for (const f of pack.flanges)
       if (f.uniqueTag && !seenFlj.has(f.uniqueTag))
-        out.push({ id: `p05a|${f.uniqueTag}`, level: 'ERROR', group: 'Mặt bích', title: `${f.uniqueTag} có ở P-05A nhưng không thấy trên ISO`, detail: `P-05A: ${f.sizeClassType || 'không ghi size'}.`, clause: 'P02-A 1.07', page: pageOf.get(f.uniqueTag.replace(/-FLJ.*$/, '')) ?? f.sourcePage, iso: f.isoDrawing, otherPage: f.sourcePage });
+        out.push({ id: `p05a|${f.uniqueTag}`, level: 'ERROR', group: 'Flange', title: `${f.uniqueTag} có ở P-05A nhưng không thấy trên ISO`, detail: `P-05A: ${f.sizeClassType || 'không ghi size'}.`, clause: 'P02-A 1.07', page: pageOf.get(f.uniqueTag.replace(/-FLJ.*$/, '')) ?? f.sourcePage, iso: f.isoDrawing, otherPage: f.sourcePage });
   }
 
   /* --- Spool & revision: ISO ↔ P01-A --- */

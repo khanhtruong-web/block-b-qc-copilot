@@ -32,7 +32,7 @@ export default function TorqueGuide() {
       <section className="bg-white px-3 py-3">
         <h1 className="text-lg font-bold">Tra lực siết bulong (50010-00 Rev N02)</h1>
         <p className="text-xs text-slate-600">Theo PQ-CPC0-CNS-PCD-MPC-50010-00_N02 Flange Management &amp; Bolt Tightening Procedure</p>
-        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Loại mặt bích">
+        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Loại flange">
           {(
             [
               ['GRE', 'GRE'],
@@ -160,10 +160,10 @@ export default function TorqueGuide() {
         </Fold>
         <Fold title="Trước khi siết & Quy tắc siết hoàn thiện (50010-00 §5.5–5.11)">
           <ul className="list-disc space-y-1.5 pl-5 text-sm">
-            <li><b>Căn chỉnh &amp; làm sạch (§5.10):</b> Mặt bích sạch, song song, thẳng tâm (theo PFI ES-03 / App. 5). Không dùng bulong ép kéo hai mặt bích lại với nhau.</li>
+            <li><b>Căn chỉnh &amp; làm sạch (§5.10):</b> Flange sạch, song song, thẳng tâm (theo PFI ES-03 / App. 5). Không dùng bulong ép kéo hai flange lại với nhau.</li>
             <li><b>Gasket mới 100% (§5.10 &amp; 50009-00 §5.3):</b> Đúng loại, đúng tâm. Cấm dùng lại gasket cũ sau khi đã tháo bích.</li>
             <li><b>Độ nhô ren (§5.9–5.10):</b> Ren nhô khỏi đai ốc ít nhất <b>6 mm hoặc 2 bước ren</b> (lấy số lớn hơn). Dùng <b>Hydraulic Tensioner</b> thì ren nhô tối thiểu <b>1.0 × đường kính bulong</b>.</li>
-            <li><b>Quy trình siết (§5.11.2):</b> Đánh số bulong, siết chéo (30% → 60% → 100%). Sau bước 100%, bắt buộc siết rà <b>2 vòng liên tiếp ở 100% lực</b> theo bulong kế tiếp (1–8, 1–12...) để chống trùng ứng suất đệm ron.</li>
+            <li><b>Quy trình siết (§5.11.2):</b> Đánh số bulong, siết chéo (30% → 60% → 100%). Sau bước 100%, bắt buộc siết rà <b>2 vòng liên tiếp ở 100% lực</b> theo bulong kế tiếp (1–8, 1–12...) để chống trùng ứng suất đệm gasket.</li>
             <li><b>Tái sử dụng bulong (§5.7 tr. 20):</b> Chỉ tái sử dụng khi không rỉ/nứt/biến dạng ren, đai ốc vặn tay trơn tru; không đạt phải loại bỏ ngay.</li>
             <li><b>Vật tư thử áp tạm (§5.5 tr. 19):</b> Bích mù tạm sơn <b>ĐỎ</b> và gắn thẻ theo dõi. Khi lắp bích tạm thép carbon vào bích Inox/CRA bắt buộc có <b>tấm lót cách ly</b>.</li>
             <li><b>Reinstatement &amp; Leak Test (50009-00 §5.3–5.4):</b> Đầu hàn bích/cap tạm phải cắt vát lại theo ASME B31.3; tháo gag spring hanger (trừ mục giữ tháo offshore); đóng hết <b>Punch Cat A</b> trước khi chuyển thử kín <b>N2/He Leak Test</b> (tuyến Hydrocarbon/Toxic theo 50007-00).</li>
