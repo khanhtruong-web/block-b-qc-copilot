@@ -1,7 +1,6 @@
 import {
   IsoDrawingSummary,
   Map3DTarget,
-  PidExplorerTarget,
   SpoolIndexItem,
   TestPackData,
 } from '@/types/qc';
@@ -115,24 +114,4 @@ export function buildExternalMap3DUrl(baseUrl: string, target: Map3DTarget): str
 export function getSearchTokenForTarget(target: Map3DTarget, packNo: string): string {
   if (target.kind === 'iso') return stripIsoShopSuffix(target.code);
   return target.code || packNo;
-}
-
-export function buildPidExplorerHashUrl(
-  baseUrl: string,
-  target: PidExplorerTarget,
-  nonce?: number
-): string {
-  const cleanOrigin = (baseUrl || 'https://vubadien1983-droid.github.io/cppt-pid-explorer/')
-    .split('#')[0]
-    .split('?')[0]
-    .replace(/\/?$/, '/');
-  const params = new URLSearchParams();
-  params.set('from', 'dossier');
-  params.set('mode', target.mode || 'both');
-  if (target.tp) params.set('tp', target.tp);
-  else if (target.subsys) params.set('subsys', target.subsys);
-  if (target.dwg) params.set('dwg', target.dwg);
-  if (target.eq) params.set('eq', target.eq);
-  const query = nonce ? `?v=${nonce}` : '';
-  return `${cleanOrigin}${query}#${params.toString()}`;
 }

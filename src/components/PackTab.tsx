@@ -1,16 +1,18 @@
 'use client';
 
-import { AlertTriangle, FileUp, Route, Share2, Trash2 } from 'lucide-react';
+import { AlertTriangle, Box, FileUp, Route, Share2, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 import AiPanel from '@/components/AiPanel';
+import PackDashboard from '@/components/PackDashboard';
 import StdDocs from '@/components/StdDocs';
 import { Bar, Fold, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
-import type { StdLibrary } from '@/lib/db';
-import { Phase } from '@/lib/iso-checks';
+import type { IsoMarks, StdLibrary } from '@/lib/db';
+import { PackContext, Phase } from '@/lib/iso-checks';
+import type { IsoSheet } from '@/lib/iso-parser';
 import type { StdDoc } from '@/lib/lookup';
 import type { packProgress } from '@/lib/progress';
-import { AppSettings, Map3DTarget, TestPackData } from '@/types/qc';
+import { AppSettings, CheckItemState, Map3DTarget, PunchItem, TestPackData } from '@/types/qc';
 
 export interface PrepState {
   packId: string;
@@ -22,6 +24,11 @@ export interface PrepState {
 interface Props {
   packs: TestPackData[];
   active: TestPackData | null;
+  sheets: IsoSheet[];
+  ctx: PackContext;
+  marks: Record<string, IsoMarks>;
+  checks: Record<string, CheckItemState>;
+  punches: PunchItem[];
   sheetCount: number;
   pdfIds: string[];
   prep: PrepState | null;
@@ -48,7 +55,10 @@ interface Props {
   onShare: () => void;
   onFinding: (f: Finding) => void;
   onPage: (page: number, query?: string) => void;
+  onPhase: (phase: Phase) => void;
   onIsoTab: () => void;
+  onCheckTab: () => void;
+  onReportTab: () => void;
   onMap3d: (t: Map3DTarget) => void;
   onPack: (p: TestPackData) => void;
 }
@@ -163,12 +173,20 @@ export default function PackTab(p: Props) {
             </label>
           )}
 
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid grid-cols-3 gap-2">
             <button type="button" disabled={!p.sheetCount} onClick={p.onIsoTab} className={second}>
               <Route className="h-5 w-5" /> {p.sheetCount || a.isos.length} ISO
             </button>
+            <button
+              type="button"
+              onClick={() => p.onMap3d({ kind: 'pack', code: a.cover.testPackNo })}
+              data-testid="pack-map3d-btn"
+              className="flex min-h-13 items-center justify-center gap-1.5 rounded-xl border-2 border-sky-700 bg-sky-50 px-2 text-base font-bold text-sky-950"
+            >
+              <Box className="h-5 w-5 text-sky-800" /> Map 3D
+            </button>
             <button type="button" onClick={p.onShare} className={second}>
-              <Share2 className="h-5 w-5" /> Gửi cho đội
+              <Share2 className="h-5 w-5" /> Gửi đội
             </button>
           </div>
 
@@ -260,6 +278,23 @@ export default function PackTab(p: Props) {
           </Fold>
           {p.settings.geminiApiKey && <AiPanel pack={a} settings={p.settings} onPack={p.onPack} onOpenPage={p.onPage} />}
         </div>
+      )}
+
+      {a && (
+        <PackDashboard
+          pack={a}
+          sheets={p.sheets}
+          ctx={p.ctx}
+          marks={p.marks}
+          checks={p.checks}
+          punches={p.punches}
+          findings={p.findings}
+          phase={p.phase}
+          onSelectPhase={p.onPhase}
+          onIsoTab={p.onIsoTab}
+          onCheckTab={p.onCheckTab}
+          onReportTab={p.onReportTab}
+        />
       )}
 
       {p.packs.length > 0 && (

@@ -88,6 +88,24 @@ export function torqueTable(rating: string): TorqueRow[] {
   return [...rows(TORQUE[k]).filter((r) => Number(r[0]) < 26 || !TORQUE[`${k}B`]), ...rows(TORQUE[`${k}B`])].map((r) => ({ size: Number(r[0]), bolts: Number(r[1]), dia: r[2], mpa: Number(r[3]), kn: Number(r[4]), nm: Number(r[5]) }));
 }
 
+/** Đúng bảng App. 7 theo Series A (B16.5/B16.47A) hoặc Series B (B16.47B ≥ 26") */
+export function torqueTableExact(rating: string, seriesB = false): TorqueRow[] {
+  const k = rating.replace('#', '');
+  const src = seriesB && TORQUE[`${k}B`] ? TORQUE[`${k}B`] : TORQUE[k];
+  return rows(src).map((r) => ({ size: Number(r[0]), bolts: Number(r[1]), dia: r[2], mpa: Number(r[3]), kn: Number(r[4]), nm: Number(r[5]) }));
+}
+
+/** Đúng bảng App. 12 Tensioner theo Series A hoặc Series B */
+export function tensionTableExact(rating: string, seriesB = false): TensionRow[] {
+  const k = rating.replace('#', '');
+  const src = seriesB && TENSION[`${k}B`] ? TENSION[`${k}B`] : TENSION[k];
+  return rows(src).map((r) => ({ size: Number(r[0]), bolts: Number(r[1]), dia: r[2], tool: `CTST-0${r[3]}`, p1: Number(r[4]), p2: Number(r[5]), kn: Number(r[6]), nm: Number(r[7]) }));
+}
+
+export function kitTorqueTable(rating: string): { size: number; bolts: number; dia: string; nm: number }[] {
+  return rows(KIT[rating.replace('#', '')]).map((r) => ({ size: Number(r[0]), bolts: Number(r[1]), dia: r[2], nm: Number(r[3]) }));
+}
+
 /** Cu-Ni EEMUA 234, bulong B8M/B8T CL.2, gasket neoprene FF, không bôi trơn: cỡ bích | đường kính bulong | Nm */
 const CUNI =
   '0.5|1/2|45;0.75|1/2|45;1|1/2|45;1.5|1/2|45;2|5/8|88;3|5/8|88;4|5/8|88;6|3/4|156;8|3/4|156;10|7/8|248;12|7/8|248;14|1|370;16|1|370;18|1 1/8|540;20|1 1/8|540;24|1 1/4|755;26|1 1/4|755;28|1 1/4|755;30|1 1/4|755;32|1 1/2|1341;34|1 1/2|1341';
@@ -95,6 +113,10 @@ const CUNI =
 export function cuniTorque(size: number): { dia: string; nm: number } | undefined {
   const r = rows(CUNI).find((x) => near(Number(x[0]), size));
   return r && { dia: r[1], nm: Number(r[2]) };
+}
+
+export function cuniTorqueTable(): { size: number; dia: string; nm: number }[] {
+  return rows(CUNI).map((r) => ({ size: Number(r[0]), dia: r[1], nm: Number(r[2]) }));
 }
 
 /** Bulong B8M / B8T CL.2 LỚN HƠN 1" (50010-00 tr. 44 và 57): đường kính | lực kN | Nm | đầu CTST | P1 bar | P2 bar */
@@ -120,6 +142,20 @@ export function rubberTorque(rating: string, size: number): number | undefined {
   const col = rating === '150#' ? 1 : rating === '300#' ? 2 : 0;
   const r = col ? rows(RUBBER).find((x) => near(Number(x[0]), size)) : undefined;
   return r && Number(r[col]);
+}
+
+export function rubberTorqueTable(): { size: number; nm150: number; nm300: number }[] {
+  return rows(RUBBER).map((r) => ({ size: Number(r[0]), nm150: Number(r[1]), nm300: Number(r[2]) }));
+}
+
+export function formatInch(n: number): string {
+  if (Math.abs(n - 0.5) < 0.01) return '1/2"';
+  if (Math.abs(n - 0.75) < 0.01) return '3/4"';
+  if (Math.abs(n - 1.25) < 0.01) return '1 1/4"';
+  if (Math.abs(n - 1.5) < 0.01) return '1 1/2"';
+  if (Math.abs(n - 2.5) < 0.01) return '2 1/2"';
+  if (Math.abs(n - 3.5) < 0.01) return '3 1/2"';
+  return `${n}"`;
 }
 
 export const decimal = (d: string): number =>

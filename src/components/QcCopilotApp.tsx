@@ -1,10 +1,9 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { BookOpen, ClipboardCheck, FileText, FolderOpen, Route, X } from 'lucide-react';
+import { BookOpen, Box, ClipboardCheck, FileText, FolderOpen, Route, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import PackTab, { PrepState } from '@/components/PackTab';
-import type { ScanTarget } from '@/components/ScanPanel';
 import { PHASE_LINE, PhaseSwitch } from '@/components/ui';
 import { Finding, buildContext, crossCheck, warmChecks } from '@/lib/cross-check';
 import { APP_VERSION, COPYRIGHT } from '@/lib/about';
@@ -59,9 +58,8 @@ import { PidCompare, PidPair, comparePids, isBad } from '@/lib/pid-compare';
 import type { PidMap } from '@/lib/pid-map';
 import { ensurePidMaps, pagesToPrepare, preparePack, settled } from '@/lib/prepare';
 import { packProgress, sheetProgress, warmProgress } from '@/lib/progress';
-import { PunchSeed, seedForPair, seedForPrint } from '@/lib/punch-seed';
-import { PRINT, PRINT_OK } from '@/lib/walk';
-import { A12CoatingRecord, AppSettings, CheckItemState, CheckStatus, Map3DTarget, PidExplorerTarget, PunchItem, TestPackData } from '@/types/qc';
+import { PunchSeed, seedForPair } from '@/lib/punch-seed';
+import { A12CoatingRecord, AppSettings, CheckItemState, CheckStatus, Map3DTarget, PunchItem, TestPackData } from '@/types/qc';
 
 const Wait = () => <p className="px-4 py-10 text-center text-sm text-slate-700">Đang mở…</p>;
 const IsoTab = dynamic(() => import('@/components/iso/IsoTab'), { loading: Wait });
@@ -72,12 +70,10 @@ const IsoViewer = dynamic(() => import('@/components/iso/IsoViewer'));
 const PageViewer = dynamic(() => import('@/components/PageViewer'));
 const StdViewer = dynamic(() => import('@/components/StdViewer'));
 const PidCompareView = dynamic(() => import('@/components/PidCompare'));
-const ScanPanel = dynamic(() => import('@/components/ScanPanel'));
+const BoltProcedureModal = dynamic(() => import('@/components/BoltProcedureModal'));
 const PunchModal = dynamic(() => import('@/components/PunchModal'));
 const PwaInstallModal = dynamic(() => import('@/components/PwaInstallModal'));
 const Map3DDrawer = dynamic(() => import('@/components/Map3DDrawer'));
-const PidExplorerDrawer = dynamic(() => import('@/components/PidExplorerDrawer'));
-const OpsFindingsDrawer = dynamic(() => import('@/components/OpsFindingsDrawer'));
 
 type Tab = 'PACK' | 'ISO' | 'CHECK' | 'LOOKUP' | 'REPORT';
 
@@ -88,11 +84,9 @@ type Layer =
   | { t: 'std'; doc: StdDoc; page: number }
   /** so ISO với P&ID; iso rỗng là mục chỉ có trên P&ID */
   | { t: 'cmp'; iso: string; pair?: string }
-  | { t: 'scan'; target?: ScanTarget }
+  | { t: 'bolt50010'; iso: string; spotId: string }
   | { t: 'punch'; seed: PunchSeed }
   | { t: 'map3d'; target: Map3DTarget }
-  | { t: 'pid'; target: PidExplorerTarget }
-  | { t: 'ops'; code: string }
   | { t: 'install' };
 
 interface InstallPrompt extends Event {
@@ -181,7 +175,6 @@ export default function QcCopilotApp() {
   const swap = useCallback((l: Layer) => setLayers((s) => [...s.slice(0, -1), l]), []);
   const back = useCallback(() => history.back(), []);
   const openIso = useCallback((iso: string, spot?: string) => push({ t: 'iso', iso, spot, n: ++serial.current }), [push]);
-  const openScan = useCallback(() => push({ t: 'scan' }), [push]);
 
   // Bản vẽ che kín danh sách bên dưới: tick trên ISO không phải dựng lại danh sách, đóng bản vẽ mới cập nhật
   const covered = layers.length > 0;
@@ -553,7 +546,7 @@ export default function QcCopilotApp() {
     return () => ac.abort();
   }, [active, hasPdf, importing, patchSheet, patchMap]);
 
-  // Gói dựng xong thì dựng tiếp các trang tài liệu chuẩn mà gói dùng tới, rồi tải sẵn bộ đọc chữ
+  // Gói dựng xong thì dựng tiếp các trang tài liệu chuẩn mà gói dùng tới
   const packReady = Boolean(active && !importing && prep && prep.packId === active.id && prep.done >= prep.total);
   useEffect(() => {
     if (!packReady || !active) return;
@@ -562,9 +555,6 @@ export default function QcCopilotApp() {
       const { prepareStd, stdPagesFor } = await import('@/lib/std-docs');
       const frames = active.supports.map((s) => s.supportCode.match(/SP-\d+/)?.[0] ?? '').filter(Boolean);
       await prepareStd(stdPagesFor(await getSheets(active.id), frames, std), std, ac.signal);
-      if (ac.signal.aborted) return;
-      const { preloadOcr } = await import('@/lib/ocr');
-      await preloadOcr();
     })().catch(() => undefined);
     return () => ac.abort();
   }, [packReady, active, std, coded]);
@@ -681,11 +671,24 @@ export default function QcCopilotApp() {
   return (
     <div className="min-h-dvh bg-slate-100 pb-[calc(72px+env(safe-area-inset-bottom))] text-slate-950">
       <header className={`sticky top-0 z-30 border-b-4 bg-slate-900 pt-[env(safe-area-inset-top)] text-white ${active ? PHASE_LINE[phase] : 'border-slate-900'}`}>
-        <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-3">
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-2.5 px-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon.svg" alt="" className="h-9 w-9 shrink-0 rounded-lg shadow-sm" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base leading-tight font-bold">{active ? active.cover.testPackNo : 'Block B Piping QC'}</p>
             <p className="truncate text-xs text-slate-300">{!online ? 'Đang offline, vẫn kiểm được' : !active ? 'Line check và reinstatement' : phase === 'P02' ? 'Line check, trước thử áp' : 'Reinstatement, sau thử áp'}</p>
           </div>
+          {active && (
+            <button
+              type="button"
+              onClick={() => openMap3d({ kind: 'pack', code: active.cover.testPackNo })}
+              data-testid="header-map3d-btn"
+              aria-label="Mở Map 3D gói test pack"
+              className="flex h-10 shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-2.5 text-xs font-bold text-white shadow-sm active:opacity-80"
+            >
+              <Box className="h-4 w-4" aria-hidden /> 3D
+            </button>
+          )}
           {active && <PhaseSwitch value={phase} onChange={setPhase} />}
         </div>
       </header>
@@ -702,6 +705,11 @@ export default function QcCopilotApp() {
           <PackTab
             packs={packs}
             active={active}
+            sheets={sheets}
+            ctx={ctx}
+            marks={calm}
+            checks={checks}
+            punches={mine}
             sheetCount={sheets.length}
             pdfIds={pdfIds}
             prep={prep}
@@ -745,7 +753,10 @@ export default function QcCopilotApp() {
             onShare={share}
             onFinding={openFinding}
             onPage={openPage}
+            onPhase={setPhase}
             onIsoTab={() => go('ISO')}
+            onCheckTab={() => go('CHECK')}
+            onReportTab={() => go('REPORT')}
             onMap3d={openMap3d}
             onPack={(p) => {
               setActive(p);
@@ -761,7 +772,7 @@ export default function QcCopilotApp() {
             </button>
           </div>
         )}
-        {active && tab === 'ISO' && <IsoTab sheets={sheets} phase={phase} ctx={ctx} marks={calm} findings={findings} onOpen={openIso} onScan={openScan} />}
+        {active && tab === 'ISO' && <IsoTab sheets={sheets} phase={phase} ctx={ctx} marks={calm} findings={findings} onOpen={openIso} onMap3d={openMap3d} packNo={active.cover.testPackNo} />}
         {active && tab === 'CHECK' && (
           <CheckTab
             phase={phase}
@@ -782,7 +793,6 @@ export default function QcCopilotApp() {
               setA12((all) => [r, ...all]);
               saveA12Record(r).catch(failSave);
             }}
-            onOpenOpsFindings={(code) => push({ t: 'ops', code })}
             std={std}
             onStd={openStd}
             coded={coded}
@@ -813,8 +823,6 @@ export default function QcCopilotApp() {
             onOpenPunch={openPunch}
             onShare={share}
             onInstall={askInstall}
-            onOps={() => push({ t: 'ops', code: active?.cover.testPackNo ?? '' })}
-            onPidFlow={() => push({ t: 'pid', target: { tp: active?.cover.testPackNo, mode: 'both' } })}
             onMap3d={() => openMap3d({ kind: 'pack', code: active?.cover.testPackNo ?? '' })}
           />
         )}
@@ -843,9 +851,20 @@ export default function QcCopilotApp() {
       {layers.map((l, i) => {
         const key = `${i}-${l.t}`;
         if (l.t === 'install') return <PwaInstallModal key={key} canInstall={Boolean(installPrompt)} onInstall={runInstall} onClose={back} />;
-        if (l.t === 'map3d') return <Map3DDrawer key={key} open onClose={back} baseUrl={settings.map3dBaseUrl} target={l.target} pack={active} />;
-        if (l.t === 'pid') return <PidExplorerDrawer key={key} open onClose={back} baseUrl={settings.pidExplorerUrl} target={l.target} packNo={active?.cover.testPackNo ?? ''} />;
-        if (l.t === 'ops') return <OpsFindingsDrawer key={key} open onClose={back} baseUrl={settings.opsFindingsUrl} targetCode={l.code} />;
+        if (l.t === 'map3d')
+          return (
+            <Map3DDrawer
+              key={key}
+              open
+              onClose={back}
+              baseUrl={settings.map3dBaseUrl}
+              target={l.target}
+              pack={active}
+              sheets={sheets}
+              onOpenIso={(iso, spot) => swap({ t: 'iso', iso, spot, n: ++serial.current })}
+              onOpenPage={(page, query) => push({ t: 'page', page, query })}
+            />
+          );
         if (l.t === 'std') return <StdViewer key={key} std={std} doc={l.doc} page={l.page} loaded={packs.length > 0} onPage={(page) => swap({ ...l, page })} onClose={back} />;
         if (l.t === 'page') {
           const other = l.packId ? packs.find((x) => x.id === l.packId) : undefined;
@@ -903,25 +922,20 @@ export default function QcCopilotApp() {
               onClose={back}
             />
           );
-        if (l.t === 'scan')
-          return (
-            <ScanPanel
+        if (l.t === 'bolt50010') {
+          const sh = sheets.find((s) => s.isoDrawing === l.iso);
+          const sp = sh?.spots.find((x) => x.id === l.spotId);
+          return sh && sp ? (
+            <BoltProcedureModal
               key={key}
-              pack={active}
-              sheets={sheets}
-              target={l.target}
-              onOpen={(iso, spot) => swap({ t: 'iso', iso, spot, n: ++serial.current })}
-              onKeep={(iso, spot, photo, text) => {
-                addPhoto(iso, spot, photo, text).catch(failSave);
-              }}
-              onPrint={(s, same) => {
-                if (!same) return swap({ t: 'punch', seed: seedForPrint(s) });
-                onMarks(writeMark(marks[s.isoDrawing], { packId: active.id, sheet: s, phase, by: settings.inspectorName }, PRINT, withVerdict([PRINT_OK], 'OK')));
-                swap({ t: 'iso', iso: s.isoDrawing, n: ++serial.current });
-              }}
+              sheet={sh}
+              spot={sp}
+              ctx={ctx}
+              onOpenP05Page={(page, query) => push({ t: 'page', page, query })}
               onClose={back}
             />
-          );
+          ) : null;
+        }
         const sheet = sheets.find((s) => s.isoDrawing === l.iso);
         return sheet ? (
           <IsoViewer
@@ -933,6 +947,7 @@ export default function QcCopilotApp() {
             phase={phase}
             ctx={ctx}
             marks={marks[sheet.isoDrawing]}
+            allMarks={marks}
             findings={findings}
             pairs={cmp?.bySheet.get(sheet.isoDrawing) ?? NO_PAIRS}
             inspector={settings.inspectorName}
@@ -954,7 +969,7 @@ export default function QcCopilotApp() {
                 .catch(failSave);
             }}
             onDeletePhoto={dropPhoto}
-            onScan={(target) => push({ t: 'scan', target })}
+            onBoltProcedure={(iso, spotId) => push({ t: 'bolt50010', iso, spotId })}
             onStd={openStd}
             onGo={(iso, spot) => swap({ t: 'iso', iso, spot, n: ++serial.current })}
             onPunch={(seed) => push({ t: 'punch', seed })}

@@ -1,6 +1,6 @@
 'use client';
 
-import { ClipboardList, Images, Search } from 'lucide-react';
+import { Images, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import SpsCard from '@/components/SpsCard';
 import { WELD_LABEL } from '@/components/iso/SupportDocs';
@@ -14,7 +14,6 @@ import type { PipeSupportRecord } from '@/types/qc';
 interface Props {
   std: SupportStandard | null;
   onStd: (doc: StdDoc, page: number) => void;
-  onOps: (code: string) => void;
   packNo: string;
   sps: PipeSupportRecord[];
   far?: Map<string, FarSupport>;
@@ -87,7 +86,7 @@ function SpsRow({ rec, from, onOpen }: { rec: PipeSupportRecord; from?: string; 
 }
 
 /** Tra loại support: gõ mã hàng trên tem, mã loại, hoặc số SPS; xem quy tắc hàn và mở bản vẽ */
-export default function SupportGuide({ std, onStd, onOps, packNo, sps, far, onSps }: Props) {
+export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Props) {
   const [text, setText] = useState('');
   const item = useMemo(() => (text.trim() ? decodeSupport(text) : null), [text]);
   const fam = item && familyOf(item);
@@ -298,10 +297,6 @@ export default function SupportGuide({ std, onStd, onOps, packNo, sps, far, onSp
           </ul>
         </section>
       ))}
-
-      <button type="button" onClick={() => onOps('')} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-400 bg-white text-sm font-bold">
-        <ClipboardList className="h-5 w-5" /> Mở bảng OPS Findings (cần mạng)
-      </button>
     </div>
   );
 }

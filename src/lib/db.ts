@@ -38,8 +38,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash',
   map3dBaseUrl: 'https://bb1-3d-piping.vercel.app/',
-  opsFindingsUrl: 'https://ops-findings-app.vercel.app/?tab=summary',
-  pidExplorerUrl: 'https://vubadien1983-droid.github.io/cppt-pid-explorer/',
 };
 
 export function loadSettings(): AppSettings {

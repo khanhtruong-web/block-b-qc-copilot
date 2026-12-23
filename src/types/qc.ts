@@ -382,20 +382,10 @@ export interface Map3DTarget {
   lineNo?: string;
 }
 
-export interface PidExplorerTarget {
-  tp?: string;
-  subsys?: string;
-  dwg?: string;
-  eq?: string;
-  mode?: 'both' | 'hydro' | 'subsys';
-}
-
 export interface AppSettings {
   inspectorName: string;
   companyName: string;
   geminiApiKey: string;
   geminiModel: string;
   map3dBaseUrl: string;
-  opsFindingsUrl: string;
-  pidExplorerUrl: string;
 }

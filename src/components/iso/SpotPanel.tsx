@@ -1,20 +1,20 @@
 'use client';
 
-import { AlertTriangle, Box as Cube, Camera, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, GitCompareArrows, ScanLine, TriangleAlert, X } from 'lucide-react';
+import { AlertTriangle, Box as Cube, Camera, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, GitCompareArrows, TriangleAlert, Wrench, X } from 'lucide-react';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
 import { PAIR_TEXT } from '@/components/PairRow';
 import PhotoStrip from '@/components/iso/PhotoStrip';
-import { BandRow, DocLine, OpenPage, SupportDocs } from '@/components/iso/SupportDocs';
+import { BandRow, OpenPage, SupportDocs } from '@/components/iso/SupportDocs';
 import VerdictButtons from '@/components/iso/Verdict';
 import { Finding } from '@/lib/cross-check';
 import { PhotoInfo, SpotMark } from '@/lib/db';
-import { KIND_LABEL, PackContext, Phase, Verdict, bandOfLine, explainSequence, flangeFacts, inch, shortName } from '@/lib/iso-checks';
+import { KIND_LABEL, PackContext, Phase, Verdict, bandOfLine, explainSequence, flangeFacts, flangeRefs, inch, shortName } from '@/lib/iso-checks';
 import { BomRow, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
 import type { StdDoc } from '@/lib/lookup';
 import { PidPair, isBad } from '@/lib/pid-compare';
 import { SpotStatus } from '@/lib/progress';
 import { Fact, QuickRow, briefOf, rowVerdict, rowsFor } from '@/lib/quick';
+import { BOLT_DOC_NO, BOLT_DOC_REV } from '@/lib/torque';
 
 export const STATUS_TEXT: Record<SpotStatus, string> = { NONE: 'Chưa kiểm', PART: 'Kiểm dở', DONE: 'Đạt', NG: 'Có lỗi' };
 export const STATUS_CLASS: Record<SpotStatus, string> = {
@@ -194,7 +194,7 @@ interface PanelProps {
   hasPunch: boolean;
   onPhoto: (f: File) => void;
   onDeletePhoto: (id: string) => void;
-  onScan: () => void;
+  onBoltProcedure: () => void;
   onStd: (doc: StdDoc, page: number) => void;
   onClose: () => void;
 }
@@ -220,9 +220,8 @@ export default function SpotPanel(p: PanelProps) {
   const callout = spot.kind === 'FLANGE' ? spot.lines.join(' ') : '';
   const rec = facts?.record;
   const recBad = rec && ((facts!.size && rec.sizeInch && Math.abs(inch(rec.sizeInch) - facts!.size) > 0.01) || (facts!.facing && rec.facing !== 'UNKNOWN' && rec.facing !== facts!.facing));
+  const flangeCodes = spot.kind === 'FLANGE' ? [...flangeRefs(spot, sheet).own, ...flangeRefs(spot, sheet).borrowed].map((r) => r.code).filter(Boolean) : [];
   const pidBad = Boolean(p.pair && isBad(p.pair));
-  const docs: ReactNode[] = [];
-  if (rec) docs.push(<DocLine key="p05a" label="Bảng P-05A" value={[rec.sizeClassType, rec.torqueLoadSpec, rec.testedOrWitness !== 'Pending' && rec.testedOrWitness].filter(Boolean).join(', ')} state={recBad ? 'NG' : 'OK'} onOpen={() => p.onOpenPage(rec.sourcePage, rec.uniqueTag)} />);
 
   return (
     <div className="flex h-full flex-col bg-white" data-testid="spot-panel">
@@ -267,9 +266,6 @@ export default function SpotPanel(p: PanelProps) {
             }}
           />
         </label>
-        <button type="button" onClick={p.onScan} className={`${TOOL} border-indigo-400 bg-indigo-50/70 text-indigo-950`}>
-          <ScanLine className="h-5 w-5" aria-hidden /> Quét tag
-        </button>
         <button
           type="button"
           onClick={p.onCompare}
@@ -423,7 +419,44 @@ export default function SpotPanel(p: PanelProps) {
         </ul>
 
         <div className="px-3">
-          {docs.length > 0 && <ul className="divide-y divide-slate-200 border-b border-slate-200">{docs}</ul>}
+          {facts && (
+            <button
+              type="button"
+              onClick={p.onBoltProcedure}
+              data-testid="bolt-50010-link"
+              className={`mt-2.5 flex w-full items-start gap-2.5 rounded-xl border-2 p-2.5 text-left transition active:opacity-85 ${
+                recBad
+                  ? 'border-red-500 bg-red-50'
+                  : 'border-amber-500 bg-amber-50/80'
+              }`}
+            >
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-amber-300">
+                <Wrench className="h-5 w-5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm font-bold text-slate-950">
+                    Bảng lực siết {BOLT_DOC_NO} ({BOLT_DOC_REV})
+                  </span>
+                  <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">
+                    {facts.torque.proc.appendix}
+                  </span>
+                </span>
+                <span className="mt-0.5 block text-xs font-bold text-sky-950">
+                  {facts.torque.nm !== undefined
+                    ? `Chuẩn 50010-00: ${facts.torque.nm} Nm${facts.torque.max ? ` (tối đa ${facts.torque.max} Nm)` : ''}`
+                    : facts.torque.proc.tableTitle}
+                  {flangeCodes.length > 0 ? ` · Item Code: ${flangeCodes[0]}` : ''}
+                </span>
+                <span className={`mt-0.5 block text-xs ${recBad ? 'font-bold text-red-800' : 'text-slate-700'}`}>
+                  {rec
+                    ? `Đối chiếu P-05A: ${[rec.sizeClassType, rec.torqueLoadSpec, rec.testedOrWitness !== 'Pending' && rec.testedOrWitness].filter(Boolean).join(', ')}`
+                    : 'Bấm để tra đúng bảng lực siết theo Item Code trong ISO'}
+                </span>
+              </span>
+              <ChevronRight className="mt-2 h-5 w-5 shrink-0 text-slate-800" aria-hidden />
+            </button>
+          )}
           {spot.kind === 'SUPPORT' && <SupportDocs spot={spot} sheet={sheet} ctx={ctx} page={p.supportPage} onStd={p.onStd} onPage={p.onOpenPage} />}
           {p.photos.length > 0 && <PhotoStrip photos={p.photos} onPhoto={p.onPhoto} onDelete={p.onDeletePhoto} />}
           <label className="mt-3 block text-sm font-bold text-slate-950" htmlFor="spot-note">

@@ -30,7 +30,8 @@ export default function TorqueGuide() {
   return (
     <div data-testid="torque-guide">
       <section className="bg-white px-3 py-3">
-        <h1 className="text-lg font-bold">Tra lực siết bulong</h1>
+        <h1 className="text-lg font-bold">Tra lực siết bulong (50010-00 Rev N02)</h1>
+        <p className="text-xs text-slate-600">Theo PQ-CPC0-CNS-PCD-MPC-50010-00_N02 Flange Management &amp; Bolt Tightening Procedure</p>
         <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Loại mặt bích">
           {(
             [

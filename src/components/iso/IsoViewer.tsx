@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Ellipsis, Eye, EyeOff, Maximize2, Minus, Plus, ScanLine, TableProperties } from 'lucide-react';
+import { ArrowLeft, Box as Cube, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Eye, EyeOff, Maximize2, Minus, Plus, Search, TableProperties, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BottomSheet, { HALF, PEEK_PX, Snap } from '@/components/BottomSheet';
 import type { OpenPage } from '@/components/iso/SupportDocs';
@@ -8,12 +8,10 @@ import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/Dra
 import QuickList from '@/components/iso/QuickList';
 import SpotPanel, { BomPanel } from '@/components/iso/SpotPanel';
 import LookupPanel from '@/components/LookupPanel';
-import type { ScanTarget } from '@/components/ScanPanel';
 import { PHASE_LINE, PhaseSwitch, ToolButton } from '@/components/ui';
-import { boltColour } from '@/data/colour-codes';
 import { Finding, findingsForSpot } from '@/lib/cross-check';
 import { IsoMarks, PageImage, PhotoInfo } from '@/lib/db';
-import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, flangeFacts, isoKey } from '@/lib/iso-checks';
+import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, isoKey } from '@/lib/iso-checks';
 import { Box, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
 import { findSupport } from '@/lib/sps';
 import { LookupLink, LookupResult, StdDoc, lookup, packTexts } from '@/lib/lookup';
@@ -35,6 +33,7 @@ interface Props {
   phase: Phase;
   ctx: PackContext;
   marks?: IsoMarks;
+  allMarks?: Record<string, IsoMarks>;
   findings: Finding[];
   /** kết quả so tờ ISO này với P&ID */
   pairs: PidPair[];
@@ -50,7 +49,7 @@ interface Props {
   onNextIso: () => void;
   onPhoto: (iso: string, spot: string, f: File) => void;
   onDeletePhoto: (id: string) => void;
-  onScan: (t?: ScanTarget) => void;
+  onBoltProcedure: (iso: string, spotId: string) => void;
   onStd: (doc: StdDoc, page: number) => void;
   onPunch: (seed: PunchSeed) => void;
   onCompare: (pair?: string) => void;
@@ -102,6 +101,9 @@ export default function IsoViewer(p: Props) {
   const [clean, setClean] = useState(false);
   const [snap, setSnap] = useState<Snap>('HALF');
   const [tools, setTools] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [isoQuery, setIsoQuery] = useState('');
+  const [isoFilter, setIsoFilter] = useState<'ALL' | 'LEFT' | 'NG'>('ALL');
   const [info, setInfo] = useState<{ result: LookupResult; box: Box } | null>(null);
   /** bề ngang bảng kiểm khi đặt bên phải (xoay ngang máy, máy tính bảng); 0 là đặt ở đáy */
   const [wide, setWide] = useState(0);
@@ -379,6 +381,26 @@ export default function IsoViewer(p: Props) {
 
   const no = p.sheets.findIndex((s) => s.isoDrawing === sheet.isoDrawing);
   const prog = sheetProgress(sheet, phase, ctx, marks);
+  const pickerRows = useMemo(() => {
+    if (!pickerOpen) return [];
+    const q = isoQuery.trim().toLowerCase();
+    return p.sheets
+      .map((s, idx) => ({
+        s,
+        idx,
+        pr: sheetProgress(s, phase, ctx, p.allMarks?.[s.isoDrawing] ?? (s.isoDrawing === sheet.isoDrawing ? marks : undefined)),
+      }))
+      .filter(({ s, pr }) => {
+        if (isoFilter === 'LEFT' && pr.done + pr.ng >= pr.total) return false;
+        if (isoFilter === 'NG' && !pr.ng) return false;
+        if (!q) return true;
+        return (
+          isoKey(s.isoDrawing).toLowerCase().includes(q) ||
+          s.isoDrawing.toLowerCase().includes(q) ||
+          s.lineNo.toLowerCase().includes(q)
+        );
+      });
+  }, [pickerOpen, isoQuery, isoFilter, p.sheets, p.allMarks, sheet.isoDrawing, marks, phase, ctx]);
   const kinds = [...KEY_KINDS, ...MORE].filter((k) => counts.has(k));
   const cover = wide ? 0 : snap === 'PEEK' ? PEEK_PX : HALF;
   const closePanel = () => {
@@ -418,18 +440,17 @@ export default function IsoViewer(p: Props) {
         p.onMap3d(
           spot.kind === 'SUPPORT' && spot.tag
             ? { kind: 'sup', code: spot.tag, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
-            : spot.spool
-              ? { kind: 'spool', code: spot.spool, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
-              : { kind: 'iso', code: sheet.isoDrawing, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
+            : ['VALVE', 'ITEM', 'REMOVE'].includes(spot.kind) && spot.tag
+              ? { kind: 'tag', code: spot.tag, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
+              : spot.spool
+                ? { kind: 'spool', code: spot.spool, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
+                : { kind: 'iso', code: sheet.isoDrawing, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
         )
       }
       photos={p.photos.filter((x) => x.iso === sheet.isoDrawing && x.spotId === spot.id)}
       onPhoto={(f) => p.onPhoto(sheet.isoDrawing, spot.id, f)}
       onDeletePhoto={p.onDeletePhoto}
-      onScan={() => {
-        const f = spot.kind === 'FLANGE' ? flangeFacts(spot, sheet, ctx) : null;
-        p.onScan({ iso: sheet.isoDrawing, spot: spot.id, label: spot.kind === 'FLANGE' ? `${isoKey(sheet.isoDrawing)} ${spot.tag ?? ''}` : (spot.tag ?? spot.title), bolt: f?.bolt && boltColour(f.bolt.desc) });
-      }}
+      onBoltProcedure={() => p.onBoltProcedure(sheet.isoDrawing, spot.id)}
       onStd={p.onStd}
       onClose={closePanel}
     />
@@ -480,20 +501,188 @@ export default function IsoViewer(p: Props) {
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-900" data-testid="iso-viewer">
       <header className={`border-b-4 bg-slate-900 pt-[env(safe-area-inset-top)] text-white ${PHASE_LINE[phase]}`}>
         <div className="flex items-center gap-1 py-1 pr-2">
-          <button type="button" onClick={p.onBack} aria-label="Về danh sách ISO" className="flex h-12 w-12 shrink-0 items-center justify-center">
+          <button type="button" onClick={p.onBack} aria-label="Về danh sách ISO" className="flex h-12 w-11 shrink-0 items-center justify-center">
             <ArrowLeft className="h-6 w-6" />
           </button>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-lg leading-tight font-bold tabular-nums" data-testid="iso-title">
-              {isoKey(sheet.isoDrawing)} <span className="text-sm font-normal text-slate-300">Rev {sheet.rev || '?'}</span>
+
+          {p.sheets.length > 1 && (
+            <button
+              type="button"
+              disabled={no <= 0}
+              onClick={() => no > 0 && p.onGo(p.sheets[no - 1].isoDrawing)}
+              aria-label="ISO trước"
+              title="ISO trước"
+              className="flex h-10 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-200 disabled:opacity-30"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setPickerOpen((v) => !v)}
+            data-testid="iso-switcher-btn"
+            aria-expanded={pickerOpen}
+            aria-label="Chọn đổi bản vẽ ISO khác"
+            className="min-w-0 flex-1 rounded-lg px-2 py-1 text-left transition hover:bg-slate-800 active:bg-slate-800"
+          >
+            <p className="flex items-center gap-1.5 truncate text-base leading-tight font-bold tabular-nums sm:text-lg" data-testid="iso-title">
+              <span className="truncate">{isoKey(sheet.isoDrawing)}</span>
+              <span className="shrink-0 text-xs font-normal text-slate-300">Rev {sheet.rev || '?'}</span>
+              {p.sheets.length > 1 && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                  {no + 1}/{p.sheets.length}
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                </span>
+              )}
             </p>
             <p className="truncate text-xs text-slate-300">
               {prog.done}/{prog.total} xong{prog.ng ? `, ${prog.ng} lỗi` : ''} · {sheet.lineNo}
             </p>
-          </div>
+          </button>
+
+          {p.sheets.length > 1 && (
+            <button
+              type="button"
+              disabled={no < 0 || no >= p.sheets.length - 1}
+              onClick={() => no >= 0 && no < p.sheets.length - 1 && p.onGo(p.sheets[no + 1].isoDrawing)}
+              aria-label="ISO sau"
+              title="ISO sau"
+              className="flex h-10 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-200 disabled:opacity-30"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          )}
+
           <PhaseSwitch short value={phase} onChange={p.onPhase} />
         </div>
       </header>
+
+      {/* Cửa sổ chọn nhanh đổi ISO khác ngay trong lúc kiểm */}
+      {pickerOpen && (
+        <div
+          className="fixed inset-0 z-[65] flex items-start justify-center bg-slate-950/65 px-2 pt-[calc(62px+env(safe-area-inset-top))] pb-4 backdrop-blur-xs"
+          onClick={() => setPickerOpen(false)}
+          data-testid="iso-switcher-modal"
+        >
+          <div
+            className="flex max-h-[78dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border-2 border-sky-600 bg-white text-slate-950 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-900 px-3 py-2.5 text-white">
+              <div>
+                <h2 className="text-sm font-bold">Chuyển nhanh bản vẽ ISO ({p.sheets.length} tờ)</h2>
+                <p className="text-xs text-slate-300">Đang xem: {isoKey(sheet.isoDrawing)} ({no + 1}/{p.sheets.length})</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                aria-label="Đóng danh sách ISO"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="border-b border-slate-200 bg-slate-50 p-2.5">
+              <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-sm">
+                <Search className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
+                <input
+                  value={isoQuery}
+                  onChange={(e) => setIsoQuery(e.target.value)}
+                  placeholder="Tìm số ISO hoặc Line No..."
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
+                />
+                {isoQuery && (
+                  <button type="button" onClick={() => setIsoQuery('')} aria-label="Xoá từ tìm" className="text-slate-500">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </label>
+              <div className="mt-2 flex gap-1.5 text-xs">
+                {(
+                  [
+                    ['ALL', `Tất cả (${p.sheets.length})`],
+                    ['LEFT', 'Chưa xong'],
+                    ['NG', 'Có lỗi'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setIsoFilter(id)}
+                    className={`h-8 rounded-lg border px-2.5 font-bold ${
+                      isoFilter === id
+                        ? 'border-sky-900 bg-sky-900 text-white'
+                        : 'border-slate-300 bg-white text-slate-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <ul className="flex-1 divide-y divide-slate-200 overflow-y-auto">
+              {pickerRows.map(({ s, idx, pr }) => {
+                const current = s.isoDrawing === sheet.isoDrawing;
+                const pct = pr.total ? Math.round((pr.done / pr.total) * 100) : 0;
+                return (
+                  <li key={s.isoDrawing}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickerOpen(false);
+                        if (!current) p.onGo(s.isoDrawing);
+                      }}
+                      className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition active:bg-slate-100 ${
+                        current ? 'bg-sky-50' : 'bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+                          current
+                            ? 'bg-sky-800 text-white'
+                            : pr.ng
+                              ? 'bg-red-100 text-red-900'
+                              : pr.total > 0 && pr.done >= pr.total
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : 'bg-slate-200 text-slate-800'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-bold text-slate-950 tabular-nums">
+                            {isoKey(s.isoDrawing)}{' '}
+                            <span className="text-xs font-normal text-slate-600">Rev {s.rev || '?'}</span>
+                            {current && <span className="ml-1.5 rounded bg-sky-800 px-1.5 py-0.5 text-[10px] text-white">Đang mở</span>}
+                          </span>
+                          <span className="shrink-0 text-xs font-bold text-slate-700 tabular-nums">
+                            {pr.done}/{pr.total}
+                            {pr.ng ? <span className="ml-1 text-red-700">· {pr.ng} lỗi</span> : ''}
+                          </span>
+                        </span>
+                        <span className="block truncate text-xs text-slate-600">{s.lineNo}</span>
+                        <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                          <span
+                            className={`block h-full ${pr.ng ? 'bg-red-600' : 'bg-emerald-600'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+              {!pickerRows.length && (
+                <li className="px-4 py-6 text-center text-sm text-slate-600">Không có bản vẽ ISO nào khớp bộ lọc.</li>
+              )}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {/* Đang mở một vị trí thì nhường chỗ cho bản vẽ */}
       {(wide ? tall : !open) && (
@@ -567,8 +756,8 @@ export default function IsoViewer(p: Props) {
                 <ToolButton label="Tới bảng vật tư" onClick={() => bomBox && draw.current?.focus(bomBox)}>
                   <TableProperties className="h-6 w-6" />
                 </ToolButton>
-                <ToolButton label="Quét QR, tag" onClick={() => p.onScan()}>
-                  <ScanLine className="h-6 w-6" />
+                <ToolButton label="Xem 3D ISO này" onClick={() => p.onMap3d({ kind: 'iso', code: sheet.isoDrawing, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo })}>
+                  <Cube className="h-6 w-6" />
                 </ToolButton>
               </>
             )}

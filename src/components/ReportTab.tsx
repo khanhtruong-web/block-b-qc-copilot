@@ -1,6 +1,6 @@
 'use client';
 
-import { FileSpreadsheet, Plus, Printer, Share2 } from 'lucide-react';
+import { Box, FileSpreadsheet, Plus, Printer, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { Fold } from '@/components/ui';
 import { ReportData, exportExcel, openReport } from '@/lib/export-utils';
@@ -18,8 +18,6 @@ interface Props {
   onOpenPunch: (p: PunchItem) => void;
   onShare: () => void;
   onInstall: () => void;
-  onOps: () => void;
-  onPidFlow: () => void;
   onMap3d: () => void;
 }
 
@@ -132,16 +130,11 @@ export default function ReportTab(p: Props) {
       </section>
 
       <section className="mt-2 bg-white px-3 py-3">
-        <h2 className="text-lg font-bold">Công cụ khác (cần mạng)</h2>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          <button type="button" onClick={p.onMap3d} className={`${btn} border border-slate-400`}>
-            Map 3D
-          </button>
-          <button type="button" onClick={p.onPidFlow} className={`${btn} border border-slate-400`}>
-            P&amp;ID Flow
-          </button>
-          <button type="button" onClick={p.onOps} className={`${btn} border border-slate-400`}>
-            OPS
+        <h2 className="text-lg font-bold">Đối chiếu mô hình 3D (cần mạng)</h2>
+        <p className="mt-0.5 text-sm text-slate-700">Mở riêng bản đồ 3D theo gói test để kiểm tra từng ISO, spool, support, van và phụ kiện nhỏ.</p>
+        <div className="mt-2">
+          <button type="button" onClick={p.onMap3d} className={`${btn} w-full border-2 border-sky-700 bg-sky-50 text-sky-950`}>
+            <Box className="h-5 w-5" /> Mở Map 3D theo gói
           </button>
         </div>
       </section>
@@ -153,8 +146,6 @@ export default function ReportTab(p: Props) {
               ['geminiApiKey', 'Gemini API key (chỉ lưu trên máy này)', 'password'],
               ['geminiModel', 'Model Gemini', 'text'],
               ['map3dBaseUrl', 'Địa chỉ Map 3D', 'url'],
-              ['pidExplorerUrl', 'Địa chỉ P&ID Explorer', 'url'],
-              ['opsFindingsUrl', 'Địa chỉ OPS Findings', 'url'],
             ] as const
           ).map(([k, l, t]) => (
             <label key={k} className="mt-2 block text-sm font-bold">

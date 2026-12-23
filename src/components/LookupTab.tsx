@@ -27,7 +27,6 @@ interface Props {
   pack: TestPackData | null;
   a12Records: A12CoatingRecord[];
   onSaveA12Record: (r: A12CoatingRecord) => void;
-  onOpenOpsFindings: (code: string) => void;
   std: StdLibrary;
   onStd: (doc: StdDoc, page: number) => void;
   coded: boolean;
@@ -53,7 +52,6 @@ export default function LookupTab(p: Props) {
           <SupportGuide
             std={p.std.sup}
             onStd={p.onStd}
-            onOps={() => p.onOpenOpsFindings(p.pack?.cover.testPackNo || '')}
             packNo={p.pack?.cover.testPackNo ?? ''}
             sps={sps}
             far={p.far}

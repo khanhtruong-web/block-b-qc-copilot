@@ -1,6 +1,6 @@
 'use client';
 
-import { ScanLine, Search } from 'lucide-react';
+import { Box, Search } from 'lucide-react';
 import { memo, useDeferredValue, useMemo, useState } from 'react';
 import { Bar, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
@@ -8,6 +8,7 @@ import { IsoMarks } from '@/lib/db';
 import { PackContext, Phase, isoKey } from '@/lib/iso-checks';
 import { IsoSheet } from '@/lib/iso-parser';
 import { sheetProgress } from '@/lib/progress';
+import { Map3DTarget } from '@/types/qc';
 
 type Filter = 'ALL' | 'LEFT' | 'NG' | 'REMOVE' | 'DOC';
 
@@ -20,10 +21,11 @@ interface Props {
   marks: Record<string, IsoMarks>;
   findings: Finding[];
   onOpen: (iso: string) => void;
-  onScan: () => void;
+  onMap3d: (t: Map3DTarget) => void;
+  packNo: string;
 }
 
-function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onScan }: Props) {
+function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }: Props) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('ALL');
 
@@ -78,8 +80,8 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onScan }: Props) 
             <span className="sr-only">Tìm ISO, line, FLJ, van, support</span>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ISO, line, FLJ, van, support" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
           </label>
-          <button type="button" onClick={onScan} className="flex h-12 shrink-0 items-center gap-1.5 rounded-lg bg-sky-900 px-3 text-sm font-bold text-white">
-            <ScanLine className="h-5 w-5" /> Quét QR, tag
+          <button type="button" onClick={() => onMap3d({ kind: 'pack', code: packNo })} className="flex h-12 shrink-0 items-center gap-1.5 rounded-lg bg-sky-900 px-3 text-sm font-bold text-white">
+            <Box className="h-5 w-5" /> Map 3D
           </button>
         </div>
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3">
@@ -95,8 +97,8 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onScan }: Props) 
         className="mt-2 divide-y divide-slate-200 border-y border-slate-300 bg-white"
         items={shown}
         render={({ s, p, remove, limit, rev, doc }) => (
-          <li key={s.page}>
-            <button type="button" onClick={() => onOpen(s.isoDrawing)} className="block w-full px-3 py-2.5 text-left active:bg-slate-100">
+          <li key={s.page} className="flex items-stretch">
+            <button type="button" onClick={() => onOpen(s.isoDrawing)} className="min-w-0 flex-1 px-3 py-2.5 text-left active:bg-slate-100">
               <span className="flex items-baseline justify-between gap-2">
                 <span className="text-base font-bold tabular-nums">
                   {isoKey(s.isoDrawing)} <span className="text-sm font-normal text-slate-600">Rev {s.rev || '?'}</span>
@@ -118,6 +120,15 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onScan }: Props) 
                   {rev && <span className="rounded border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-sky-900">Có sửa đổi Rev</span>}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => onMap3d({ kind: 'iso', code: s.isoDrawing, isoDrawing: s.isoDrawing, lineNo: s.lineNo })}
+              aria-label={`Xem 3D ISO ${isoKey(s.isoDrawing)}`}
+              className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 border-l border-slate-200 bg-sky-50/70 text-xs font-bold text-sky-900 active:bg-sky-100"
+            >
+              <Box className="h-4 w-4" aria-hidden />
+              3D
             </button>
           </li>
         )}
