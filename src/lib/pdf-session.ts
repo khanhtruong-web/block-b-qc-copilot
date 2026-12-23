@@ -230,9 +230,16 @@ export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; t
   }
 }
 
-function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+function encode(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    // Safari không mã hoá được WebP và sẽ tự trả về PNG – vẫn đọc được bình thường
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Không tạo được ảnh bản vẽ'))), 'image/webp', 0.82);
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Không tạo được ảnh bản vẽ'))), type, quality);
   });
+}
+
+async function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  const b = await encode(canvas, 'image/webp', 0.82);
+  if (b.type === 'image/webp' || b.size < 900_000) return b;
+  // Safari không mã hoá được WebP và trả về PNG; trang nhiều ảnh thì JPEG nhẹ hơn hẳn
+  const j = await encode(canvas, 'image/jpeg', 0.85);
+  return j.size < b.size ? j : b;
 }
