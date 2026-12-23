@@ -79,7 +79,7 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onScan }: Props) 
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ISO, line, FLJ, van, support" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
           </label>
           <button type="button" onClick={onScan} className="flex h-12 shrink-0 items-center gap-1.5 rounded-lg bg-sky-900 px-3 text-sm font-bold text-white">
-            <ScanLine className="h-5 w-5" /> Chụp tag
+            <ScanLine className="h-5 w-5" /> Quét QR, tag
           </button>
         </div>
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3">

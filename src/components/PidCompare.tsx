@@ -7,7 +7,7 @@ import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/Dra
 import { PageImage } from '@/lib/db';
 import { isoKey } from '@/lib/iso-checks';
 import { Box, IsoSheet } from '@/lib/iso-parser';
-import { PairGroup, PidPair, isBad, isPartial } from '@/lib/pid-compare';
+import { PairGroup, PidPair, isBad, summaryOf } from '@/lib/pid-compare';
 import { PageKind, ensurePage } from '@/lib/prepare';
 import type { SpotStatus } from '@/lib/progress';
 import { PunchItem, TestPackData } from '@/types/qc';
@@ -107,9 +107,7 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
   const line = pairs.find((x) => x.group === 'Số line');
   const page = cur?.page ?? line?.page;
   const pid = pack.pids.find((x) => x.sourcePage === page);
-  const bad = pairs.filter(isBad);
-  const see = pairs.filter((x) => x.state === 'NOTE');
-  const ok = pairs.filter((x) => x.state === 'OK');
+  const { bad, see, ok, title } = useMemo(() => summaryOf(pairs), [pairs]);
 
   useEffect(() => {
     if (sel) list.current?.querySelector(`[data-pair="${CSS.escape(sel)}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -146,7 +144,7 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg leading-tight font-bold">So {sheet ? isoKey(sheet.isoDrawing) : 'ISO'} với P&amp;ID</p>
           <p className="truncate text-xs text-slate-300">
-            {[bad.length ? `${bad.length} chỗ khác nhau` : isPartial(pairs) ? 'Chưa so đủ' : 'Không có chỗ khác nhau', see.length > 0 && `${see.length} cần xem lại`, `${ok.length} khớp`].filter(Boolean).join(', ')}
+            {[title, see.length > 0 && `${see.length} mục cần xem`, `${ok.length} mục khớp`].filter(Boolean).join(', ')}
           </p>
         </div>
       </header>

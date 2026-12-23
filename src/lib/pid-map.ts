@@ -54,11 +54,15 @@ export interface PidMap {
   marked: boolean;
   /** đã lần theo nét vẽ; false là chỉ đọc chữ */
   traced: boolean;
+  /** có PDF, đã thử lần nét mà không được: đừng thử lại mỗi lần mở app */
+  tried?: boolean;
 }
 
 export const PID_MAP_V = 1;
 /** Nhánh vent, drain trên P&ID ngắn hơn mức này */
 const STUB = 90;
+/** Tờ P&ID thường có vài trăm đoạn ống; quá mức này là nét hoa văn, không phải ống, lần theo chỉ làm đứng máy */
+const MAX_PIPES = 8000;
 
 const LINE_TEXT = /^(?:\d+[.-]\d+\/\d+|\d+\/\d+|\d+)"-[A-Z]{1,4}-\d{4,5}-[A-Z][A-Z0-9]*(?:-[A-Z]{1,3})?$/;
 const VALVE_TAG = /^(?:V[A-Z]{1,2}|SDV|ESDV|BDV|XV|FCV|PCV|LCV|TCV|MOV|HCV)-\d{4,5}[A-Z]?$/;
@@ -489,7 +493,28 @@ interface Anchor {
   node?: number;
 }
 
-export function buildPidMap(input: { page: number; w: number; h: number; toks: Tok[]; lines?: PidLine[] }): PidMap {
+export interface PidPage {
+  page: number;
+  w: number;
+  h: number;
+  toks: Tok[];
+  lines?: PidLine[];
+}
+
+/** Đọc cho chắc: tờ nào vẽ kiểu lạ làm hỏng bước lần ống thì vẫn lấy phần chữ, một tờ khó không chặn cả gói */
+export function readPidMap(input: PidPage): PidMap {
+  const tried = input.lines ? { tried: true } : {};
+  for (const lines of input.lines?.length ? [input.lines, undefined] : [undefined])
+    try {
+      const map = buildPidMap({ ...input, lines });
+      return map.traced ? map : { ...map, ...tried };
+    } catch (e) {
+      console.warn(`Không đọc được P&ID trang ${input.page}${lines ? ', thử lại chỉ với phần chữ' : ''}`, e);
+    }
+  return { v: PID_MAP_V, page: input.page, labels: [], items: [], links: [], notes: [], marked: false, traced: false, ...tried };
+}
+
+export function buildPidMap(input: PidPage): PidMap {
   const { page, w: W, h: H, toks, lines = [] } = input;
   const words: Word[] = toks
     .filter((t) => t.h < 40 && t.w > 0.5)
@@ -537,6 +562,7 @@ export function buildPidMap(input: { page: number; w: number; h: number; toks: T
   const thickest = 1.75;
   const pipes = ink.filter((l) => style(l) === top && (!l.solid || (l.lw > 0.45 && l.lw < thickest)) && hyp(l.x1 - l.x0, l.y1 - l.y0) > 3);
   const thin = ink.filter((l) => !l.solid && style(l) !== top);
+  if (pipes.length > MAX_PIPES) throw new Error(`${pipes.length} đoạn nét`);
 
   const net = buildNet(pipes);
   bridge(net);

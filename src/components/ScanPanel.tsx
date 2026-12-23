@@ -24,13 +24,15 @@ interface Props {
   target?: ScanTarget;
   onOpen: (iso: string, spot?: string) => void;
   onKeep: (iso: string, spot: string, photo: Blob, text: string) => void;
+  /** quét được QR trên bản in: same là đúng Rev của gói */
+  onPrint: (sheet: IsoSheet, same: boolean) => void;
   onClose: () => void;
 }
 
 type Rect = [number, number, number, number];
 
-/** Chụp tag hoặc nhãn trên ống, đọc chữ rồi mở đúng vị trí trên ISO */
-export default function ScanPanel({ pack, sheets, target, onOpen, onKeep, onClose }: Props) {
+/** Quét mã QR trên bản in ISO, hoặc chụp tag và nhãn trên ống để mở đúng vị trí trên ISO */
+export default function ScanPanel({ pack, sheets, target, onOpen, onKeep, onPrint, onClose }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const bmp = useRef<ImageBitmap | null>(null);
   const file = useRef<Blob | null>(null);
@@ -195,10 +197,10 @@ export default function ScanPanel({ pack, sheets, target, onOpen, onKeep, onClos
   const btn = 'relative flex h-13 cursor-pointer items-center justify-center gap-2 rounded-lg text-sm font-bold';
 
   return (
-    <div className="fixed inset-0 z-[68] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Chụp tag" data-testid="scan-panel">
+    <div className="fixed inset-0 z-[68] flex flex-col bg-slate-100" role="dialog" aria-modal="true" aria-label="Quét bản in hoặc tag" data-testid="scan-panel">
       <header className="flex items-center bg-slate-900 pl-3 text-white">
         <div className="min-w-0 flex-1 py-2">
-          <h2 className="text-base leading-tight font-bold">Chụp tag, tìm vị trí trên ISO</h2>
+          <h2 className="text-base leading-tight font-bold">Quét bản in hoặc tag</h2>
           <p className="truncate text-xs text-slate-300">{target ? `Đang so với ${target.label}` : pack.cover.testPackNo}</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-13 w-13 shrink-0 items-center justify-center">
@@ -311,10 +313,20 @@ export default function ScanPanel({ pack, sheets, target, onOpen, onKeep, onClos
                   ? `Bản in ${isoKey(qr.drawing)} Rev ${qr.rev} đúng bản trong gói`
                   : `Bản in là Rev ${qr.rev}, gói test đang dùng Rev ${qrSheet.rev}`}
             </p>
-            {qrSheet && (
-              <button type="button" onClick={() => onOpen(qrSheet.isoDrawing)} className="mt-1 h-11 font-bold underline">
-                Mở ISO {isoKey(qr.drawing)}
+            {qrSheet && qrSheet.rev === qr.rev && (
+              <button type="button" onClick={() => onPrint(qrSheet, true)} className="mt-2 min-h-12 w-full rounded-lg bg-emerald-700 px-3 text-base font-bold text-white">
+                Ghi bản in đúng Rev, mở ISO
               </button>
+            )}
+            {qrSheet && qrSheet.rev !== qr.rev && (
+              <div className="mt-2 flex gap-2">
+                <button type="button" onClick={() => onPrint(qrSheet, false)} className="min-h-12 flex-1 rounded-lg bg-red-700 px-3 text-base font-bold text-white">
+                  Lập punch bản in sai Rev
+                </button>
+                <button type="button" onClick={() => onOpen(qrSheet.isoDrawing)} className="min-h-12 shrink-0 rounded-lg border-2 border-red-800 px-3 text-base font-bold text-red-900">
+                  Mở ISO
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -362,8 +374,8 @@ export default function ScanPanel({ pack, sheets, target, onOpen, onKeep, onClos
 
         {!size && (
           <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm text-slate-800">
+            <li>Bản in ISO: chụp góc có mã QR. App mở đúng tờ và cho biết bản in đúng Rev hay đã cũ.</li>
             <li>Nhãn in trên ống, tag support, tag van: chụp gần, thẳng, đủ sáng rồi kéo khung quanh chữ.</li>
-            <li>Bản in ISO: chụp góc có mã QR để mở đúng tờ và kiểm Rev trên tay có phải bản mới nhất.</li>
             <li>Tag bích viết tay: máy đọc không chắc, gõ Unique No. (ví dụ 05362-01) sẽ nhanh hơn.</li>
             <li>Ảnh chỉ nằm trên máy này, không gửi đi đâu.</li>
           </ul>

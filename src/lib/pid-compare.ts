@@ -51,13 +51,27 @@ export const isBad = (p: PidPair) => p.state === 'DIFF' || p.state === 'ISO' || 
 
 /** Mục báo P&ID mới đọc được chữ, chưa có nét vẽ nên chưa so vent, drain, côn, chỗ nối */
 const TEXT_ONLY = 'T|text';
-export const isPartial = (pairs: PidPair[]) => pairs.some((p) => p.id.endsWith(`|${TEXT_ONLY}`));
+
+/** Kết quả so một tờ ISO với P&ID, tóm trong một câu */
+export function summaryOf(pairs: PidPair[]) {
+  const bad = pairs.filter(isBad);
+  const see = pairs.filter((p) => p.state === 'NOTE');
+  const ok = pairs.filter((p) => p.state === 'OK');
+  const lost = see.find((p) => p.group === 'Số line');
+  const partial = see.some((p) => p.id.endsWith(`|${TEXT_ONLY}`));
+  if (bad.length) return { bad, see, ok, title: `${bad.length} chỗ ISO và P&ID khác nhau`, detail: bad.map((p) => p.name).join('; ') };
+  if (lost) return { bad, see, ok, title: 'Chưa so được với P&ID', detail: lost.why ?? '' };
+  if (partial) return { bad, see, ok, title: 'ISO và P&ID chưa so đủ', detail: `${ok.length} mục khớp, chưa so vent, drain, côn` };
+  return { bad, see, ok, title: 'ISO khớp P&ID', detail: see.length ? `${ok.length} mục khớp, ${see.length} mục cần xem` : `${ok.length} mục: line, van, thiết bị, vent, drain, côn` };
+}
 
 const bare = (tag: string) => tag.replace(/^\/?CPPT-/, '').replace(/\/N\d+$/, '').replace(/\.$/, '');
 const size1 = (s?: string) => inch(s ?? '');
 const show = (s?: string) => (s ? `${s.replace(/"$/, '')}"` : '');
 const num = (n: number) => (n === 0.75 ? '3/4' : n === 0.5 ? '1/2' : n === 1.5 ? '1 1/2' : String(n));
 const pidShort = (no: string) => no.replace(/^.*-MPC-/, '');
+/** Cỡ ghi ở đầu số line; bỏ khoảng trắng rồi thì 1 1/2 thành 11/2 */
+const lineSize = (no: string) => size1(no.split('"')[0].replace(/^(\d+)(1\/2|1\/4|3\/4)$/, '$1 $2'));
 
 interface Env {
   maps: { map: PidMap; pid: PidSummary }[];
@@ -218,6 +232,10 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
     const pidNo = main?.pid.pidNo ?? sh.pidNo;
     const pidRev = main?.pid.rev ? ` Rev ${main.pid.rev}` : '';
     const isoRef = `ISO ${sh.isoDrawing} Rev ${sh.rev || '?'}`;
+    /** có đúng tờ P&ID ghi ở khung tên ISO, có line này trên đó thì mới kết luận được là thiếu; tờ nào không đọc chắc số thì coi như có thể là nó */
+    const given = !sh.pidNo || env.maps.some((m) => m.pid.pidNo === sh.pidNo || !m.pid.titled);
+    const sure = Boolean(main) && given;
+    const unsure = given ? 'Không thấy line này trên P&ID kèm gói nên chưa so được' : `ISO ghi P&ID ${pidShort(sh.pidNo)} mà gói không kèm tờ này`;
     const add = (p: Omit<PidPair, 'iso' | 'id'> & { id: string }) => out.push({ iso: sh.isoDrawing, ...p, id: `${key}|${p.id}` });
 
     /* Số line */
@@ -229,7 +247,7 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
       const p = main.no;
       const cls = classOfLine(p);
       const mine = classOfLine(line);
-      const sameSize = size1(p.split('"')[0]) === size1(line.split('"')[0]);
+      const sameSize = lineSize(p) === lineSize(line);
       const diff = cls !== mine || !sameSize;
       const all = [...new Set(home.map((h) => pidShort(h.pid.pidNo)))];
       add({
@@ -276,12 +294,12 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
         const what = role === 'V' ? 'vent valve' : role === 'D' ? 'drain valve' : group === 'Van' || /^PSV|^SPSV/.test(tag) ? 'valve' : 'item';
         add({
           ...base,
-          state: 'ISO',
+          state: sure ? 'ISO' : 'NOTE',
           pidText: '',
           page: main?.map.page,
           pidBox: main?.box,
-          why: `P&ID ${pidShort(pidNo)} không có tag này`,
-          punch: { title: `Add ${what} ${tag}${row?.ns && group === 'Van' ? ` ${show(row.ns)}` : ''} line ${line} on ${pidNo}`, description: `${isoRef} vẽ ${tag} (${isoText}). P&ID ${pidNo}${pidRev} không có.` },
+          why: sure ? `P&ID ${pidShort(pidNo)} không có tag này` : unsure,
+          punch: !sure ? undefined : { title: `Add ${what} ${tag}${row?.ns && group === 'Van' ? ` ${show(row.ns)}` : ''} line ${line} on ${pidNo}`, description: `${isoRef} vẽ ${tag} (${isoText}). P&ID ${pidNo}${pidRev} không có.` },
         });
         continue;
       }
@@ -362,15 +380,15 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
           group: 'Vent, drain, đầu bịt',
           name: `${n > 1 ? `${n} ${vi}` : `${vi.charAt(0).toUpperCase()}${vi.slice(1)}`} ${size} ${shut}`,
           tag: list.map((o) => o.flange?.tag).filter(Boolean).join(', ') || line,
-          state: cap ? 'OK' : blank ? 'NOTE' : 'ISO',
+          state: cap ? 'OK' : blank || !sure ? 'NOTE' : 'ISO',
           isoText: [e.tee && `tê ${e.tee}`, at].filter(Boolean).join(', ') || 'có',
           pidText: cap ? (cap.it.tag ? [cap.it.tag, show(cap.it.size), cap.it.role && ROLE_VI[cap.it.role]].filter(Boolean).join(' ') : cap.it.role ? ROLE_VI[cap.it.role] : 'đầu bịt') : blank ? 'có đầu ống cụt, chưa rõ ký hiệu' : '',
           spot: e.flange?.id ?? e.spot.id,
           isoBox: place(e.flange ?? e.spot),
           page: cap?.map.page ?? blank?.page ?? main.map.page,
           pidBox: cap?.it.box ?? (blank ? [blank.at[0] - 12, blank.at[1] - 12, blank.at[0] + 12, blank.at[1] + 12] : main.box),
-          why: cap ? undefined : blank ? 'Xem đầu ống này trên P&ID có ký hiệu bịt không' : `P&ID ${pidShort(pidNo)} không vẽ trên line ${line}`,
-          punch: cap
+          why: cap ? undefined : !sure ? unsure : blank ? 'Xem đầu ống này trên P&ID có ký hiệu bịt không' : `P&ID ${pidShort(pidNo)} không vẽ trên line ${line}`,
+          punch: cap || !sure
             ? undefined
             : {
                 title: `Add ${n > 1 ? `${n} ${en}s` : en} ${size} line ${line} on ${pidNo}`,
@@ -410,7 +428,7 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
       }
     }
     if (main && !main.map.traced)
-      add({ id: TEXT_ONLY, group: 'Vent, drain, đầu bịt', name: 'Vent, drain, côn, chỗ nối line: chưa so', state: 'NOTE', isoText: 'có trên bản vẽ', pidText: 'mới đọc được chữ', page: main.map.page, pidBox: main.box, why: 'Gói nhận qua file không kèm nét vẽ P&ID. Nạp file PDF gốc của gói để so đủ' });
+      add({ id: TEXT_ONLY, group: 'Vent, drain, đầu bịt', name: 'Vent, drain, côn, chỗ nối line: chưa so', state: 'NOTE', isoText: 'có trên bản vẽ', pidText: 'mới đọc được chữ', page: main.map.page, pidBox: main.box, why: main.map.tried ? 'App không lần theo được nét vẽ của tờ P&ID này. So các chỗ này bằng mắt trên hai bản vẽ' : 'Gói nhận qua file không kèm nét vẽ P&ID. Nạp file PDF gốc của gói để so đủ' });
     bySheet.set(sh.isoDrawing, out);
   }
 
@@ -433,13 +451,14 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
         id: `P|${it.tag}`,
         group: it.kind === 'VALVE' ? 'Van' : 'Thiết bị',
         name: it.tag,
-        state: 'PID',
+        // P&ID không tô phạm vi gói thì line có thể còn đi tiếp sang gói khác
+        state: map.marked ? 'PID' : 'NOTE',
         iso: owner?.isoDrawing ?? '',
         isoText: '',
         pidText: [show(it.size), it.code, it.state, it.role ? ROLE_VI[it.role] : ''].filter(Boolean).join(' ') || 'có',
         page: map.page,
         pidBox: it.box,
-        why: `P&ID ${pidShort(pid.pidNo)} có trên line ${mine}, không thấy trên ISO nào của gói`,
+        why: `P&ID ${pidShort(pid.pidNo)} có trên line ${mine}, không thấy trên ISO nào của gói${map.marked ? '' : '. P&ID không tô phạm vi gói: xem thiết bị này có thuộc gói không'}`,
         punch: { title: `${it.tag} shown on ${pid.pidNo} line ${mine} but missing on ISO`, description: `P&ID ${pid.pidNo}${pid.rev ? ` Rev ${pid.rev}` : ''} có ${it.tag}. Không ISO nào của gói vẽ thiết bị này. Bổ sung ISO hoặc xác nhận nằm ngoài phạm vi gói.` },
       });
     }

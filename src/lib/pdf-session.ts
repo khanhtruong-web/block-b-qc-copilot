@@ -215,6 +215,8 @@ export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; t
   const iso = opts.trace === 'ISO' ? createTracer(OPS, base.transform) : null;
   const pid = opts.trace === 'PID' ? createPidTracer(OPS, base.transform) : null;
   const tracer = iso ?? pid;
+  /** nét vẽ lạ làm hỏng bước lần nét thì thôi lần, trang vẫn phải vẽ ra được */
+  let tracing = Boolean(tracer);
   try {
     await page.render({
       canvas,
@@ -223,14 +225,18 @@ export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; t
       ...(tracer
         ? {
             operationsFilter: ((i: number, list: OpList) => {
-              tracer.step(i, list);
+              try {
+                if (tracing) tracer.step(i, list);
+              } catch {
+                tracing = false;
+              }
               return true;
             }) as unknown as (index: number) => boolean,
           }
         : {}),
     }).promise;
     const blob = await toBlob(canvas);
-    return { blob, w: base.width, h: base.height, segs: iso?.segs ?? [], lines: pid?.lines ?? [] };
+    return { blob, w: base.width, h: base.height, segs: (tracing && iso?.segs) || [], lines: (tracing && pid?.lines) || [] };
   } finally {
     canvas.width = canvas.height = 0;
     page.cleanup();
@@ -242,9 +248,14 @@ export async function tracePid(page: PDFPageProxy): Promise<PidLine[]> {
   const lib = await getPdfJs();
   const list = (await page.getOperatorList()) as unknown as OpList;
   const t = createPidTracer(lib.OPS as unknown as Record<string, number>, page.getViewport({ scale: 1 }).transform);
-  for (let i = 0; i < list.fnArray.length; i++) t.step(i, list);
-  page.cleanup();
-  return t.lines;
+  try {
+    for (let i = 0; i < list.fnArray.length; i++) t.step(i, list);
+    return t.lines;
+  } catch {
+    return [];
+  } finally {
+    page.cleanup();
+  }
 }
 
 function encode(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> {

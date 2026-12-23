@@ -11,7 +11,7 @@ Copyright © 2026 PQPOC Piping Team. All rights reserved.
 1. **Chuẩn bị ở văn phòng.** Mục *Gói* → *Nạp gói test pack*, chọn PDF hoặc `.qcpack`. App đọc hồ sơ, so ISO với P&ID, rồi dựng sẵn ảnh bản vẽ. Chờ dòng "Bản vẽ đã sẵn sàng dùng khi mất mạng". Không có mật khẩu hay mã nào phải gõ: máy có gói test của dự án thì bản vẽ gốc 00003-00 và 00002-00 tự mở. Bấm *Tải hết để dùng khi mất mạng* trước khi ra giàn.
 2. **Chia cho đội.** *Gửi cho đội* tạo một file `.qcpack`. Điện thoại khác nạp file đó là dùng được ngay, không phải đọc lại PDF.
 3. **Đi tuyến cùng bản in của nhà thầu.** Mở một ISO là thấy danh sách đi dọc ống, mỗi vị trí một dòng. Chọn P02 hay P05 ở góc trên.
-   - Dòng đầu hỏi bản in của nhà thầu có đúng Rev không.
+   - Dòng đầu hỏi bản in của nhà thầu có đúng Rev không. Nhanh hơn nữa: ở mục *ISO* bấm *Quét QR, tag*, chụp góc có mã QR của bản in, app mở đúng tờ và ghi luôn bản in đúng Rev; Rev cũ thì có punch viết sẵn.
    - Đúng bấm ✓. Sai bấm ✕: form punch mở ra với các lỗi hay gặp của vị trí đó, chọn lỗi là có câu punch.
    - Gõ số in trên giấy (FLJ, STD, SPS, van, mối 12) để tới đúng dòng, hoặc chạm thẳng vào bản vẽ.
    - *Còn lại đạt hết* ghi đạt cho phần đã xem xong. Cờ đỏ, thứ phải tháo và chỗ sai khác hồ sơ không gom được, phải bấm riêng.

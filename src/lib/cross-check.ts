@@ -273,7 +273,7 @@ export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackCont
     // Trạng thái khoá của van đã nằm trong phần so P&ID, không báo hai lần
     list = out.filter((f) => !/\|lock-/.test(f.id));
     for (const sh of sheets) for (const p of cmp.bySheet.get(sh.isoDrawing) ?? []) if (isBad(p)) list.push(pairFinding(p, sh));
-    for (const p of cmp.extra) list.push(pairFinding(p));
+    for (const p of cmp.extra) if (isBad(p)) list.push(pairFinding(p));
   }
   const order: Record<FindingLevel, number> = { ERROR: 0, CONFIRM: 1 };
   return list.sort((a, b) => order[a.level] - order[b.level] || a.group.localeCompare(b.group) || a.page - b.page);

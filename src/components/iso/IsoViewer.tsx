@@ -567,7 +567,7 @@ export default function IsoViewer(p: Props) {
                 <ToolButton label="Tới bảng vật tư" onClick={() => bomBox && draw.current?.focus(bomBox)}>
                   <TableProperties className="h-6 w-6" />
                 </ToolButton>
-                <ToolButton label="Chụp tag" onClick={() => p.onScan()}>
+                <ToolButton label="Quét QR, tag" onClick={() => p.onScan()}>
                   <ScanLine className="h-6 w-6" />
                 </ToolButton>
               </>

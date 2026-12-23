@@ -8,7 +8,7 @@ import { Finding } from '@/lib/cross-check';
 import { PhotoInfo } from '@/lib/db';
 import { PackContext, Phase, Verdict, isoKey } from '@/lib/iso-checks';
 import { IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
-import { PidPair, isBad, isPartial } from '@/lib/pid-compare';
+import { PidPair, summaryOf } from '@/lib/pid-compare';
 import { SpotStatus } from '@/lib/progress';
 import { briefOf } from '@/lib/quick';
 import { WalkGroup, WalkItem, byRoute, findSpots, walkOf } from '@/lib/walk';
@@ -68,9 +68,7 @@ export default function QuickList(p: Props) {
     box.current?.querySelector(`[data-spot="${CSS.escape(p.at)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [p.at]);
 
-  const bad = p.pairs.filter(isBad);
-  const same = p.pairs.filter((x) => x.state === 'OK').length;
-  const partial = isPartial(p.pairs);
+  const { bad, title: pidTitle, detail: pidDetail } = useMemo(() => summaryOf(p.pairs), [p.pairs]);
 
   return (
     <div className="flex h-full flex-col bg-white" data-testid="quick-list">
@@ -103,8 +101,8 @@ export default function QuickList(p: Props) {
               <button type="button" onClick={() => p.onCompare(bad[0]?.id)} data-testid="pid-row" className={`flex min-h-13 w-full items-center gap-3 border-b border-slate-200 px-3 py-1.5 text-left ${bad.length ? 'bg-red-50' : ''}`}>
                 <GitCompareArrows className={`h-6 w-6 shrink-0 ${bad.length ? 'text-red-800' : 'text-sky-900'}`} aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className={`block text-base leading-snug font-bold ${bad.length ? 'text-red-800' : 'text-slate-950'}`}>{bad.length ? `${bad.length} chỗ ISO và P&ID khác nhau` : partial ? 'ISO và P&ID chưa so đủ' : 'ISO khớp P&ID'}</span>
-                  <span className="block truncate text-sm text-slate-700">{bad.length ? bad.map((x) => x.name).join('; ') : partial ? `${same} mục khớp, chưa so vent, drain, côn` : `${same} mục: line, van, thiết bị, vent, drain, côn`}</span>
+                  <span className={`block text-base leading-snug font-bold ${bad.length ? 'text-red-800' : 'text-slate-950'}`}>{pidTitle}</span>
+                  <span className="line-clamp-2 text-sm text-slate-700">{pidDetail}</span>
                 </span>
                 <ChevronRight className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
               </button>

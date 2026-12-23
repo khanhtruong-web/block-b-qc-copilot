@@ -59,7 +59,8 @@ import { PidCompare, PidPair, comparePids, isBad } from '@/lib/pid-compare';
 import type { PidMap } from '@/lib/pid-map';
 import { ensurePidMaps, pagesToPrepare, preparePack, settled } from '@/lib/prepare';
 import { packProgress, sheetProgress, warmProgress } from '@/lib/progress';
-import { PunchSeed, seedForPair } from '@/lib/punch-seed';
+import { PunchSeed, seedForPair, seedForPrint } from '@/lib/punch-seed';
+import { PRINT, PRINT_OK } from '@/lib/walk';
 import { A12CoatingRecord, AppSettings, CheckItemState, CheckStatus, Map3DTarget, PidExplorerTarget, PunchItem, TestPackData } from '@/types/qc';
 
 const Wait = () => <p className="px-4 py-10 text-center text-sm text-slate-700">Đang mở…</p>;
@@ -197,7 +198,13 @@ export default function QcCopilotApp() {
       if (!active || !(await warmProgress(sheets, phase, ctx, calm, dead))) return;
       setProgress(packProgress(sheets, phase, ctx, calm));
       if (!(await warmChecks(active, sheets, ctx, dead))) return;
-      const pids = pidMaps.length ? comparePids(sheets, pidMaps, active.pids) : null;
+      let pids: PidCompare | null = null;
+      try {
+        if (pidMaps.length) pids = comparePids(sheets, pidMaps, active.pids);
+      } catch (e) {
+        // Chưa so được P&ID thì các mục đối chiếu khác vẫn phải hiện
+        console.error('So ISO với P&ID', e);
+      }
       setCmp(pids);
       setFindings(crossCheck(active, sheets, ctx, pids ?? undefined));
       await warmProgress(sheets, phase === 'P02' ? 'P05' : 'P02', ctx, calm, dead);
@@ -906,6 +913,11 @@ export default function QcCopilotApp() {
               onOpen={(iso, spot) => swap({ t: 'iso', iso, spot, n: ++serial.current })}
               onKeep={(iso, spot, photo, text) => {
                 addPhoto(iso, spot, photo, text).catch(failSave);
+              }}
+              onPrint={(s, same) => {
+                if (!same) return swap({ t: 'punch', seed: seedForPrint(s) });
+                onMarks(writeMark(marks[s.isoDrawing], { packId: active.id, sheet: s, phase, by: settings.inspectorName }, PRINT, withVerdict([PRINT_OK], 'OK')));
+                swap({ t: 'iso', iso: s.isoDrawing, n: ++serial.current });
               }}
               onClose={back}
             />

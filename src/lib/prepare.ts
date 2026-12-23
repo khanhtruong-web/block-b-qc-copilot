@@ -6,7 +6,7 @@ import { PageImage, getImage, getPdf, getPidMaps, getText, listImagePages, saveI
 import { IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
 import { unpack } from '@/lib/page-text';
 import { readPageText, renderPage, sessionFor, tracePid } from '@/lib/pdf-session';
-import { PID_MAP_V, PidMap, buildPidMap } from '@/lib/pid-map';
+import { PID_MAP_V, PidMap, readPidMap } from '@/lib/pid-map';
 import { hostedPage } from '@/lib/std-pages';
 import { TestPackData } from '@/types/qc';
 
@@ -45,7 +45,7 @@ async function build(packId: string, page: number, kind: PageKind): Promise<Buil
   const r = await renderPage(p, { trace: kind === 'OTHER' ? undefined : kind });
   const image: PageImage = { packId, page, w: r.w, h: r.h, blob: r.blob };
   const sheet = text && kind === 'ISO' ? buildIsoSheet({ page, w: text.w, h: text.h, toks: text.toks, segs: r.segs }) : null;
-  const map = text && kind === 'PID' ? buildPidMap({ page, w: text.w, h: text.h, toks: text.toks, lines: r.lines }) : undefined;
+  const map = text && kind === 'PID' ? readPidMap({ page, w: text.w, h: text.h, toks: text.toks, lines: r.lines }) : undefined;
   await saveImage(image);
   if (sheet) await saveSheets(packId, [sheet]);
   if (map) await savePidMaps(packId, [map]);
@@ -60,7 +60,7 @@ export async function ensurePidMaps(pack: TestPackData, hasPdf: boolean, signal:
   const have = new Map((await getPidMaps(pack.id)).filter((m) => m.v === PID_MAP_V).map((m) => [m.page, m]));
   for (const { sourcePage: page } of pack.pids) {
     const old = have.get(page);
-    if (old && (old.traced || !hasPdf)) continue;
+    if (old && (old.traced || old.tried || !hasPdf)) continue;
     while (urgent > 0 && !signal.aborted) await new Promise((r) => setTimeout(r, 120));
     if (signal.aborted) return;
     const map = await exclusive(async () => {
@@ -69,11 +69,11 @@ export async function ensurePidMaps(pack: TestPackData, hasPdf: boolean, signal:
       if (doc) {
         const p = await doc.getPage(page);
         const t = await readPageText(p);
-        return buildPidMap({ page, w: t.w, h: t.h, toks: t.toks, lines: await tracePid(p) });
+        return readPidMap({ page, w: t.w, h: t.h, toks: t.toks, lines: await tracePid(p) });
       }
       const t = await getText(pack.id, page);
-      return t && buildPidMap({ page, w: t.w, h: t.h, toks: unpack(t) });
-    });
+      return t && readPidMap({ page, w: t.w, h: t.h, toks: unpack(t) });
+    }).catch(() => null);
     if (!map || signal.aborted) continue;
     await savePidMaps(pack.id, [map]);
     onMap(map);
@@ -124,18 +124,28 @@ export async function preparePack(
   const have = new Set(await listImagePages(pack.id));
   const todo = all.filter((p) => !have.has(p.page));
   let done = all.length - todo.length;
+  const failed: number[] = [];
   onStep(done, all.length, null);
   for (const t of todo) {
     while (urgent > 0 && !signal.aborted) await new Promise((r) => setTimeout(r, 120));
     if (signal.aborted) return;
-    const r = await exclusive(async () => {
-      if (signal.aborted) return null;
-      return (await getImage(pack.id, t.page)) ? null : build(pack.id, t.page, t.kind);
-    });
+    let r: BuiltPage | null;
+    try {
+      r = await exclusive(async () => {
+        if (signal.aborted) return null;
+        return (await getImage(pack.id, t.page)) ? null : build(pack.id, t.page, t.kind);
+      });
+    } catch (e) {
+      // Hết bộ nhớ hay file hỏng thì trang nào cũng lỗi: dừng. Riêng một vài trang thì bỏ qua, dựng tiếp các trang sau
+      failed.push(t.page);
+      if ((e as { name?: string }).name === 'QuotaExceededError' || failed.length > 5) throw e;
+      continue;
+    }
     if (signal.aborted) return;
     done++;
     onStep(done, all.length, r);
     // Nhường luồng chính cho thao tác chạm
     await new Promise((r2) => setTimeout(r2, 30));
   }
+  if (failed.length) throw new Error(`trang ${failed.join(', ')} của PDF không vẽ ra được`);
 }
