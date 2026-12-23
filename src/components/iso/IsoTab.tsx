@@ -110,12 +110,12 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onScan }: Props) 
                 <Bar {...p} label={`${p.done} trên ${p.total} vị trí đạt`} />
               </span>
               {(p.ng > 0 || remove > 0 || limit > 0 || rev || doc > 0) && (
-                <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs font-bold">
-                  {p.ng > 0 && <span className="text-red-800">{p.ng} vị trí lỗi</span>}
-                  {remove > 0 && <span className="text-red-800">{remove} thứ phải tháo</span>}
-                  {limit > 0 && <span className="text-slate-700">{limit} cờ đỏ</span>}
-                  {doc > 0 && <span className="text-amber-800">{doc} sai khác hồ sơ</span>}
-                  {rev && <span className="text-slate-600">Có sửa đổi Rev</span>}
+                <span className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-bold">
+                  {p.ng > 0 && <span className="rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-red-900">{p.ng} vị trí lỗi</span>}
+                  {remove > 0 && <span className="rounded border border-red-300 bg-red-50 px-1.5 py-0.5 text-red-800">{remove} thứ phải tháo</span>}
+                  {limit > 0 && <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-slate-800">{limit} cờ đỏ</span>}
+                  {doc > 0 && <span className="rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-amber-950">{doc} sai khác hồ sơ</span>}
+                  {rev && <span className="rounded border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-sky-900">Có sửa đổi Rev</span>}
                 </span>
               )}
             </button>

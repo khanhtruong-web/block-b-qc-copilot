@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Maximize2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PairRow from '@/components/PairRow';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
@@ -85,9 +85,13 @@ function Pane({ pack, page, kind, title, note, box, zoom, markers, selected, onS
           {!page ? note : failed === page ? 'Trang này chưa có ảnh. Nạp file PDF gốc trong mục Gói.' : 'Đang mở bản vẽ…'}
         </p>
       )}
-      <div className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-4rem)] rounded bg-slate-950/85 px-2 py-1 text-sm leading-tight font-bold text-white">
+      <div
+        className={`pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-4rem)] rounded-lg px-2.5 py-1 text-sm leading-tight font-bold text-white shadow ${
+          kind === 'ISO' ? 'bg-sky-900/95' : 'bg-emerald-900/95'
+        }`}
+      >
         {title}
-        {note && page && <span className="block text-xs font-bold text-amber-300">{note}</span>}
+        {note && page && <span className="mt-0.5 block rounded bg-red-600/90 px-1.5 py-0.5 text-xs font-bold text-white">{note}</span>}
       </div>
       {onOpen && image && (
         <button type="button" onClick={onOpen} aria-label={`Mở to ${title}`} className="absolute top-1.5 right-1.5 flex h-11 w-11 items-center justify-center rounded-lg border border-slate-400 bg-white shadow">
@@ -98,16 +102,36 @@ function Pane({ pack, page, kind, title, note, box, zoom, markers, selected, onS
   );
 }
 
+type CmpFilter = 'ALL' | 'BAD' | 'NOTE' | 'OK';
+
 /** Hai bản vẽ cạnh nhau ở cùng một chỗ, bên dưới là danh sách khớp và thiếu */
 export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet, onPunch, onIso, onPage, onClose }: Props) {
   const first = pairs.find((x) => x.id === start) ?? pairs.find(isBad) ?? pairs[0];
   const [sel, setSel] = useState(first?.id);
+  const [filter, setFilter] = useState<CmpFilter>('ALL');
   const cur = pairs.find((x) => x.id === sel) ?? first;
   const list = useRef<HTMLDivElement>(null);
   const line = pairs.find((x) => x.group === 'Số line');
   const page = cur?.page ?? line?.page;
   const pid = pack.pids.find((x) => x.sourcePage === page);
   const { bad, see, ok, title } = useMemo(() => summaryOf(pairs), [pairs]);
+
+  const ordered = useMemo(() => {
+    const byOrder = (a: PidPair, b: PidPair) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group);
+    const b = [...bad].sort(byOrder);
+    const s = [...see].sort(byOrder);
+    const o = [...ok].sort(byOrder);
+    const shown = filter === 'BAD' ? b : filter === 'NOTE' ? s : filter === 'OK' ? o : [...b, ...s, ...o];
+    return { b, s, o, shown };
+  }, [bad, see, ok, filter]);
+
+  const curIdx = cur ? ordered.shown.findIndex((x) => x.id === cur.id) : -1;
+  const stepShown = (d: 1 | -1) => {
+    if (!ordered.shown.length) return;
+    const base = curIdx >= 0 ? curIdx : 0;
+    const next = ordered.shown[(base + d + ordered.shown.length) % ordered.shown.length];
+    if (next) setSel(next.id);
+  };
 
   useEffect(() => {
     if (sel) list.current?.querySelector(`[data-pair="${CSS.escape(sel)}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -119,18 +143,16 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
   const tapPid = useCallback((x: number, y: number, r: number) => setSel((v) => pairAt(pairs.filter((q) => q.page === page), 'pidBox', x, y, r)?.id ?? v), [pairs, page]);
   const punched = (x: PidPair) => punches.some((q) => q.status === 'OPEN' && x.punch && q.title === x.punch.title);
 
-  const section = (title: string, rows: PidPair[]) =>
+  const section = (secTitle: string, rows: PidPair[], tone: string) =>
     rows.length > 0 && (
       <section>
-        <h2 className="border-y border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-bold">
-          {title} ({rows.length})
+        <h2 className={`border-y px-3 py-1.5 text-sm font-bold ${tone}`}>
+          {secTitle} ({rows.length})
         </h2>
         <ul className="divide-y divide-slate-200">
-          {[...rows]
-            .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group))
-            .map((x) => (
-              <PairRow key={x.id} pair={x} on={x.id === cur?.id} punched={punched(x)} onPick={() => setSel(x.id)} onPunch={() => onPunch(x, sheet)} />
-            ))}
+          {rows.map((x) => (
+            <PairRow key={x.id} pair={x} on={x.id === cur?.id} punched={punched(x)} onPick={() => setSel(x.id)} onPunch={() => onPunch(x, sheet)} />
+          ))}
         </ul>
       </section>
     );
@@ -154,7 +176,7 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
             pack={pack}
             page={sheet?.page}
             kind="ISO"
-            title={sheet ? `ISO ${isoKey(sheet.isoDrawing)} Rev ${sheet.rev || '?'}` : 'ISO'}
+            title={sheet ? `Bản vẽ ISO ${isoKey(sheet.isoDrawing)} Rev ${sheet.rev || '?'}` : 'Bản vẽ ISO'}
             note={sheet ? (cur && !cur.isoBox && cur.state === 'PID' ? `Không có ${cur.name}` : undefined) : 'Gói không có tờ ISO nào vẽ mục này'}
             box={cur?.isoBox}
             zoom={3}
@@ -168,7 +190,7 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
             pack={pack}
             page={page}
             kind="PID"
-            title={pid ? `P&ID ${pid.pidNo.replace(/^.*-MPC-/, '')} Rev ${pid.rev || '?'}` : 'P&ID'}
+            title={pid ? `P&ID ${pid.pidNo.replace(/^.*-MPC-/, '')} Rev ${pid.rev || '?'}` : 'Bản vẽ P&ID'}
             note={!page ? 'Gói không kèm P&ID có mục này' : cur?.state === 'ISO' ? 'Không vẽ trên line này' : undefined}
             box={cur?.pidBox ?? line?.pidBox}
             zoom={1.9}
@@ -179,9 +201,61 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
           />
         </div>
         <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(12px,env(safe-area-inset-bottom))]">
-          {section('Khác nhau', bad)}
-          {section('Cần xem lại', see)}
-          {section('Khớp', ok)}
+          {pairs.length > 0 && (
+            <div className="sticky top-0 z-10 border-b border-slate-300 bg-white px-3 py-2 shadow-xs" data-testid="pid-compare-controls">
+              <div className="flex gap-1.5 overflow-x-auto">
+                {(
+                  [
+                    ['ALL', `Tất cả ${pairs.length}`, 'border-slate-900 bg-slate-900 text-white', 'border-slate-300 bg-white text-slate-800'],
+                    ['BAD', `Khác nhau ${bad.length}`, 'border-red-700 bg-red-700 text-white', 'border-red-300 bg-red-50 text-red-900'],
+                    ['NOTE', `Cần xem ${see.length}`, 'border-amber-600 bg-amber-600 text-white', 'border-amber-300 bg-amber-50 text-amber-950'],
+                    ['OK', `Khớp ${ok.length}`, 'border-emerald-700 bg-emerald-700 text-white', 'border-emerald-300 bg-emerald-50 text-emerald-900'],
+                  ] as const
+                ).map(([f, lbl, onCls, offCls]) => (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={filter === f}
+                    onClick={() => setFilter(f)}
+                    className={`h-9 shrink-0 rounded-lg border px-2.5 text-xs font-bold tabular-nums ${filter === f ? onCls : offCls}`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              {ordered.shown.length > 0 && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-slate-100 px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => stepShown(-1)}
+                    className="flex h-8 items-center gap-1 rounded-md border border-slate-400 bg-white px-2.5 text-xs font-bold text-slate-900"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden /> Trước
+                  </button>
+                  <span className="truncate text-xs font-bold text-slate-800 tabular-nums">
+                    {curIdx >= 0 ? `${curIdx + 1}/${ordered.shown.length}: ${ordered.shown[curIdx].name}` : `${ordered.shown.length} mục`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => stepShown(1)}
+                    className="flex h-8 items-center gap-1 rounded-md border border-slate-400 bg-white px-2.5 text-xs font-bold text-slate-900"
+                  >
+                    Tiếp <ChevronRight className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(filter === 'ALL' || filter === 'BAD') && section('Khác nhau', ordered.b, 'border-red-300 bg-red-100 text-red-950')}
+          {(filter === 'ALL' || filter === 'NOTE') && section('Cần xem lại', ordered.s, 'border-amber-300 bg-amber-100 text-amber-950')}
+          {(filter === 'ALL' || filter === 'OK') && section('Khớp', ordered.o, 'border-emerald-300 bg-emerald-100 text-emerald-950')}
+
+          {pairs.length > 0 && ordered.shown.length === 0 && (
+            <p className="px-4 py-8 text-center text-sm font-semibold text-slate-700">
+              Không có mục nào trong bộ lọc này. Chọn “Tất cả” để xem đủ.
+            </p>
+          )}
           {!pairs.length && <p className="px-4 py-8 text-center text-base">Chưa so được: gói không kèm P&amp;ID có lớp chữ.</p>}
         </div>
       </div>

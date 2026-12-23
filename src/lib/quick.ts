@@ -10,13 +10,29 @@ import { IsoSheet, IsoSpot, lockStateOf } from '@/lib/iso-parser';
 import { findSupport } from '@/lib/sps';
 import { familyOf } from '@/lib/support-standard';
 
+export interface BomDetail {
+  pt: number;
+  section: 'FABRICATION' | 'ERECTION';
+  desc: string;
+  code: string;
+  ns: string;
+  qty: string;
+  here: string;
+  wt: string;
+  borrowedFrom?: string;
+}
+
 export interface Fact {
-  /** ký hiệu in trên bản vẽ: F8, G13, B18 */
+  /** ký hiệu in trên bản vẽ: F8, G13, B18, S6 */
   code?: string;
   text: string;
   /** màu bulong */
   hex?: string;
   strong?: boolean;
+  /** phân loại màu rõ ràng ngoài công trường */
+  tone?: 'BOM' | 'SPEC' | 'WARN' | 'DANGER' | 'INFO';
+  /** thông tin BOM gốc trên ISO để đối chiếu trực tiếp */
+  bom?: BomDetail;
 }
 
 export interface RowPart {
@@ -142,17 +158,37 @@ function checkPart(c: SpotCheck): RowPart {
   return { id: c.id, chip: f[0], fail: f[1], need: [c.text, c.expect].filter(Boolean).join('. ') };
 }
 
-function matFact(m: MaterialLine): Fact {
+function matFact(m: MaterialLine, borrowedFrom?: string): Fact {
   const bolts = m.row.cat === 'BOLTS';
   const hue = bolts ? boltColour(m.row.desc) : undefined;
+  const noWasher = bolts && m.look.includes('BOM không ghi long-đền');
   const look = m.look
     .filter((x) => x !== 'BOM không ghi long-đền' && !/^Đai ốc/.test(x))
     .map((x) => x.replace(/^(Dài|Dày|Có|Phủ|Thân)/, (w) => w.toLowerCase()))
     .slice(0, bolts ? 2 : 3);
   return {
-    code: m.letter,
-    text: [bolts ? `Bulong ${m.here.replace(' bộ', '')} × ${m.row.ns}"` : `${m.name}${m.row.ns ? ` ${m.row.ns}"` : ''}`, ...look, hue ? `màu ${hue.vi.toLowerCase()}` : ''].filter(Boolean).join(', '),
+    code: m.letter || `PT ${m.row.pt}`,
+    text: [
+      bolts ? `Bulong ${m.here.replace(' bộ', '')} × ${m.row.ns}"` : `${m.name}${m.row.ns ? ` ${m.row.ns}"` : ''}`,
+      ...look,
+      hue ? `màu ${hue.vi.toLowerCase()} (RAL ${hue.ral})` : '',
+      noWasher ? 'BOM không ghi long-đền' : '',
+    ]
+      .filter(Boolean)
+      .join(', '),
     hex: hue?.hex,
+    tone: 'BOM',
+    bom: {
+      pt: m.row.pt,
+      section: m.row.section,
+      desc: m.row.desc,
+      code: m.row.code,
+      ns: m.row.ns,
+      qty: m.row.qty,
+      here: m.here,
+      wt: m.row.wt,
+      borrowedFrom,
+    },
   };
 }
 
@@ -187,29 +223,70 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
   if (spot.kind === 'FLANGE') {
     const f = flangeFacts(spot, sheet, ctx);
     const t = f.torque;
+    const borrowedIds = new Set(spot.mate ? mats.filter((m) => !spot.refs.includes(m.row.pt)).map((m) => m.id) : []);
+    const mateSpot = spot.mate ? sheet.spots.find((s) => s.id === spot.mate) : undefined;
+    const mateLabel = mateSpot ? (mateSpot.tag ?? mateSpot.title) : undefined;
+    const toMatFact = (m: MaterialLine) => matFact(m, borrowedIds.has(m.id) ? mateLabel : undefined);
     const force: Fact[] = [
-      { text: t.nm !== undefined ? `${t.nm} Nm${t.max ? `, tối đa ${t.max} Nm` : ''}` : 'Lực siết theo hãng', strong: true },
-      ...(t.initial && t.step ? [{ text: `Bắt đầu ${t.initial} Nm, mỗi bước thêm ${t.step} Nm` }] : []),
-      ...(t.tension ? [{ text: `Tensioner ${t.tension.tool}: P1 ${t.tension.p1}, P2 ${t.tension.p2} bar` }] : []),
-      ...(t.nm === undefined && t.note ? [{ text: t.note }] : []),
-      ...(spot.tag ? [{ text: `Thẻ ghi ${isoKey(sheet.isoDrawing)}-${spot.tag}` }] : []),
+      {
+        text: t.nm !== undefined ? `${t.nm} Nm${t.max ? `, tối đa ${t.max} Nm` : ''}` : 'Lực siết theo hãng',
+        strong: true,
+        tone: 'SPEC',
+      },
+      ...(t.initial && t.step ? [{ text: `Bắt đầu ${t.initial} Nm, mỗi bước thêm ${t.step} Nm`, tone: 'INFO' as const }] : []),
+      ...(t.tension ? [{ text: `Tensioner ${t.tension.tool}: P1 ${t.tension.p1}, P2 ${t.tension.p2} bar`, tone: 'INFO' as const }] : []),
+      ...(t.nm === undefined && t.note ? [{ text: t.note, tone: 'WARN' as const }] : []),
+      ...(spot.tag ? [{ text: `Thẻ ghi ${isoKey(sheet.isoDrawing)}-${spot.tag}`, tone: 'INFO' as const }] : []),
     ];
     if (p02)
       slots.push(
-        { key: 'mat', text: `Đúng ${mats.map((m) => (m.row.cat === 'FLANGES' ? 'mặt bích' : m.row.cat === 'GASKETS' ? 'ron' : 'bulong')).join(', ')}`, ids: ['colour', 'washer'], mats: () => true, facts: [...mats.map(matFact), ...(has('washer') ? [{ text: 'Long-đền phẳng cả hai phía' }] : [])] },
-        { key: 'fit', text: 'Mặt bích song song, ron đúng tâm, ren dư đủ', ids: ['face', 'thread'], facts: [get('face')?.expect, 'Ren dư từ 6 mm hoặc 2 bước ren, lấy số lớn hơn'].filter((x): x is string => Boolean(x)).map((text) => ({ text })) },
+        {
+          key: 'mat',
+          text: `Đúng ${mats.map((m) => (m.row.cat === 'FLANGES' ? 'mặt bích' : m.row.cat === 'GASKETS' ? 'ron' : 'bulong')).join(', ')}`,
+          ids: ['colour', 'washer'],
+          mats: () => true,
+          facts: [
+            ...mats.map(toMatFact),
+            ...(has('washer') ? [{ text: 'Long-đền phẳng cả hai phía (chống ép vỡ bích GRE)', tone: 'WARN' as const, strong: true }] : []),
+          ],
+        },
+        {
+          key: 'fit',
+          text: 'Mặt bích song song, ron đúng tâm, ren dư đủ',
+          ids: ['face', 'thread'],
+          facts: [
+            ...(get('face')?.expect ? [{ text: get('face')!.expect!, tone: 'SPEC' as const }] : []),
+            { text: 'Ren dư từ 6 mm hoặc 2 bước ren, lấy số lớn hơn', tone: 'INFO' as const },
+          ],
+        },
         { key: 'torque', text: 'Đã siết đủ lực, có thẻ, có trong Flange Database', ids: ['torque', 'tag'], facts: force },
-        { key: 'cover', text: 'CHƯA bọc flange cover, để hở soi rò rỉ', ids: ['nocover'] }
+        {
+          key: 'cover',
+          text: 'CHƯA bọc flange cover, để hở soi rò rỉ',
+          ids: ['nocover'],
+          facts: [{ text: 'Bắt buộc để hở mặt bích để quan sát rò rỉ khi thử áp A12', tone: 'DANGER', strong: true }],
+        }
       );
     else
       slots.push(
-        { key: 'gasket', text: 'Mối đã mở khi thử áp thì phải thay ron MỚI', ids: ['newgasket'], mats: (m) => m.row.cat === 'GASKETS', facts: mats.filter((m) => m.row.cat === 'GASKETS').map(matFact) },
-        { key: 'bolts', text: 'Đủ bulong đúng loại, hết bulong tạm sơn đỏ', ids: ['perm', 'colour'], mats: () => true, facts: mats.filter((m) => m.row.cat !== 'GASKETS').map(matFact) },
+        { key: 'gasket', text: 'Mối đã mở khi thử áp thì phải thay ron MỚI', ids: ['newgasket'], mats: (m) => m.row.cat === 'GASKETS', facts: mats.filter((m) => m.row.cat === 'GASKETS').map(toMatFact) },
+        { key: 'bolts', text: 'Đủ bulong đúng loại, hết bulong tạm sơn đỏ', ids: ['perm', 'colour'], mats: () => true, facts: mats.filter((m) => m.row.cat !== 'GASKETS').map(toMatFact) },
         { key: 'torque', text: 'Siết cuối đủ lực, có trong bảng P-05A, còn thẻ', ids: ['torque', 'tag'], facts: force },
-        { key: 'cover', text: 'Đã lắp flange cover chống cháy', ids: ['cover'] }
+        {
+          key: 'cover',
+          text: 'Đã lắp flange cover chống cháy',
+          ids: ['cover'],
+          facts: [{ text: 'Chỉ bọc Flange Cover sau khi thử áp đạt (50006-00 §6.4)', tone: 'WARN', strong: true }],
+        }
       );
-    if (f.std && f.boltsHere !== null && f.std.numBolts !== f.boltsHere && mats.some(isBolt))
-      slots.find((s) => s.facts?.some((x) => x.hex || x.code?.startsWith('B')))?.facts?.push({ text: `Bích chuẩn ${f.std.numBolts} bulong ${f.std.boltSize}, BOM chia ra ${+f.boltsHere.toFixed(1)}`, strong: true });
+    if (f.std && f.boltsHere !== null && mats.some(isBolt)) {
+      const targetSlot = slots.find((s) => s.facts?.some((x) => x.hex || x.code?.startsWith('B')));
+      if (f.std.numBolts !== f.boltsHere) {
+        targetSlot?.facts?.push({ text: `Bích chuẩn ${f.std.numBolts} bulong ${f.std.boltSize}, BOM chia ra ${+f.boltsHere.toFixed(1)}`, strong: true, tone: 'DANGER' });
+      } else {
+        targetSlot?.facts?.push({ text: `Chuẩn mặt bích: ${f.std.numBolts} bulong ${f.std.boltSize} – khớp BOM`, tone: 'INFO' });
+      }
+    }
   } else if (spot.kind === 'SUPPORT') {
     const rec = findSupport(ctx.supports, spot.tag) ?? ctx.far?.get(spot.tag ?? '')?.rec;
     const first = get(p02 ? 'type' : 'complete');
@@ -217,6 +294,9 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
     const fam = checks.filter((c) => !['type', 'complete', 'note', 'temp', 'notemp', 'weld', 'paint', 'gag'].includes(c.id));
     const weld = get('weld');
     const famWeld = supportItems(spot, sheet).flatMap(({ item }) => (item ? (familyOf(item)?.checks ?? []) : [])).find((c) => c.id === 'weld');
+    const supRows = supportItems(spot, sheet);
+    const supMatIds = new Set(supRows.map((x) => `m${x.row.pt}`));
+    const extraMats = mats.filter((m) => !supMatIds.has(m.id));
     slots.push(
       {
         key: 'type',
@@ -224,25 +304,38 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
         ids: ['type', 'complete', 'note'],
         mats: () => true,
         facts: [
-          ...supportItems(spot, sheet).flatMap(({ row, item }) => (item ? [{ code: `S${row.pt}`, text: [item.raw, familyOf(item)?.name.split(' – ').pop(), item.h && `cao H ${item.h} mm`].filter(Boolean).join(', ') }] : [])),
-          ...(rec?.supportCode && !/Special/.test(rec.supportCode) ? [{ text: `Khung ${rec.supportCode}${rec.memberSizes.length ? `, ${rec.memberSizes.join(', ')}` : ''}` }] : []),
-          ...(rec?.sps ? [{ text: ['Khung làm riêng', ...rec.memberSizes, ...rec.sps.levels].join(', ') }, ...(rec.sps.existing.length ? [{ text: `Gắn vào ${rec.sps.existing.join(', ')}` }] : [])] : []),
-          ...(rec?.datum ? [{ text: `E ${rec.datum.east}, N ${rec.datum.north}, EL ${rec.datum.vertical}${rec.weldTarget ? `, hàn vào ${rec.weldTarget}` : ''}` }] : []),
-          ...(first?.expect?.match(/hướng [^·]+/) ? [{ text: cap(first.expect.match(/hướng [^·]+/)![0].trim()) }] : []),
-          ...(note?.expect ? [{ text: note.expect, strong: true }] : []),
+          ...supRows.map(({ row, item }): Fact => ({
+            code: `S${row.pt}`,
+            text: [item?.raw ?? shortName(row), item && familyOf(item)?.name.split(' – ').pop(), item?.h && `cao H ${item.h} mm`].filter(Boolean).join(', '),
+            tone: 'BOM',
+            bom: { pt: row.pt, section: row.section, desc: row.desc, code: row.code, ns: row.ns, qty: row.qty, here: '1 cái', wt: row.wt },
+          })),
+          ...extraMats.map((m) => matFact(m)),
+          ...(rec?.supportCode && !/Special/.test(rec.supportCode) ? [{ text: `Khung ${rec.supportCode}${rec.memberSizes.length ? `, ${rec.memberSizes.join(', ')}` : ''}`, tone: 'SPEC' as const }] : []),
+          ...(rec?.sps ? [{ text: ['Khung làm riêng', ...rec.memberSizes, ...rec.sps.levels].join(', '), tone: 'SPEC' as const }, ...(rec.sps.existing.length ? [{ text: `Gắn vào ${rec.sps.existing.join(', ')}`, tone: 'INFO' as const }] : [])] : []),
+          ...(rec?.datum ? [{ text: `E ${rec.datum.east}, N ${rec.datum.north}, EL ${rec.datum.vertical}${rec.weldTarget ? `, hàn vào ${rec.weldTarget}` : ''}`, tone: 'SPEC' as const }] : []),
+          ...(first?.expect?.match(/hướng [^·]+/) ? [{ text: cap(first.expect.match(/hướng [^·]+/)![0].trim()), tone: 'SPEC' as const }] : []),
+          ...(note?.expect ? [{ text: note.expect, strong: true, tone: 'WARN' as const }] : []),
         ],
       },
       {
         key: 'fam',
         text: 'Kẹp, đế, khe hở đúng chuẩn',
         ids: fam.map((c) => c.id),
-        facts: fam.map((c) => ({ text: SHORT[c.id] ?? [c.text, c.expect].filter(Boolean).join(': '), strong: /KHÔNG hàn|ĐÃ HÀN/.test(c.text) })),
+        facts: fam.map((c) => ({
+          text: SHORT[c.id] ?? [c.text, c.expect].filter(Boolean).join(': '),
+          strong: /KHÔNG hàn|ĐÃ HÀN/.test(c.text),
+          tone: /KHÔNG hàn/.test(c.text) ? 'DANGER' : /ĐÃ HÀN/.test(c.text) ? 'WARN' : 'INFO',
+        })),
       },
       {
         key: 'weld',
         text: p02 ? 'Hàn xong, đạt ngoại quan, hết support tạm' : 'Hết support tạm, chèn gỗ; đã sơn dặm',
         ids: ['weld', 'temp', 'notemp', 'paint'],
-        facts: [...(famWeld && weld ? [{ text: famWeld.text }] : []), ...(weld?.expect && rec?.sps ? [{ text: weld.expect }] : [])],
+        facts: [
+          ...(famWeld && weld ? [{ text: famWeld.text, tone: (/KHÔNG hàn/.test(famWeld.text) ? 'DANGER' : 'INFO') as Fact['tone'] }] : []),
+          ...(weld?.expect && rec?.sps ? [{ text: weld.expect, tone: 'INFO' as const }] : []),
+        ],
       },
       { key: 'gag', text: get('gag')?.text ?? '', ids: ['gag'] }
     );
@@ -254,9 +347,19 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
     const flow = (get('tag') ?? get('flow'))?.expect;
     const turn = get('spindle')?.expect;
     slots.push(
-      { key: 'pos', text: lead?.text ?? '', ids: ['pos', 'lock'], facts: lead?.expect && !/^Form P02-A/.test(lead.expect) ? [{ text: lead.expect }] : [] },
-      { key: 'type', text: 'Đúng van, đúng tag, đúng chiều dòng', ids: ['vtype', 'tag', 'flow'], mats: () => true, facts: [...(spec ? [{ code: mats[0]?.letter, text: spec }] : []), ...(flow ? [{ text: flow }] : [])] },
-      { key: 'turn', text: 'Tay van đúng hướng, thao tác được', ids: ['spindle'], facts: turn ? [{ text: turn.replace(/ · /g, ', ') }] : [] }
+      { key: 'pos', text: lead?.text ?? '', ids: ['pos', 'lock'], facts: lead?.expect && !/^Form P02-A/.test(lead.expect) ? [{ text: lead.expect, tone: 'SPEC', strong: true }] : [] },
+      {
+        key: 'type',
+        text: 'Đúng van, đúng tag, đúng chiều dòng',
+        ids: ['vtype', 'tag', 'flow'],
+        mats: () => true,
+        facts: [
+          ...(spec ? [{ text: spec, tone: 'SPEC' as const, strong: true }] : []),
+          ...mats.map((m) => matFact(m)),
+          ...(flow ? [{ text: flow, tone: 'WARN' as const, strong: true }] : []),
+        ],
+      },
+      { key: 'turn', text: 'Tay van đúng hướng, thao tác được', ids: ['spindle'], facts: turn ? [{ text: turn.replace(/ · /g, ', '), tone: 'SPEC' }] : [] }
     );
   } else {
     // Các loại còn lại chỉ một dòng, các ý phụ nằm ngay dưới
@@ -267,9 +370,11 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
       ids: checks.map((c) => c.id),
       mats: () => true,
       facts: [
-        ...mats.map(matFact),
-        ...(head?.expect && !(spot.kind === 'ITEM' && mats.length) ? [{ text: head.expect }] : []),
-        ...(spot.kind === 'JOINT' ? rest.filter((c) => c.expect).map((c) => ({ text: c.expect!, strong: c.critical })) : rest.map((c) => ({ text: [c.text, c.expect].filter(Boolean).join(': '), strong: c.critical }))),
+        ...mats.map((m) => matFact(m)),
+        ...(head?.expect && !(spot.kind === 'ITEM' && mats.length) ? [{ text: head.expect, tone: (head.critical ? 'DANGER' : 'SPEC') as Fact['tone'] }] : []),
+        ...(spot.kind === 'JOINT'
+          ? rest.filter((c) => c.expect).map((c) => ({ text: c.expect!, strong: c.critical, tone: (c.critical ? 'DANGER' : 'WARN') as Fact['tone'] }))
+          : rest.map((c) => ({ text: [c.text, c.expect].filter(Boolean).join(': '), strong: c.critical, tone: (c.critical ? 'DANGER' : 'INFO') as Fact['tone'] }))),
       ],
     });
   }

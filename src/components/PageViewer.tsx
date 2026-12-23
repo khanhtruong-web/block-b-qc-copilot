@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, X } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import BottomSheet, { HALF, PEEK_PX, Snap } from '@/components/BottomSheet';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
 import { ToolButton } from '@/components/ui';
@@ -218,14 +218,15 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
             type="button"
             data-testid="pid-bad"
             onClick={() => {
-              if (!bad.length) return;
-              setNear({ page, ids: bad.map((x) => x.id), on: bad[0].id });
+              const target = bad.length ? bad : pairs;
+              if (!target.length) return;
+              setNear({ page, ids: target.map((x) => x.id), on: target[0].id });
               setSnap('HALF');
-              setTimeout(() => draw.current?.focus(bad[0].pidBox!, 1.9), 60);
+              if (target[0].pidBox) setTimeout(() => draw.current?.focus(target[0].pidBox!, 1.9), 60);
             }}
             className={`absolute bottom-[calc(12px+env(safe-area-inset-bottom))] left-3 min-h-12 max-w-[calc(100%-5.5rem)] rounded-xl px-3 py-1 text-left text-sm font-bold text-white shadow-lg ${bad.length ? 'bg-red-700' : 'bg-emerald-800'}`}
           >
-            {bad.length ? `${bad.length} chỗ khác ISO` : `${pairs.length} mục khớp ISO`}. Chạm thiết bị để so
+            {bad.length ? `${bad.length} chỗ khác ISO` : `${pairs.length} mục khớp ISO`}. Bấm để xem chi tiết
           </button>
         )}
         {shown && (
@@ -244,16 +245,16 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
               </div>
               <ul className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain pb-3">
                 {listed.map((x) => (
-                  <Fragment key={x.id}>
-                    <PairRow pair={x} on={near?.on === x.id} punched={punches.some((q) => q.status === 'OPEN' && x.punch && q.title === x.punch.title)} onPick={() => show(x)} onPunch={() => onPunch(x)} />
-                    {x.iso && (
-                      <li className="px-3 pb-2 pl-10">
-                        <button type="button" onClick={() => onCompare(x.iso, x.id)} className="h-11 rounded-lg border border-sky-900 px-3 text-sm font-bold text-sky-900">
-                          Xem cạnh ISO {isoKey(x.iso)}
-                        </button>
-                      </li>
-                    )}
-                  </Fragment>
+                  <PairRow
+                    key={x.id}
+                    pair={x}
+                    on={near?.on === x.id}
+                    punched={punches.some((q) => q.status === 'OPEN' && x.punch && q.title === x.punch.title)}
+                    isoLabel={x.iso ? isoKey(x.iso) : undefined}
+                    onPick={() => show(x)}
+                    onPunch={() => onPunch(x)}
+                    onOpenIso={x.iso ? () => onCompare(x.iso, x.id) : undefined}
+                  />
                 ))}
               </ul>
             </div>

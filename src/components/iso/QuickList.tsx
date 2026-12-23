@@ -6,7 +6,7 @@ import PhotoStrip from '@/components/iso/PhotoStrip';
 import VerdictButtons from '@/components/iso/Verdict';
 import { Finding } from '@/lib/cross-check';
 import { PhotoInfo } from '@/lib/db';
-import { PackContext, Phase, Verdict, isoKey } from '@/lib/iso-checks';
+import { KIND_LABEL, PackContext, Phase, Verdict, isoKey } from '@/lib/iso-checks';
 import { IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
 import { PidPair, summaryOf } from '@/lib/pid-compare';
 import { SpotStatus } from '@/lib/progress';
@@ -68,7 +68,7 @@ export default function QuickList(p: Props) {
     box.current?.querySelector(`[data-spot="${CSS.escape(p.at)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [p.at]);
 
-  const { bad, title: pidTitle, detail: pidDetail } = useMemo(() => summaryOf(p.pairs), [p.pairs]);
+  const { bad, see, title: pidTitle, detail: pidDetail } = useMemo(() => summaryOf(p.pairs), [p.pairs]);
 
   return (
     <div className="flex h-full flex-col bg-white" data-testid="quick-list">
@@ -88,20 +88,43 @@ export default function QuickList(p: Props) {
       <div ref={box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {plain && (
           <>
-            <div className={`flex items-center gap-3 border-b border-slate-200 px-3 py-1.5 ${p.print === 'NG' ? 'bg-red-50' : p.print ? 'bg-emerald-50' : 'bg-amber-50'}`} data-testid="print-row">
+            <div className={`flex items-center gap-3 border-b border-slate-200 px-3 py-2 ${p.print === 'NG' ? 'bg-red-50' : p.print ? 'bg-emerald-50' : 'bg-amber-50'}`} data-testid="print-row">
               <div className="min-w-0 flex-1">
-                <p className="text-base leading-snug font-bold">
-                  Bản in đúng Rev {sheet.rev || '?'}?
+                <p className="text-base leading-snug font-bold text-slate-950">
+                  Bản in đúng Rev <span className="rounded bg-slate-900 px-1.5 py-0.5 text-sm font-bold text-amber-300">{sheet.rev || '?'}</span>?
                 </p>
                 <p className="text-sm text-slate-700">Xem khung tên tờ giấy</p>
               </div>
               <VerdictButtons name="Bản in đúng Rev" value={p.print} onOk={() => p.onPrint('OK')} onNg={() => p.onPrint('NG')} />
             </div>
             {p.pairs.length > 0 && (
-              <button type="button" onClick={() => p.onCompare(bad[0]?.id)} data-testid="pid-row" className={`flex min-h-13 w-full items-center gap-3 border-b border-slate-200 px-3 py-1.5 text-left ${bad.length ? 'bg-red-50' : ''}`}>
-                <GitCompareArrows className={`h-6 w-6 shrink-0 ${bad.length ? 'text-red-800' : 'text-sky-900'}`} aria-hidden />
+              <button
+                type="button"
+                onClick={() => p.onCompare(bad[0]?.id)}
+                data-testid="pid-row"
+                className={`flex min-h-13 w-full items-center gap-3 border-b border-slate-200 px-3 py-2 text-left ${
+                  bad.length ? 'bg-red-50' : see.length ? 'bg-amber-50/60' : 'bg-emerald-50/50'
+                }`}
+              >
+                <GitCompareArrows
+                  className={`h-6 w-6 shrink-0 ${bad.length ? 'text-red-700' : see.length ? 'text-amber-700' : 'text-emerald-700'}`}
+                  aria-hidden
+                />
                 <span className="min-w-0 flex-1">
-                  <span className={`block text-base leading-snug font-bold ${bad.length ? 'text-red-800' : 'text-slate-950'}`}>{pidTitle}</span>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className={`text-base leading-snug font-bold ${bad.length ? 'text-red-900' : 'text-slate-950'}`}>{pidTitle}</span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                        bad.length
+                          ? 'bg-red-700 text-white'
+                          : see.length
+                            ? 'bg-amber-200 text-amber-950'
+                            : 'bg-emerald-700 text-white'
+                      }`}
+                    >
+                      {bad.length ? `${bad.length} lệch` : see.length ? `${see.length} cần xem` : 'Khớp'}
+                    </span>
+                  </span>
                   <span className="line-clamp-2 text-sm text-slate-700">{pidDetail}</span>
                 </span>
                 <ChevronRight className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
@@ -152,19 +175,22 @@ export default function QuickList(p: Props) {
   );
 }
 
-const ROW: Record<SpotStatus, string> = { NONE: '', PART: 'bg-amber-50', DONE: 'bg-emerald-50', NG: 'bg-red-50' };
+const ROW: Record<SpotStatus, string> = { NONE: '', PART: 'bg-amber-50', DONE: 'bg-emerald-50/80', NG: 'bg-red-50' };
 
 function SpotRow({ spot, sheet, phase, ctx, status, here, onOk, onNg, onOpen }: { spot: IsoSpot; sheet: IsoSheet; phase: Phase; ctx: PackContext; status: SpotStatus; here: boolean; onOk: () => void; onNg: () => void; onOpen: () => void }) {
   const b = briefOf(spot, sheet, phase, ctx);
   const callout = b.callout && b.callout !== b.title ? b.callout : '';
   return (
-    <li data-spot={spot.id} className={`flex items-center gap-2 border-l-4 py-1 pr-3 pl-2 ${here ? 'border-orange-600' : 'border-transparent'} ${ROW[status]}`}>
+    <li data-spot={spot.id} className={`flex items-center gap-2 border-l-4 py-1.5 pr-3 pl-2 ${here ? 'border-orange-600' : status === 'DONE' ? 'border-emerald-600' : status === 'NG' ? 'border-red-600' : 'border-transparent'} ${ROW[status]}`}>
       <button type="button" onClick={onOpen} aria-label={`Mở ${b.title}`} className="min-h-13 min-w-0 flex-1 py-0.5 text-left">
-        <span className="block truncate text-base leading-snug font-bold text-slate-950">
-          {b.title}
-          {callout && <span className="ml-2 rounded border border-slate-700 px-1 text-sm font-bold tabular-nums">{callout}</span>}
+        <span className="flex flex-wrap items-center gap-1.5 text-base leading-snug font-bold text-slate-950">
+          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 uppercase">
+            {KIND_LABEL[spot.kind]}
+          </span>
+          <span className="truncate">{b.title}</span>
+          {callout && <span className="rounded bg-slate-900 px-1.5 py-0.5 text-xs font-bold text-amber-300 tabular-nums">{callout}</span>}
         </span>
-        <span className="line-clamp-2 text-sm leading-snug text-slate-800">
+        <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-slate-800">
           {b.hex && <span aria-hidden className="mr-1.5 inline-block h-3 w-4 rounded-sm border border-slate-600 align-baseline" style={{ backgroundColor: b.hex }} />}
           {b.text}
         </span>

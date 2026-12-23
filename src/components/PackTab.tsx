@@ -218,14 +218,27 @@ export default function PackTab(p: Props) {
             <LazyList
               className="divide-y divide-slate-200 text-sm"
               items={a.pids}
-              render={(d) => (
-                <li key={d.sourcePage}>
-                  <button type="button" onClick={() => p.onPage(d.sourcePage)} className="min-h-13 w-full py-2 text-left">
-                    <span className="block text-base font-bold break-all text-sky-900">{d.pidNo}</span>
-                    {p.pidBad.has(d.sourcePage) && <span className={`block ${p.pidBad.get(d.sourcePage) ? 'font-bold text-red-800' : 'text-slate-700'}`}>{p.pidBad.get(d.sourcePage) ? `${p.pidBad.get(d.sourcePage)} chỗ khác ISO` : 'Khớp ISO'}</span>}
-                  </button>
-                </li>
-              )}
+              render={(d) => {
+                const nBad = p.pidBad.get(d.sourcePage);
+                return (
+                  <li key={d.sourcePage}>
+                    <button type="button" onClick={() => p.onPage(d.sourcePage)} className="flex min-h-13 w-full items-center justify-between gap-2 py-2 text-left">
+                      <span className="min-w-0 text-base font-bold break-all text-sky-900">{d.pidNo}</span>
+                      {p.pidBad.has(d.sourcePage) && (
+                        <span
+                          className={`shrink-0 rounded-md border px-2 py-0.5 text-xs font-bold whitespace-nowrap ${
+                            nBad
+                              ? 'border-red-300 bg-red-100 text-red-900'
+                              : 'border-emerald-300 bg-emerald-100 text-emerald-900'
+                          }`}
+                        >
+                          {nBad ? `${nBad} chỗ khác ISO` : 'Khớp ISO'}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              }}
             />
           </Fold>
           <Fold title="Line list" count={a.lineList.length}>
@@ -299,20 +312,34 @@ function FindingList({ title, list, onOpen }: { title: string; list: Finding[]; 
     <div className="mb-3">
       <h3 className="text-sm font-bold text-slate-700">{title}</h3>
       <LazyList
-        className="divide-y divide-slate-200"
+        className="mt-1 space-y-1.5"
         items={list}
-        render={(f) => (
-          <li key={f.id}>
-            <button type="button" onClick={() => onOpen(f)} className="flex w-full gap-2 py-2.5 text-left text-sm active:bg-slate-100">
-              <AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 ${f.level === 'ERROR' ? 'text-red-700' : 'text-amber-700'}`} />
-              <span className="min-w-0">
-                <span className="block font-bold break-words text-slate-950">{f.title}</span>
-                <span className="block break-words text-slate-700">{f.detail}</span>
-                <span className="block text-xs text-slate-600">{f.clause}</span>
-              </span>
-            </button>
-          </li>
-        )}
+        render={(f) => {
+          const isErr = f.level === 'ERROR';
+          return (
+            <li key={f.id}>
+              <button
+                type="button"
+                onClick={() => onOpen(f)}
+                className={`flex w-full gap-2 rounded-r-lg border-l-4 px-2.5 py-2 text-left text-sm active:opacity-80 ${
+                  isErr ? 'border-red-600 bg-red-50/70' : 'border-amber-500 bg-amber-50/60'
+                }`}
+              >
+                <AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 ${isErr ? 'text-red-700' : 'text-amber-700'}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${isErr ? 'bg-red-700 text-white' : 'bg-amber-200 text-amber-950'}`}>
+                      {isErr ? 'Khác hồ sơ' : 'Cần xác nhận'}
+                    </span>
+                    <span className="font-bold break-words text-slate-950">{f.title}</span>
+                  </span>
+                  <span className="mt-0.5 block break-words text-slate-800">{f.detail}</span>
+                  <span className="mt-0.5 block text-xs font-semibold text-slate-600">{f.clause}</span>
+                </span>
+              </button>
+            </li>
+          );
+        }}
       />
     </div>
   );
