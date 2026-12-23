@@ -55,6 +55,12 @@ export interface LineListItem {
   stressCritical: boolean;
   paintingCode: string;
   sourcePage: number;
+  designTempMinC?: number | null;
+  operatingPressureBarg?: number | null;
+  insulation?: string;
+  ndt?: string;
+  pwht?: string;
+  flushingMedium?: string;
 }
 
 export interface PidSummary {
@@ -69,6 +75,8 @@ export interface PidSummary {
   safetyReliefValves: string[];
   notesHighlights: string[];
   redMarkupHints: string[];
+  /** mã loại van (VB-105, VW-50…) ghi cạnh tag van */
+  valveTypes?: { tag: string; code: string; x: number; y: number }[];
 }
 
 export interface IsoDrawingSummary {
@@ -136,6 +144,23 @@ export interface FlangeJointRecord {
   sourcePage: number;
 }
 
+/** Kích thước khung support trong CPPT Pipe Support Schedule (mm) */
+export interface SupportFrame {
+  members: string[];
+  cuts: number[];
+  L?: number;
+  L1?: number;
+  H?: number;
+  H1?: number;
+  H2?: number;
+  kg?: number;
+  holes: { at?: number; ctrs?: number; dia?: number }[];
+  plate?: string;
+  stiffener?: string;
+  doc?: string;
+  lot?: string;
+}
+
 export interface PipeSupportRecord {
   tag: string;
   lineNo: string;
@@ -154,6 +179,7 @@ export interface PipeSupportRecord {
   remarks: string;
   sourcePage: number;
   verified?: boolean;
+  frame?: SupportFrame;
 }
 
 export interface JuniorTrapAlert {
@@ -189,6 +215,8 @@ export interface AiAnalysisResult {
 }
 
 export interface TestPackData {
+  /** phiên bản bộ bóc dữ liệu; thấp hơn bản hiện tại thì app tự đọc lại PDF */
+  v?: number;
   id: string;
   fileName: string;
   totalPages: number;

@@ -214,7 +214,8 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
       view.current = { ...from };
       const t0 = performance.now();
       const step = (t: number) => {
-        const k = Math.min(1, (t - t0) / 240);
+        // Máy đang bận thì mốc giờ của khung hình có thể sớm hơn t0
+        const k = Math.max(0, Math.min(1, (t - t0) / 240));
         const e = 1 - (1 - k) ** 3;
         view.current = { z: from.z + (target.z - from.z) * e, x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e };
         redraw();

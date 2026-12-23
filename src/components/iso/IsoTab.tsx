@@ -1,6 +1,6 @@
 'use client';
 
-import { Search } from 'lucide-react';
+import { ScanLine, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
@@ -18,9 +18,10 @@ interface Props {
   marks: Record<string, IsoMarks>;
   findings: Finding[];
   onOpen: (iso: string) => void;
+  onScan: () => void;
 }
 
-export default function IsoTab({ sheets, phase, ctx, marks, findings, onOpen }: Props) {
+export default function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onScan }: Props) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('ALL');
 
@@ -69,11 +70,16 @@ export default function IsoTab({ sheets, phase, ctx, marks, findings, onOpen }: 
         <div className="mt-1.5">
           <Bar {...all} label={`Đã đạt ${all.done} trên ${all.total} vị trí, ${all.ng} lỗi`} />
         </div>
-        <label className="mt-3 flex h-12 items-center gap-2 rounded-lg border border-slate-400 px-3">
-          <Search className="h-5 w-5 text-slate-600" aria-hidden />
-          <span className="sr-only">Tìm ISO, line, FLJ, van, support</span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Số ISO, line, FLJ, van, support" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
-        </label>
+        <div className="mt-3 flex gap-2">
+          <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-400 px-3">
+            <Search className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
+            <span className="sr-only">Tìm ISO, line, FLJ, van, support</span>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ISO, line, FLJ, van, support" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
+          </label>
+          <button type="button" onClick={onScan} className="flex h-12 shrink-0 items-center gap-1.5 rounded-lg bg-sky-900 px-3 text-sm font-bold text-white">
+            <ScanLine className="h-5 w-5" /> Chụp tag
+          </button>
+        </div>
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3">
           {chips.map(([f, l]) => (
             <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`h-10 shrink-0 rounded-lg border px-3 text-sm font-bold tabular-nums ${filter === f ? 'border-sky-900 bg-sky-900 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>

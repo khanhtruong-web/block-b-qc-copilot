@@ -89,10 +89,10 @@ export default function ReportTab(p: Props) {
       <section className="mt-2 bg-white px-3 py-3">
         <h2 className="text-lg font-bold">Xuất hồ sơ</h2>
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <button type="button" disabled={!p.data} onClick={() => p.data && openReport(p.data, 'P02')} className={`${btn} bg-sky-900 text-white`}>
+          <button type="button" disabled={!p.data} onClick={() => p.data && openReport(p.data, 'P02').catch((e: unknown) => setMsg(`Không tạo được báo cáo: ${e instanceof Error ? e.message : ''}`))} className={`${btn} bg-sky-900 text-white`}>
             <Printer className="h-4 w-4" /> Báo cáo P02-A
           </button>
-          <button type="button" disabled={!p.data} onClick={() => p.data && openReport(p.data, 'P05')} className={`${btn} bg-sky-900 text-white`}>
+          <button type="button" disabled={!p.data} onClick={() => p.data && openReport(p.data, 'P05').catch((e: unknown) => setMsg(`Không tạo được báo cáo: ${e instanceof Error ? e.message : ''}`))} className={`${btn} bg-sky-900 text-white`}>
             <Printer className="h-4 w-4" /> Báo cáo P05-A
           </button>
           <button

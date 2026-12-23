@@ -1,8 +1,8 @@
+import { tensionRow } from '@/data/bolting';
 import {
   A12_FIRE_KIT_TABLE,
   GRE_TORQUE_TABLE,
   METALLIC_TORQUE_TABLE,
-  TENSIONING_ATLAS_COPCO_SAMPLE,
 } from '@/data/project-standards';
 import {
   ChecksheetClauseDefinition,
@@ -90,16 +90,11 @@ export function getTorqueRecommendation(params: {
     };
   }
 
-  const mRow =
-    METALLIC_TORQUE_TABLE.find(
-      (m) => m.rating === ratingNorm && Math.abs(parseSizeToNumber(m.flangeSize) - szNum) < 0.15
-    ) ||
-    METALLIC_TORQUE_TABLE.find((m) => Math.abs(parseSizeToNumber(m.flangeSize) - szNum) < 0.15);
+  // Không mượn số của rating khác: thà báo không có trong bảng
+  const mRow = METALLIC_TORQUE_TABLE.find((m) => m.rating === ratingNorm && Math.abs(parseSizeToNumber(m.flangeSize) - szNum) < 0.15);
 
   const boltDec = mRow?.boltSizeDecimal ?? (szNum >= 14 ? 1.0 : szNum >= 6 ? 0.75 : 0.625);
-  const tensRow = TENSIONING_ATLAS_COPCO_SAMPLE.find(
-    (t) => t.rating === ratingNorm && Math.abs(parseSizeToNumber(t.size) - szNum) < 0.2
-  );
+  const tensRow = tensionRow(ratingNorm, szNum);
 
   let method: TorqueRecommendation['method'] = 'HAND_TORQUE';
   let methodLabelVi = 'Cờ-lê lực tay (Hand Torque — Bulong < 3/4")';
@@ -122,11 +117,11 @@ export function getTorqueRecommendation(params: {
     initialTorqueNm: mRow ? Math.round(mRow.targetTorqueNm * 0.3) : null,
     incrementNm: mRow ? Math.round(mRow.targetTorqueNm * 0.3) : null,
     recommendedTorqueNm: mRow?.targetTorqueNm ?? null,
-    maxTorqueNm: mRow ? Math.round(mRow.targetTorqueNm * 1.1) : null,
-    tensionerPass1Bar: tensRow?.pass1Bar ?? null,
-    tensionerPass2Bar: tensRow?.pass2Bar ?? null,
-    tensionerPiston: tensRow?.piston ?? null,
-    boltSize: mRow?.boltSize || 'Theo bảng 50010-00',
+    maxTorqueNm: null,
+    tensionerPass1Bar: tensRow?.p1 ?? null,
+    tensionerPass2Bar: tensRow?.p2 ?? null,
+    tensionerPiston: tensRow?.tool ?? null,
+    boltSize: mRow?.boltSize || 'Cỡ này không có trong bảng 50010-00',
     numBolts: mRow?.numBolts ?? null,
     lubricantRuleVi,
     washerAndAlignmentVi:
@@ -272,9 +267,9 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
     severity: 'WARNING',
     phase: 'SUPPORT',
     category: 'Gối đỡ GRE & Weep Hole',
-    title: 'Gối đỡ GRE: Cấm hàn Shoe vào kết cấu phụ & Bẫy đường kính -FP',
+    title: 'Support GRE: hàn hay không hàn đế tuỳ loại, và bẫy đường kính -FP',
     description:
-      'Gối đỡ ống GRE bắt buộc lót cao su (Rubber Lined), KHÔNG hàn chết clamp/shoe vào dầm phụ. Mọi Weep Hole trên gối đỡ SPS/STD phải bịt Mastic (CẤM hàn kín) và mài vát cạnh 2mm (ISO 8501-3 P3).',
+      'Gối đỡ ống GRE bắt buộc lót cao su (Rubber Lined), và phải đúng cách giữ theo Pipe Support Standard 00003-00: A01, A03, G02, FA phải HÀN đế 6 mm kín chu vi; R03, G07, FG, FGR, FR KHÔNG hàn đế; A02, G05 bắt bulong. Mọi Weep Hole trên gối đỡ SPS/STD phải bịt Mastic (CẤM hàn kín) và mài vát cạnh 2mm (ISO 8501-3 P3).',
     actionRequired:
       'Đối chiếu đúng mã kẹp 2000M vs 2000M-FP (chênh +7mm lớp chống cháy), hướng nhìn Orientation (N/S/E/W) và rà soát độ võng ống khi đầy nước.',
     affectedItems: supports.slice(0, 10).map((s) => `${s.tag} (${s.supportCode})`),
@@ -507,7 +502,7 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
     case 'FULL_REINSTALL': {
       items.push({
         label: `Tổng ${pack.supports.length} gối đỡ (${pack.supports.filter((s) => s.category === 'STD').length} STD + ${pack.supports.filter((s) => s.category !== 'STD').length} SPS)`,
-        detail: 'Kiểm tra Rubber Lined, cấm hàn clamp/shoe vào dầm phụ, bịt weep hole bằng Mastic.',
+        detail: 'Kiểm tra Rubber Lined, hàn hay không hàn đế đúng loại support, bịt weep hole bằng Mastic.',
         page: pack.supports[0]?.sourcePage,
         highlightType: 'WARNING',
       });

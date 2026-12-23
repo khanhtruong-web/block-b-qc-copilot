@@ -5,7 +5,9 @@ import { useRef } from 'react';
 import AiPanel from '@/components/AiPanel';
 import { Bar, Fold } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
+import type { StdLibrary } from '@/lib/db';
 import { isoKey } from '@/lib/iso-checks';
+import type { StdDoc } from '@/lib/lookup';
 import { AppSettings, Map3DTarget, TestPackData } from '@/types/qc';
 
 export interface PrepState {
@@ -24,6 +26,9 @@ interface Props {
   busy: { pct: number; text: string } | null;
   message: string;
   findings: Finding[];
+  std: StdLibrary;
+  onStd: (doc: StdDoc, page: number) => void;
+  onDeleteStd: (id: StdDoc) => void;
   settings: AppSettings;
   onSettings: (s: AppSettings) => void;
   onPdf: (files: File[]) => void;
@@ -94,6 +99,33 @@ export default function PackTab(p: Props) {
           ))}
         </ul>
       )}
+
+      <section className="mt-2 border-y border-slate-300 bg-white" data-testid="std-docs">
+        <div className="px-3 pt-3">
+          <h2 className="text-base font-bold">Tài liệu chuẩn</h2>
+          {(!p.std.sup || !p.std.pms) && <p className="text-sm text-slate-700">Nạp một lần bằng nút “Nạp Test Pack PDF”. Người khác nhận gói .qcpack là có sẵn, không phải nạp lại.</p>}
+        </div>
+        <ul className="divide-y divide-slate-200">
+          {(
+            [
+              ['SUP', 'Pipe Support Standard (STD 00003-00)', p.std.sup ? `Rev ${p.std.sup.rev || '?'} · ${Object.keys(p.std.sup.index).length} loại support` : '', 'Để biết loại support, hàn hay không hàn, kích thước'],
+              ['PMS', 'Piping Material Specification (SPC 00002-00)', p.std.pms ? `Rev ${p.std.pms.rev || '?'} · ${Object.keys(p.std.pms.classes).length} piping class` : '', 'Để kiểm loại van, gasket, bulong theo class'],
+            ] as const
+          ).map(([id, name, have, why]) => (
+            <li key={id} className="flex items-center">
+              <button type="button" disabled={!have} onClick={() => p.onStd(id, 1)} className="min-h-14 min-w-0 flex-1 px-3 py-2 text-left text-sm">
+                <span className={`block font-bold ${have ? 'text-sky-900' : ''}`}>{name}</span>
+                <span className={`block ${have ? 'text-slate-700' : 'text-amber-900'}`}>{have || `Chưa nạp. ${why}`}</span>
+              </button>
+              {have && (
+                <button type="button" onClick={() => p.onDeleteStd(id)} aria-label={`Xoá ${name}`} className="flex h-14 w-14 shrink-0 items-center justify-center text-slate-600">
+                  <Trash2 className="h-5 w-5" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {a && (
         <>

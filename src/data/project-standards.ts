@@ -1,3 +1,4 @@
+import { TORQUE_RATINGS, torqueTable } from '@/data/bolting';
 import { ChecksheetClauseDefinition } from '@/types/qc';
 
 export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
@@ -52,7 +53,7 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     howToCheckVi:
       'Kiểm tra các gối đỡ hàn trực tiếp lên kết cấu thép (Beam/Deck plate), các mối hàn Support Weld (SP), tai nâng tạm đã cắt bỏ & mài phẳng. Với ống GRE: TUYỆT ĐỐI không hàn trực tiếp lên ống hay hàn chết clamp/shoe GRE vào kết cấu phụ.',
     juniorTrapWarningVi:
-      'Gối đỡ ống GRE ghi rõ "CLAMP SHOE NOT WELD TO THE SECONDARY SUPPORT". Weep hole gối đỡ phải bịt bằng Mastic, KHÔNG hàn kín.',
+      'Đế support GRE hàn hay không tuỳ loại (00003-00): A01, A03, G02, FA phải HÀN đế 6 mm kín chu vi; R03, G07, FG, FGR, FR KHÔNG hàn đế; A02, G05 bắt bulong. Weep hole gối đỡ phải bịt bằng Mastic, KHÔNG hàn kín.',
     specReferences: ['PQ-CPC0-PIP-STD-MPC-00003-00', '50006-00 Sec 6.2'],
     evidenceType: 'WELD_ATTACH',
   },
@@ -498,60 +499,21 @@ export interface MetallicTorqueRow {
   targetTorqueNm: number;
 }
 
-// Verified from PQ-CPC0-CNS-PCD-MPC-50010-00 Appendix 7 (p.40-42)
-export const METALLIC_TORQUE_TABLE: MetallicTorqueRow[] = [
-  { rating: '150#', flangeSize: '1/2"', numBolts: 4, boltSize: '1/2"', boltSizeDecimal: 0.5, boltStressMpa: 270.4, boltLoadKn: 24.8, targetTorqueNm: 56 },
-  { rating: '150#', flangeSize: '3/4"', numBolts: 4, boltSize: '1/2"', boltSizeDecimal: 0.5, boltStressMpa: 270.4, boltLoadKn: 24.8, targetTorqueNm: 56 },
-  { rating: '150#', flangeSize: '1"', numBolts: 4, boltSize: '1/2"', boltSizeDecimal: 0.5, boltStressMpa: 263.8, boltLoadKn: 24.8, targetTorqueNm: 56 },
-  { rating: '150#', flangeSize: '1.5"', numBolts: 4, boltSize: '1/2"', boltSizeDecimal: 0.5, boltStressMpa: 316.8, boltLoadKn: 29.0, targetTorqueNm: 65 },
-  { rating: '150#', flangeSize: '2"', numBolts: 4, boltSize: '5/8"', boltSizeDecimal: 0.625, boltStressMpa: 288.0, boltLoadKn: 42.0, targetTorqueNm: 115 },
-  { rating: '150#', flangeSize: '3"', numBolts: 4, boltSize: '5/8"', boltSizeDecimal: 0.625, boltStressMpa: 342.2, boltLoadKn: 49.9, targetTorqueNm: 137 },
-  { rating: '150#', flangeSize: '4"', numBolts: 8, boltSize: '5/8"', boltSizeDecimal: 0.625, boltStressMpa: 315.5, boltLoadKn: 46.0, targetTorqueNm: 126 },
-  { rating: '150#', flangeSize: '6"', numBolts: 8, boltSize: '3/4"', boltSizeDecimal: 0.75, boltStressMpa: 330.8, boltLoadKn: 71.4, targetTorqueNm: 230 },
-  { rating: '150#', flangeSize: '8"', numBolts: 8, boltSize: '3/4"', boltSizeDecimal: 0.75, boltStressMpa: 350.3, boltLoadKn: 75.6, targetTorqueNm: 244 },
-  { rating: '150#', flangeSize: '10"', numBolts: 12, boltSize: '7/8"', boltSizeDecimal: 0.875, boltStressMpa: 287.6, boltLoadKn: 85.7, targetTorqueNm: 319 },
-  { rating: '150#', flangeSize: '12"', numBolts: 12, boltSize: '7/8"', boltSizeDecimal: 0.875, boltStressMpa: 293.7, boltLoadKn: 87.5, targetTorqueNm: 325 },
-  { rating: '150#', flangeSize: '14"', numBolts: 12, boltSize: '1"', boltSizeDecimal: 1.0, boltStressMpa: 292.0, boltLoadKn: 114.1, targetTorqueNm: 481 },
-  { rating: '150#', flangeSize: '16"', numBolts: 16, boltSize: '1"', boltSizeDecimal: 1.0, boltStressMpa: 315.9, boltLoadKn: 123.4, targetTorqueNm: 521 },
-  { rating: '150#', flangeSize: '20"', numBolts: 20, boltSize: '1 1/8"', boltSizeDecimal: 1.125, boltStressMpa: 261.6, boltLoadKn: 133.4, targetTorqueNm: 624 },
-  { rating: '300#', flangeSize: '2"', numBolts: 8, boltSize: '5/8"', boltSizeDecimal: 0.625, boltStressMpa: 271.0, boltLoadKn: 39.5, targetTorqueNm: 108 },
-  { rating: '300#', flangeSize: '4"', numBolts: 8, boltSize: '3/4"', boltSizeDecimal: 0.75, boltStressMpa: 291.9, boltLoadKn: 63.0, targetTorqueNm: 203 },
-  { rating: '300#', flangeSize: '6"', numBolts: 12, boltSize: '3/4"', boltSizeDecimal: 0.75, boltStressMpa: 291.9, boltLoadKn: 63.0, targetTorqueNm: 203 },
-  { rating: '300#', flangeSize: '8"', numBolts: 12, boltSize: '7/8"', boltSizeDecimal: 0.875, boltStressMpa: 293.7, boltLoadKn: 87.5, targetTorqueNm: 325 },
-  { rating: '300#', flangeSize: '10"', numBolts: 16, boltSize: '1"', boltSizeDecimal: 1.0, boltStressMpa: 292.0, boltLoadKn: 114.1, targetTorqueNm: 481 },
-  { rating: '300#', flangeSize: '16"', numBolts: 20, boltSize: '1 1/4"', boltSizeDecimal: 1.25, boltStressMpa: 293.2, boltLoadKn: 189.1, targetTorqueNm: 971 },
-  { rating: '600#', flangeSize: '2"', numBolts: 8, boltSize: '5/8"', boltSizeDecimal: 0.625, boltStressMpa: 315.1, boltLoadKn: 45.9, targetTorqueNm: 126 },
-  { rating: '600#', flangeSize: '4"', numBolts: 8, boltSize: '7/8"', boltSizeDecimal: 0.875, boltStressMpa: 325.5, boltLoadKn: 97.0, targetTorqueNm: 360 },
-  { rating: '600#', flangeSize: '6"', numBolts: 12, boltSize: '1"', boltSizeDecimal: 1.0, boltStressMpa: 292.0, boltLoadKn: 114.1, targetTorqueNm: 481 },
-  { rating: '600#', flangeSize: '8"', numBolts: 12, boltSize: '1 1/8"', boltSizeDecimal: 1.125, boltStressMpa: 326.9, boltLoadKn: 166.7, targetTorqueNm: 780 },
-  { rating: '600#', flangeSize: '10"', numBolts: 16, boltSize: '1 1/4"', boltSizeDecimal: 1.25, boltStressMpa: 294.8, boltLoadKn: 190.2, targetTorqueNm: 976 },
-  { rating: '900#', flangeSize: '4"', numBolts: 8, boltSize: '1 1/8"', boltSizeDecimal: 1.125, boltStressMpa: 292.8, boltLoadKn: 149.3, targetTorqueNm: 698 },
-  { rating: '900#', flangeSize: '8"', numBolts: 12, boltSize: '1 3/8"', boltSizeDecimal: 1.375, boltStressMpa: 297.1, boltLoadKn: 236.4, targetTorqueNm: 1322 },
-  { rating: '1500#', flangeSize: '2"', numBolts: 8, boltSize: '7/8"', boltSizeDecimal: 0.875, boltStressMpa: 320.6, boltLoadKn: 95.5, targetTorqueNm: 355 },
-  { rating: '1500#', flangeSize: '6"', numBolts: 12, boltSize: '1 3/8"', boltSizeDecimal: 1.375, boltStressMpa: 290.0, boltLoadKn: 230.8, targetTorqueNm: 1291 },
-];
+const toDec = (d: string) => d.split(' ').reduce((v, p) => v + (p.includes('/') ? Number(p.split('/')[0]) / Number(p.split('/')[1]) : Number(p)), 0);
 
-export const TENSIONING_ATLAS_COPCO_SAMPLE = [
-  { rating: '150#', size: '14"', bolts: 12, boltSize: '1"', piston: 'CTST-01', pass1Bar: 1158, pass2Bar: 965, loadKn: 114.1, torqueNm: 481 },
-  { rating: '150#', size: '16"', bolts: 16, boltSize: '1"', piston: 'CTST-01', pass1Bar: 1243, pass2Bar: 1036, loadKn: 123.4, torqueNm: 521 },
-  { rating: '150#', size: '18"', bolts: 16, boltSize: '1 1/8"', piston: 'CTST-01', pass1Bar: 1359, pass2Bar: 1133, loadKn: 133.4, torqueNm: 624 },
-  { rating: '150#', size: '20"', bolts: 20, boltSize: '1 1/8"', piston: 'CTST-01', pass1Bar: 1342, pass2Bar: 1118, loadKn: 133.4, torqueNm: 624 },
-  { rating: '150#', size: '24"', bolts: 20, boltSize: '1 1/4"', piston: 'CTST-02', pass1Bar: 877, pass2Bar: 731, loadKn: 168.8, torqueNm: 867 },
-  { rating: '300#', size: '10"', bolts: 16, boltSize: '1"', piston: 'CTST-01', pass1Bar: 1100, pass2Bar: 916, loadKn: 114.1, torqueNm: 481 },
-  { rating: '300#', size: '16"', bolts: 20, boltSize: '1 1/4"', piston: 'CTST-02', pass1Bar: 967, pass2Bar: 806, loadKn: 189.1, torqueNm: 971 },
-  { rating: '600#', size: '6"', bolts: 12, boltSize: '1"', piston: 'CTST-01', pass1Bar: 1105, pass2Bar: 921, loadKn: 114.1, torqueNm: 481 },
-  { rating: '600#', size: '8"', bolts: 12, boltSize: '1 1/8"', piston: 'CTST-02', pass1Bar: 828, pass2Bar: 690, loadKn: 166.7, torqueNm: 780 },
-];
-
-export const BOLT_COLOR_CODE_RAL = [
-  { color: 'Blue', ral: 'RAL 5003', material: 'ASTM A193 Gr. B7 / A194 Gr. 2H', hex: '#1E40AF' },
-  { color: 'Red', ral: 'RAL 3000', material: 'ASTM A193 Gr. B7M / A194 Gr. 2HM', hex: '#B91C1C' },
-  { color: 'Green', ral: 'RAL 6024', material: 'ASTM A320 Gr. L7 / A194 Gr. 7', hex: '#15803D' },
-  { color: 'Black', ral: 'RAL 9005', material: 'ASTM A320 Gr. L7M / A194 Gr. 7M', hex: '#18181B' },
-  { color: 'Grey', ral: 'RAL 7048', material: 'ASTM A193 Gr. B8M Cl.2 / A194 Gr. 8M (GRE Spec)', hex: '#64748B' },
-  { color: 'Silver', ral: 'RAL 7001', material: 'ASTM A320 Gr. B8M Cl.2 / A194 Gr. 8M', hex: '#94A3B8' },
-  { color: 'Yellow', ral: 'RAL 1003', material: 'UNS N09925 / Alloy 925', hex: '#CA8A04' },
-];
+/** PQ-CPC0-CNS-PCD-MPC-50010-00 App. 7 (tr. 40–43), đủ mọi cỡ */
+export const METALLIC_TORQUE_TABLE: MetallicTorqueRow[] = TORQUE_RATINGS.flatMap((rating) =>
+  torqueTable(rating).map((r) => ({
+    rating: rating as MetallicTorqueRow['rating'],
+    flangeSize: `${r.size}"`,
+    numBolts: r.bolts,
+    boltSize: `${r.dia}"`,
+    boltSizeDecimal: toDec(r.dia),
+    boltStressMpa: r.mpa,
+    boltLoadKn: r.kn,
+    targetTorqueNm: r.nm,
+  }))
+);
 
 export const GRE_QUICKLOCK_SPECS = [
   { size: '1"', insertDepthMm: 27, minOdMm: 32.5, maxOdMm: 32.9, minShaveMm: 28.6, maxShaveMm: 31.0, shaver: 'B-1F shaver', psx60Kit3oz: 0.2 },
@@ -606,95 +568,6 @@ export const A12_FIRE_KIT_TABLE: Record<
   '20"': { psx111_2000m_3oz: 13, psx111_2420_3oz: 12, rp10_2000m_6oz: 1.75, rp10_2420_6oz: 1.5 },
   '24"': { psx111_2000m_3oz: 20, psx111_2420_3oz: 16, rp10_2000m_6oz: 2.25, rp10_2420_6oz: 2.0 },
 };
-
-export interface SupportCodeGuide {
-  code: string;
-  category: 'STD' | 'PIPING_SPS' | 'STRUCTURAL_SPS' | 'ANCILLARY_GRE';
-  titleVi: string;
-  keyChecksVi: string[];
-  odTrapNote?: string;
-}
-
-export const SUPPORT_CODE_LIBRARY: SupportCodeGuide[] = [
-  {
-    code: 'A01-2000M / A01-2000M-FP',
-    category: 'ANCILLARY_GRE',
-    titleVi: 'Clamp Anchor (Neo cố định lót cao su cho Bondstrand 2000M / FP)',
-    keyChecksVi: [
-      'Bắt buộc có lớp lót cao su chống mòn (Rubber Lined) ôm trọn thân ống GRE.',
-      'KHÔNG hàn chết clamp hoặc đế shoe vào kết cấu thép phụ.',
-      'Kiểm tra đủ bu-lông xiết kẹp, không ép bẹp/rạn vỏ chống cháy 7mm.',
-    ],
-    odTrapNote: 'BẪY ĐƯỜNG KÍNH (-FP): Cùng cỡ ống danh định, mã A01-2000M-FP có OD lớn hơn A01-2000M tới ~14mm (vỏ chống cháy dày 7mm mỗi phía). Kẹp nhầm mã thường lên ống -FP sẽ bóp nát lớp chống cháy!',
-  },
-  {
-    code: 'A02-2000M / A02-2420',
-    category: 'ANCILLARY_GRE',
-    titleVi: 'U-Clamp Anchor (Neo chữ U lót cao su)',
-    keyChecksVi: [
-      'U-bolt có ống bọc bảo vệ / lót cao su không tiếp xúc trực tiếp kim loại vào composite GRE.',
-      'Đủ double nut (2 đai ốc khóa) trên nhánh U-bolt.',
-    ],
-  },
-  {
-    code: 'A03-2000M',
-    category: 'ANCILLARY_GRE',
-    titleVi: 'Clamp Vertical Stopper Rubber Lined (Chặn đứng lót cao su)',
-    keyChecksVi: [
-      'Kiểm tra hướng chặn tải trọng đứng (ống đi đứng) khớp với ISO.',
-      'Phải có lót cao su đầy đủ, bề mặt đế tựa phẳng lên gối đỡ phụ.',
-    ],
-  },
-  {
-    code: 'A07-2000M / R03-2000M / R03-2420',
-    category: 'ANCILLARY_GRE',
-    titleVi: 'Clamp Rest / Support có lót cao su (Đỡ trượt cho GRE)',
-    keyChecksVi: [
-      'Cho phép ống dịch chuyển dọc trục khi giãn nở nhiệt/áp suất thử.',
-      'KHÔNG hàn dính shoe vào dầm phụ ("CLAMP SHOE NOT WELD TO SECONDARY SUPPORT").',
-    ],
-  },
-  {
-    code: 'G05-2000M / G05-2000M-FP / G02',
-    category: 'ANCILLARY_GRE',
-    titleVi: 'U-Clamp Guide / Protection Sleeve (Dẫn hướng cho GRE)',
-    keyChecksVi: [
-      'Kiểm tra khe hở dẫn hướng (Guide gap) theo Standard 00003-00 (thường ~2-3mm không kẹp cứng).',
-      'Với mã G05-2000M-FP: kiểm tra vòng đệm lót vừa khít lớp vỏ chống cháy 7mm.',
-    ],
-  },
-  {
-    code: 'FG-CL-150-HD / FGR-CL150-HD / FA-CL150-HD',
-    category: 'ANCILLARY_GRE',
-    titleVi: 'Anchor / Guide Rest — Flange Frame Cl.150 Heavy Duty',
-    keyChecksVi: [
-      'Khung kẹp cố định trực tiếp tại cổ mặt bích/van nặng (Butterfly Valve VW-50 / Deluge Valve).',
-      'Đủ mặt bích ép & bulong neo chặt vào dầm đỡ dưới van tránh mô-men xoắn lên cổ bích GRE.',
-    ],
-  },
-  {
-    code: 'SP-22 / SP-23 / SP-24 / SP-26 / SP-27 / SP-31 / SP-34 / SP-39 / SP-43 (STD)',
-    category: 'STD',
-    titleVi: 'Gối đỡ tiêu chuẩn kết cấu thép (Standard Pipe Support Schedule)',
-    keyChecksVi: [
-      'Kiểm tra tiết diện thép hình (W6x20, W8x31, L4x4x1/2, Pipe Ø114.3/Ø168.3) & kích thước L/H khớp bảng CPPT Pipe Support Schedule.',
-      'Kiểm tra đúng tọa độ Datum (E/N/U) và hướng nhìn Orientation (N/S/E/W).',
-      'Weep hole (lỗ thoát hơi khi hàn hộp/base plate) PHẢI BỊT BẰNG MASTIC, CẤM HÀN KÍN.',
-      'Mọi cạnh cắt sắc phải mài vát tối thiểu 2mm (chuẩn ISO 8501-3 P3) trước khi sơn.',
-    ],
-  },
-  {
-    code: 'Piping-SPS (< 25MT & H < 2.5m) / Structural-SPS (>= 25MT hoặc H >= 2.5m)',
-    category: 'PIPING_SPS',
-    titleVi: 'Gối đỡ đặc biệt (Special Pipe Support - SPS Detail Drawing)',
-    keyChecksVi: [
-      'Phân loại tải: Piping-SPS (tải đứng < 25MT, cao < 2.5m) vs Structural-SPS (> 25MT hoặc > 2.5m).',
-      'Đọc đúng góc nhìn VIEW LOOKING NORTH / WEST trên bản vẽ SPS.',
-      'Mối hàn fillet tối thiểu 0.7 x min thickness hoặc >= 6mm, full penetration U.N.O.',
-      'Nếu bản vẽ ghi "WING PLATE AND STIFFENER PLATE BY STRUCTURE": phối hợp kết cấu xác nhận đã gắn đủ bản mã.',
-    ],
-  },
-];
 
 export const A12_SEVEN_STEPS_VI = [
   'Bước 0 (Điều kiện tiên quyết): Mối dán keo PSX-60 đã đủ thời gian curing hoàn toàn (Table 2.1), đã nghiệm thu ngoại quan và ghi Joint ID.',

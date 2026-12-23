@@ -3,25 +3,26 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertOctagon,
-  AlertTriangle,
   Calculator,
   CheckCircle2,
-  ClipboardList,
   Compass,
   Flame,
+  Palette,
   ShieldCheck,
   Wrench,
 } from 'lucide-react';
 import {
   A12_FIVE_COMMON_MISTAKES_VI,
   A12_SEVEN_STEPS_VI,
-  BOLT_COLOR_CODE_RAL,
   GRE_CURING_TABLE_HOURS,
   GRE_QUICKLOCK_SPECS,
   GRE_TORQUE_TABLE,
   PSX60_POT_LIFE,
-  SUPPORT_CODE_LIBRARY,
 } from '@/data/project-standards';
+import ColourGuide from '@/components/ColourGuide';
+import SupportGuide from '@/components/SupportGuide';
+import type { StdLibrary } from '@/lib/db';
+import type { StdDoc } from '@/lib/lookup';
 import {
   calculateA12Kits,
   computeAsmePcc1Torque,
@@ -37,6 +38,8 @@ interface BoltsSupportsTabProps {
   a12Records: A12CoatingRecord[];
   onSaveA12Record: (rec: A12CoatingRecord) => void;
   onOpenOpsFindings: (code: string) => void;
+  std: StdLibrary;
+  onStd: (doc: StdDoc, page: number) => void;
 }
 
 export default function BoltsSupportsTab({
@@ -44,8 +47,10 @@ export default function BoltsSupportsTab({
   a12Records,
   onSaveA12Record,
   onOpenOpsFindings,
+  std,
+  onStd,
 }: BoltsSupportsTabProps) {
-  const [subTab, setSubTab] = useState<'BOLTS' | 'SUPPORTS' | 'A12_GRE'>('BOLTS');
+  const [subTab, setSubTab] = useState<'BOLTS' | 'SUPPORTS' | 'COLOURS' | 'A12_GRE'>('BOLTS');
 
   // Torque Validator state
   const [calcIsGre, setCalcIsGre] = useState(true);
@@ -144,35 +149,19 @@ export default function BoltsSupportsTab({
 
   return (
     <div className="space-y-4">
-      {/* Sub-tab Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-300 bg-white p-1.5 shadow-sm">
-        <button
-          type="button"
-          onClick={() => setSubTab('BOLTS')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold ${
-            subTab === 'BOLTS' ? 'bg-slate-900 text-white' : 'text-slate-700'
-          }`}
-        >
-          <Wrench className="h-4 w-4" /> Lực Siết Bích
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('SUPPORTS')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold ${
-            subTab === 'SUPPORTS' ? 'bg-slate-900 text-white' : 'text-slate-700'
-          }`}
-        >
-          <Compass className="h-4 w-4" /> Pipe Supports
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('A12_GRE')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold ${
-            subTab === 'A12_GRE' ? 'bg-red-700 text-white' : 'text-red-800'
-          }`}
-        >
-          <Flame className="h-4 w-4" /> GRE &amp; A12 FP
-        </button>
+      <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-300 bg-white p-1" role="group" aria-label="Chủ đề tra cứu">
+        {(
+          [
+            ['BOLTS', 'Lực siết', Wrench],
+            ['SUPPORTS', 'Support', Compass],
+            ['COLOURS', 'Màu sơn', Palette],
+            ['A12_GRE', 'GRE, A12', Flame],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button key={id} type="button" aria-pressed={subTab === id} onClick={() => setSubTab(id)} className={`flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-bold ${subTab === id ? 'bg-sky-900 text-white' : 'text-slate-800'}`}>
+            <Icon className="h-5 w-5" aria-hidden /> {label}
+          </button>
+        ))}
       </div>
 
       {/* ================== SUBTAB 1: BOLTS & TORQUE ================== */}
@@ -232,6 +221,12 @@ export default function BoltsSupportsTab({
                     '18"',
                     '20"',
                     '24"',
+                    '26"',
+                    '28"',
+                    '30"',
+                    '32"',
+                    '36"',
+                    '40"',
                   ].map((s) => (
                     <option key={s} value={s}>
                       {s}
@@ -298,7 +293,7 @@ export default function BoltsSupportsTab({
                 <div className="rounded-lg bg-slate-800 p-2">
                   <div className="text-xs text-slate-400">Max Torque (Cấm vượt)</div>
                   <div className="text-sm font-bold text-red-400">
-                    {torqueRec.maxTorqueNm ?? '-'} Nm
+                    {torqueRec.maxTorqueNm ? `${torqueRec.maxTorqueNm} Nm` : 'Không tự tăng quá target'}
                   </div>
                 </div>
                 <div className="rounded-lg bg-slate-800 p-2">
@@ -352,7 +347,7 @@ export default function BoltsSupportsTab({
             {/* ASME PCC-1 & Bolt Color Code */}
             <details className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
               <summary className="cursor-pointer text-xs font-bold text-slate-900">
-                Máy tính ASME PCC-1 (T = K·D·F/1000) &amp; Bảng màu Bulong RAL (50010-00)
+                Máy tính ASME PCC-1 (T = K·D·F/1000)
               </summary>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 <div>
@@ -389,107 +384,14 @@ export default function BoltsSupportsTab({
               <div className="mt-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-amber-300">
                 Target Torque ASME PCC-1 = {pccTorque} Nm
               </div>
-              <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
-                {BOLT_COLOR_CODE_RAL.map((b) => (
-                  <div key={b.ral} className="flex items-center gap-2 text-xs">
-                    <span
-                      className="inline-block h-3.5 w-3.5 rounded-full border border-slate-400"
-                      style={{ backgroundColor: b.hex }}
-                    />
-                    <b>{b.color} ({b.ral}):</b>
-                    <span className="text-slate-700">{b.material}</span>
-                  </div>
-                ))}
-              </div>
             </details>
           </div>
 
         </div>
       )}
 
-      {/* ================== SUBTAB 2: PIPE SUPPORTS ================== */}
-      {subTab === 'SUPPORTS' && (
-        <div className="space-y-4">
-          {/* OPS Findings Quick Access Banner */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-slate-800 bg-slate-900 p-3.5 text-white shadow-sm">
-            <div>
-              <div className="text-sm font-bold text-amber-300">
-                OPS Findings &amp; Action Tracking (Pipe Supports Block B)
-              </div>
-              <div className="text-xs text-slate-300">
-                Mở trực tiếp bảng tổng hợp lỗi thực địa &amp; tiến độ khắc phục OPS Findings.
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenOpsFindings(pack?.cover.testPackNo || '')}
-              className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 text-xs font-bold text-slate-950"
-            >
-              <ClipboardList className="h-4 w-4" /> Mở OPS Findings
-            </button>
-          </div>
-
-          {/* Mandatory GRE Support Rules */}
-          <div className="rounded-2xl border-2 border-amber-500 bg-amber-50 p-4 text-xs text-slate-900">
-            <h3 className="font-bold text-amber-950">
-              <AlertTriangle className="mr-1.5 inline h-4 w-4 text-amber-700" />
-              4 CHỐT CHẶN GỐI ĐỠ NGOÀI BÃI (PQ-CPC0-PIP-STD-MPC-00003-00 &amp; OPS Findings)
-            </h3>
-            <ul className="mt-1.5 space-y-1">
-              <li>
-                • <b>Bẫy đường kính -FP (A12):</b> Kẹp <code>A01-2000M-FP</code> lớn hơn{' '}
-                <code>A01-2000M</code> +7mm vỏ chống cháy mỗi bên. Kẹp sai sẽ bóp nát lớp FP!
-              </li>
-              <li>
-                • <b>CẤM hàn Shoe ống GRE:</b> Phải có <b>Rubber Lined</b> và giữ nguyên{' '}
-                <i>CLAMP SHOE NOT WELD TO SECONDARY SUPPORT</i>.
-              </li>
-              <li>
-                • <b>Weep Hole &amp; Vát cạnh:</b> Bịt weep hole bằng <b>Mastic</b> (CẤM hàn kín);
-                mài vát cạnh sắc tối thiểu <b>2 mm</b> (ISO 8501-3 P3) trước khi sơn.
-              </li>
-              <li>
-                • <b>Hướng nhìn Orientation:</b> Chữ <code>N</code> = View looking North; chỉnh
-                guide gap đúng theo ghi chú <i>GUIDE WILL ADJUST AS PER SITE CONDITION</i>.
-              </li>
-            </ul>
-          </div>
-
-          {/* Support Code Reference Library */}
-          <div className="rounded-2xl border border-slate-300 bg-white p-4 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-950">
-              Thư viện nhận diện nhanh Support Code (00003-00 &amp; OPS Findings)
-            </h3>
-            <div className="mt-2.5 space-y-2.5">
-              {SUPPORT_CODE_LIBRARY.map((item) => (
-                <div key={item.code} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-bold text-slate-950">{item.code}</div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenOpsFindings(item.code.split(' ')[0])}
-                      className="rounded-lg bg-amber-400 px-2 py-1 text-xs font-bold text-slate-950"
-                    >
-                      Tra OPS
-                    </button>
-                  </div>
-                  <div className="font-semibold text-sky-900">{item.titleVi}</div>
-                  {item.odTrapNote && (
-                    <div className="mt-1 rounded-lg bg-red-100 p-2 font-bold text-red-900">
-                      {item.odTrapNote}
-                    </div>
-                  )}
-                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-slate-700">
-                    {item.keyChecksVi.map((k, idx) => (
-                      <li key={idx}>{k}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {subTab === 'SUPPORTS' && <SupportGuide std={std.sup} onStd={onStd} onOps={() => onOpenOpsFindings(pack?.cover.testPackNo || '')} />}
+      {subTab === 'COLOURS' && <ColourGuide lines={pack?.lineList.map((l) => l.lineNo) ?? []} />}
 
       {/* ================== SUBTAB 3: GRE BONDING & A12 FIRE PROTECTION ================== */}
       {subTab === 'A12_GRE' && (

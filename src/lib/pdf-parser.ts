@@ -1,7 +1,11 @@
 import { IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
+import { parseLineList } from '@/lib/line-list';
 import { getCpptSystemDesc } from '@/lib/map3d-utils';
+import { PARSER_VERSION, PageTokens, packTokens } from '@/lib/page-text';
 import { PageText, PositionedItem, openPdf, readPageText } from '@/lib/pdf-session';
 import { runTrapEngine } from '@/lib/rules-engine';
+import { VALVE_CODE_RE, classOfLine } from '@/lib/piping-class';
+import { parseSchedule } from '@/lib/support-schedule';
 import {
   FlangeJointRecord,
   IsoDrawingSummary,
@@ -200,7 +204,7 @@ function parseP01aPages(pages: { pno: number; items: PositionedItem[]; text: str
     // 2) Text regex fallback for non-standard layouts
     const joined = norm(text.replace(/-\s+/g, '-'));
     const re =
-      /(\b\d{1,3})\s+(S\d{2}|N\d{2}|L\d{2}|K\d{2})\s+(P[A-Z0-9]{2,6}-[A-Z]{1,3}-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]{1,3}-\d+-[A-Z0-9.]+-\d{2}[A-Z]?)\s+([NJKL]\d{2}(?:,\s*[NJKL]\d{2})?)/g;
+      /(\b\d{1,3})\s+(S\d{2}|N\d{2}|L\d{2}|K\d{2})\s+(P[A-Z0-9]{2,6}-[A-Z]{1,3}-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]{1,3}-\d+-[A-Z0-9.]+(?:-[A-Z]{1,3}\.\d+)?-\d{2}[A-Z]?)\s+([NJKL]\d{2}(?:,\s*[NJKL]\d{2})?)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(joined)) !== null) {
       const itemNo = Number(m[1]);
@@ -336,44 +340,15 @@ function parseBoltPages(pages: { pno: number; items: PositionedItem[]; text: str
   return flanges.sort((a, b) => a.no - b.no);
 }
 
-function parseLineListPages(pages: { pno: number; text: string }[]): LineListItem[] {
-  const out: LineListItem[] = [];
+/** Đổi số này khi bộ bóc cho thêm dữ liệu, để gói cũ trên máy được đọc lại từ PDF */
+
+
+function collectLineList(pages: PageText[]): LineListItem[] {
   const seen = new Set<string>();
-  for (const { pno, text } of pages) {
-    const t = norm(text);
-    const re =
-      /(\b\d{1,3})\s+(TP-[A-Z0-9-]+)\s+(\d+(?:\s*\d+\/\d+)?"-[A-Z]{1,3}-\d+-[A-Z0-9]+)\s+(\d+(?:\s*\d+\/\d+)?")\s+([A-Z]{1,3})\s+(\d+)\s+(A\d+[A-Z0-9]*|B\d+[A-Z0-9]*|GS\d+|JS\d+)\s+/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(t)) !== null) {
-      const lineNo = m[3].replace(/\s+/g, '');
-      if (seen.has(lineNo)) continue;
-      seen.add(lineNo);
-      const spec = m[7];
-      const slice = t.slice(m.index, m.index + 280);
-      const pids = Array.from(new Set(slice.match(/PQ-[A-Z0-9-]+-\d{2}/g) || []));
-      out.push({
-        itemNo: Number(m[1]),
-        pipeSpec: spec,
-        testPackage: m[2],
-        lineNo,
-        lineSize: m[4],
-        fluidCode: m[5],
-        pidNos: pids,
-        from: '',
-        to: '',
-        designPressureBarg: spec === 'A12' ? 16.0 : 18.6,
-        designTempMaxC: 74,
-        testMedium: 'WATER',
-        testPressureBarg: spec === 'A12' ? 24.0 : 28.5,
-        testDuration: '2 h',
-        wallThickness: '',
-        stressCritical: slice.toUpperCase().includes('CRITICAL'),
-        paintingCode: 'BD-12',
-        sourcePage: pno,
-      });
-    }
-  }
-  return out.sort((a, b) => a.itemNo - b.itemNo);
+  return pages
+    .flatMap(parseLineList)
+    .filter((l) => !seen.has(l.lineNo) && seen.add(l.lineNo))
+    .sort((a, b) => a.itemNo - b.itemNo);
 }
 
 const PID_VALVE_RE = /^(?:V[A-Z]{1,2}|SDV|BDV|XV|FCV|PCV|LCV|MOV)-\d{4,5}[A-Z]?$/;
@@ -406,6 +381,29 @@ function pidValveStates(pt: PageText): PidSummary['lockingValves'] {
   return out.sort((a, b) => a.tag.localeCompare(b.tag));
 }
 
+/** Mã loại van in ngay cạnh tag: VW-50 / VW-80059, VB-105 / VB-80044 */
+function pidValveTypes(pt: PageText): NonNullable<PidSummary['valveTypes']> {
+  const codes = pt.toks.filter((t) => t.s.length < 14 && VALVE_CODE_RE.test(t.s) && !PID_VALVE_RE.test(t.s));
+  const pairs = pt.toks
+    .filter((t) => PID_VALVE_RE.test(t.s))
+    .flatMap((v) =>
+      codes
+        .filter((c) => Math.abs(c.a - v.a) < 4 && c.s.split('-')[0] === v.s.split('-')[0])
+        .map((c) => ({ v, c, d: Math.hypot(c.x + c.w / 2 - v.x - v.w / 2, c.y + 0 - v.y) }))
+    )
+    .filter((p) => p.d < 34)
+    .sort((a, b) => a.d - b.d);
+  const used = new Set<unknown>();
+  const out: NonNullable<PidSummary['valveTypes']> = [];
+  for (const p of pairs) {
+    if (used.has(p.v) || used.has(p.c)) continue;
+    used.add(p.v);
+    used.add(p.c);
+    out.push({ tag: p.v.s, code: p.c.s, x: Math.round(p.v.x), y: Math.round(p.v.y) });
+  }
+  return out;
+}
+
 function parsePidPages(pages: { pt: PageText; text: string; lines: string[] }[]): PidSummary[] {
   return pages.map(({ pt, text, lines }) => {
     const t = norm(text);
@@ -434,6 +432,7 @@ function parsePidPages(pages: { pt: PageText; text: string; lines: string[] }[])
       safetyReliefValves: uniq(/\bSPSV\s*\d{4}\b/g),
       notesHighlights: [],
       redMarkupHints: redMarkupHints.slice(0, 10),
+      valveTypes: pidValveTypes(pt),
     };
   });
 }
@@ -498,7 +497,7 @@ export function summarizeIso(sheet: IsoSheet, rawText: string): IsoDrawingSummar
 
 function parseSupportPages(
   spsPages: { pno: number; text: string }[],
-  stdPages: { pno: number; text: string }[]
+  stdPages: PageText[]
 ): PipeSupportRecord[] {
   const out: PipeSupportRecord[] = [];
   const seen = new Set<string>();
@@ -507,7 +506,7 @@ function parseSupportPages(
     const t = norm(text);
     const mTag = t.match(/(XP[A-Z0-9]{2,5}-SPS-\d+(?:\.\d+)?)/);
     const tag = mTag ? mTag[1] : `SPS-Page-${pno}`;
-    const mLine = t.match(/(PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9.]+)/);
+    const mLine = t.match(/(PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9]+(?:-[A-Z]{1,3})?(?:\.\d+)?)/);
     const lineNo = mLine ? mLine[1].replace(/\s+/g, '') : '';
     const mDatum = t.match(/DATUM\s+E\s*(\d+)\s+N\s*(\d+)\s+U\s*(\d+)/);
     const isGre = lineNo.includes('A10') || lineNo.includes('A12');
@@ -522,48 +521,39 @@ function parseSupportPages(
       datum: mDatum
         ? { east: Number(mDatum[1]), north: Number(mDatum[2]), vertical: Number(mDatum[3]) }
         : null,
-      weldTarget: 'Structure / Deck',
+      weldTarget: '',
       isGrePipe: isGre,
       isFpSupport: lineNo.includes('A12'),
       hasRubberLiningReq: isGre,
-      hasNoWeldClampRule: isGre,
+      hasNoWeldClampRule: false,
       hasMasticWeepHoleRule: t.toUpperCase().includes('WEEP HOLES'),
-      remarks: t.toUpperCase().includes('WEEP HOLES')
-        ? 'Bịt weep hole bằng Mastic (không hàn kín); vát cạnh 2mm (ISO 8501-3 P3)'
-        : '',
+      remarks: '',
       sourcePage: pno,
     });
   }
 
-  for (const { pno, text } of stdPages) {
-    const t = norm(text);
-    const re =
-      /(XP[A-Z0-9]{2,5}-STD-\d+)\s+(PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9.-]+)\s+(SP-\d+\s*\([^)]+\))/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(t)) !== null) {
-      const tag = m[1];
-      if (seen.has(tag)) continue;
-      seen.add(tag);
-      const lineNo = m[2].replace(/\s+/g, '');
-      const tail = t.slice(m.index + m[0].length, m.index + m[0].length + 280);
-      const mDat = tail.match(/(\d{5,6})\s+(\d{5,6})\s+(\d{4,5})\s+([NSEW])\s+(Beam|Deck plate|Tubular)/);
-      const isGre = lineNo.includes('A10') || lineNo.includes('A12');
+  for (const pt of stdPages) {
+    for (const r of parseSchedule(pt.toks)) {
+      if (seen.has(r.tag)) continue;
+      seen.add(r.tag);
+      const isGre = /-A(?:9|10|12)\b/.test(r.lineNo);
       out.push({
-        tag,
-        lineNo,
+        tag: r.tag,
+        lineNo: r.lineNo,
         category: 'STD',
-        supportCode: m[3],
-        memberSizes: [],
-        datum: mDat ? { east: Number(mDat[1]), north: Number(mDat[2]), vertical: Number(mDat[3]) } : null,
-        orientation: mDat ? mDat[4] : '',
-        weldTarget: mDat ? mDat[5] : '',
+        supportCode: r.code,
+        memberSizes: r.frame.members,
+        datum: r.datum,
+        orientation: r.orientation,
+        weldTarget: r.weldOn,
         isGrePipe: isGre,
-        isFpSupport: lineNo.includes('A12'),
+        isFpSupport: r.lineNo.includes('A12'),
         hasRubberLiningReq: isGre,
-        hasNoWeldClampRule: isGre,
+        hasNoWeldClampRule: false,
         hasMasticWeepHoleRule: true,
-        remarks: '',
-        sourcePage: pno,
+        remarks: r.remarks,
+        sourcePage: pt.page,
+        frame: r.frame,
       });
     }
   }
@@ -574,6 +564,8 @@ export interface ParsedPack {
   pack: TestPackData;
   /** dữ liệu chi tiết từng tờ ISO (đọc từ lớp chữ, chưa truy đường dẫn) */
   sheets: IsoSheet[];
+  /** lớp chữ của mọi trang, để bấm tra cứu khi không còn PDF */
+  texts: PageTokens[];
 }
 
 export async function parseTestPackPdf(
@@ -606,10 +598,10 @@ export function parsePages(
   const pageIndex: PageIndexEntry[] = [];
   const p01Pages: { pno: number; items: PositionedItem[]; text: string }[] = [];
   const boltPages: { pno: number; items: PositionedItem[]; text: string }[] = [];
-  const llPages: { pno: number; text: string }[] = [];
+  const llPages: PageText[] = [];
   const pidPages: { pt: PageText; text: string; lines: string[] }[] = [];
   const spsPages: { pno: number; text: string }[] = [];
-  const stdPages: { pno: number; text: string }[] = [];
+  const stdPages: PageText[] = [];
   const supportPages: Record<string, number> = {};
   const sheets: IsoSheet[] = [];
   const isos: IsoDrawingSummary[] = [];
@@ -632,7 +624,7 @@ export function parsePages(
     let sheet: IsoSheet | null = null;
     if (cat === 'P01_A') p01Pages.push({ pno: i, items: pt.items, text: rawText });
     if (cat === 'P05_A_BOLT') boltPages.push({ pno: i, items: pt.items, text: rawText });
-    if (cat === 'LINE_LIST') llPages.push({ pno: i, text: rawText });
+    if (cat === 'LINE_LIST') llPages.push(pt);
     if (cat === 'PID') pidPages.push({ pt, text: rawText, lines });
     if (cat === 'ISO') {
       sheet = buildIsoSheet({ page: i, w: pt.w, h: pt.h, toks: pt.toks });
@@ -640,7 +632,7 @@ export function parsePages(
       isos.push(summarizeIso(sheet, rawText));
     }
     if (cat === 'SUPPORT_SPS') spsPages.push({ pno: i, text: rawText });
-    if (cat === 'SUPPORT_STD') stdPages.push({ pno: i, text: rawText });
+    if (cat === 'SUPPORT_STD') stdPages.push(pt);
     if (cat === 'SUPPORT_SPS' || cat === 'SUPPORT_STD')
       for (const tag of rawText.match(/XP[A-Z0-9]{2,5}-(?:STD|SPS|ANC)-\d+(?:[.-]\d+)?/g) || []) supportPages[tag] ??= i;
 
@@ -648,7 +640,7 @@ export function parsePages(
       .filter((k) => /^PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}$/.test(k.s))
       .sort((a, b) => b.h - a.h)[0]?.s;
     const mSps = rawText.match(/XP[A-Z0-9]{2,5}-SPS-\d+(?:\.\d+)?/)?.[0];
-    const mLine = rawText.match(/PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9.]+/)?.[0];
+    const mLine = rawText.match(/PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9]+(?:-[A-Z]{1,3})?(?:\.\d+)?/)?.[0];
 
     pageIndex.push({
       pageNumber: i,
@@ -671,7 +663,9 @@ export function parsePages(
 
   const spools = parseP01aPages(p01Pages);
   const flanges = parseBoltPages(boltPages);
-  const lineList = parseLineListPages(llPages);
+  const lineList = collectLineList(llPages);
+  // Line list chỉ dẫn chiếu sang Stress Critical Line List; ISO mới ghi rõ YES / NO
+  for (const l of lineList) l.stressCritical = sheets.some((s) => s.lineNo.includes(l.lineNo) && s.fields?.some((f) => f.key === 'stress' && f.value === 'YES'));
   const pids = parsePidPages(pidPages);
   const supports = parseSupportPages(spsPages, stdPages);
 
@@ -684,10 +678,7 @@ export function parsePages(
     if (isos.some((i) => i.flags.hasFpPpG || i.flags.hasFpPpB || i.lineNo.includes('-A12'))) specs.push('A12');
     else if (isos.some((i) => i.lineNo.includes('-A10'))) specs.push('A10');
     else {
-      const mLineSpec = (coverText + ' ' + p02Text + ' ' + isos.map((i) => i.lineNo).join(' ')).match(
-        /-(A\d+[A-Z0-9]*|B\d+[A-Z0-9]*|C\d+[A-Z0-9]*|D\d+[A-Z0-9]*|F\d+[A-Z0-9]*|GS\d+|JS\d+)\b/
-      );
-      if (mLineSpec) specs.push(mLineSpec[1]);
+      specs.push(...new Set(isos.map((i) => classOfLine(i.lineNo)).filter(Boolean)));
     }
   }
 
@@ -743,6 +734,7 @@ export function parsePages(
     `${getCpptSystemDesc(systemCode)} (${subSystemCode})`;
 
   const pack: TestPackData = {
+    v: PARSER_VERSION,
     id: canonicalId || `pack-${Date.now()}`,
     fileName,
     totalPages,
@@ -757,11 +749,11 @@ export function parsePages(
       description: `Hydrotest ${testPackNo}`,
       testMedium,
       testPressureBarg,
-      designPressureBarg: specs.includes('A12') ? 16.0 : specs.includes('A10') ? 18.6 : null,
-      designTempC: 74,
-      testDuration: '2 h',
+      designPressureBarg: Math.max(0, ...lineList.map((l) => l.designPressureBarg ?? 0)) || null,
+      designTempC: Math.max(0, ...lineList.map((l) => l.designTempMaxC ?? 0)) || null,
+      testDuration: lineList.find((l) => l.testDuration)?.testDuration ?? '',
       pipeSpecs: specs,
-      paintingCode: specs.some((s) => s === 'A10' || s === 'A12') ? 'BD-12' : '',
+      paintingCode: [...new Set(lineList.map((l) => l.paintingCode).filter(Boolean))].join(', '),
     },
     pageIndex,
     spools,
@@ -776,5 +768,5 @@ export function parsePages(
 
   pack.traps = runTrapEngine(pack);
   onProgress?.(100, 'Đã đọc xong gói');
-  return { pack, sheets };
+  return { pack, sheets, texts: pages.map(packTokens) };
 }

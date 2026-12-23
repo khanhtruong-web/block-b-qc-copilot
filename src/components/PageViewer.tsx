@@ -4,19 +4,23 @@ import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, X } from 'lucide-rea
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
 import { ToolButton } from '@/components/ui';
-import { PageImage, getPdf } from '@/lib/db';
-import { LOCK_TEXT, IsoSheet, Box, lockStateOf } from '@/lib/iso-parser';
-import { isoKey } from '@/lib/iso-checks';
-import { readPageText, sessionFor } from '@/lib/pdf-session';
+import LookupPanel from '@/components/LookupPanel';
+import { PageImage } from '@/lib/db';
+import type { PackContext } from '@/lib/iso-checks';
+import { Box, IsoSheet, tokBox } from '@/lib/iso-parser';
+import { LookupLink, LookupResult, StdDoc, flat, lookup, packTexts } from '@/lib/lookup';
+import { tokenAt, unpack } from '@/lib/page-text';
 import { ensurePage } from '@/lib/prepare';
 import { PidExplorerTarget, TestPackData } from '@/types/qc';
 
 interface Props {
   pack: TestPackData;
   sheets: IsoSheet[];
+  ctx: PackContext;
   page: number;
   query?: string;
-  onPage: (n: number) => void;
+  onPage: (n: number, query?: string) => void;
+  onStd: (doc: StdDoc, page: number) => void;
   onIso: (iso: string, spotId?: string) => void;
   onPidFlow: (t: PidExplorerTarget) => void;
   onClose: () => void;
@@ -33,13 +37,13 @@ const GROUPS: { label: string; cats: string[] }[] = [
   { label: 'Khác', cats: ['OTHER'] },
 ];
 
-/** Xem các trang không phải ISO: P&ID (bấm được vào van), bản vẽ support, biểu mẫu */
-export default function PageViewer({ pack, sheets, page, query, onPage, onIso, onPidFlow, onClose }: Props) {
+/** Xem các trang không phải ISO: P&ID, bản vẽ support, line list, biểu mẫu. Bấm vào chữ nào cũng tra chéo được. */
+export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onStd, onIso, onPidFlow, onClose }: Props) {
   const draw = useRef<DrawingHandle>(null);
   const [loaded, setLoaded] = useState<{ page: number; image: PageImage } | null>(null);
   const [error, setError] = useState<{ page: number; text: string } | null>(null);
   const [found, setFound] = useState<{ key: string; boxes: Box[] }>({ key: '', boxes: [] });
-  const [valve, setValve] = useState<string | null>(query && /^V/.test(query) ? query : null);
+  const [info, setInfo] = useState<{ page: number; result: LookupResult; box: Box } | null>(null);
   const entry = pack.pageIndex.find((x) => x.pageNumber === page);
   const pid = pack.pids.find((x) => x.sourcePage === page);
   const image = loaded?.page === page ? loaded.image : null;
@@ -64,12 +68,15 @@ export default function PageViewer({ pack, sheets, page, query, onPage, onIso, o
     if (!query || !image) return;
     let dead = false;
     (async () => {
-      const doc = await sessionFor(pack.id, () => getPdf(pack.id));
-      if (!doc) return;
-      const t = await readPageText(await doc.getPage(page));
-      const flat = (s: string) => s.toUpperCase().replace(/[\s"-]/g, '');
+      const p = (await packTexts(pack)).find((t) => t.page === page);
+      if (!p) return;
       const q = flat(query);
-      const boxes = t.toks.filter((k) => flat(k.s).includes(q)).map((k): Box => (Math.abs(k.a) < 3 ? [k.x - 2, k.y - k.h, k.x + k.w + 2, k.y + k.h * 0.3] : [k.x - k.h, k.y - k.w, k.x + k.h, k.y + k.h]));
+      const boxes = unpack(p)
+        .filter((k) => flat(k.s).includes(q))
+        .map((k): Box => {
+          const x = tokBox(k);
+          return [x[0] - 2, x[1] - 1, x[2] + 2, x[3] + 1];
+        });
       if (dead || !boxes.length) return;
       setFound({ key, boxes });
       draw.current?.focus(boxes[0], 2.4);
@@ -77,18 +84,30 @@ export default function PageViewer({ pack, sheets, page, query, onPage, onIso, o
     return () => {
       dead = true;
     };
-  }, [query, image, pack.id, page, key]);
+  }, [query, image, pack, page, key]);
 
   const markers = useMemo<CanvasMarker[]>(
     () => (pid?.lockingValves ?? []).filter((v) => v.x !== undefined).map((v) => ({ id: v.tag, box: [v.x! - 24, v.y! - 8, v.x! + 24, v.y! + 8], status: 'NONE' })),
     [pid]
   );
 
-  const v = pid?.lockingValves.find((x) => x.tag === valve);
-  const onIsoSpots = useMemo(
-    () => (valve ? sheets.flatMap((s) => s.spots.filter((q) => q.kind === 'VALVE' && q.tag?.replace(/^CPPT-/, '') === valve).map((q) => ({ s, q }))) : []),
-    [valve, sheets]
-  );
+  const shown = info?.page === page ? info : null;
+
+  const ask = async (x: number, y: number, r: number) => {
+    const texts = await packTexts(pack);
+    const p = texts.find((t) => t.page === page);
+    if (!p) return;
+    const toks = unpack(p);
+    const hit = tokenAt(toks, x, y, r);
+    setInfo(hit && { page, box: hit.box, result: lookup({ pack, sheets, ctx, texts }, page, toks, hit.tok) });
+    if (hit) setTimeout(() => draw.current?.focus(hit.box, 1.6), 60);
+  };
+
+  const follow = (l: LookupLink) => {
+    if (l.std) onStd(l.std.doc, l.std.page);
+    else if (l.iso) onIso(l.iso, l.spot);
+    else if (l.page) onPage(l.page, l.query);
+  };
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-slate-900" data-testid="page-viewer">
@@ -123,15 +142,10 @@ export default function PageViewer({ pack, sheets, page, query, onPage, onIso, o
             ref={draw}
             image={image}
             markers={markers}
-            selectedId={valve}
-            highlight={found.key === key ? found.boxes : []}
-            insetBottom={v ? 170 : 0}
+            highlight={shown ? [shown.box] : found.key === key ? found.boxes : []}
+            insetBottom={shown ? 0.56 : 0}
             onTap={(x, y, r) => {
-              const hit = (pid?.lockingValves ?? [])
-                .filter((q) => q.x !== undefined)
-                .map((q) => ({ q, d: Math.hypot(q.x! - x, q.y! - y) }))
-                .sort((a, b) => a.d - b.d)[0];
-              setValve(hit && hit.d < r * 1.7 + 20 ? hit.q.tag : null);
+              ask(x, y, r).catch(() => undefined);
             }}
             label={`Trang ${page} ${entry?.drawingNo ?? ''}`}
           />
@@ -151,32 +165,14 @@ export default function PageViewer({ pack, sheets, page, query, onPage, onIso, o
               <Maximize2 className="h-5 w-5" />
             </ToolButton>
         </div>
-        {pid && !v && (
+        {pid && !shown && (
           <button type="button" onClick={() => onPidFlow({ tp: pack.cover.testPackNo, dwg: pid.pidNo, mode: 'both' })} className="absolute bottom-3 left-3 h-11 rounded-lg bg-sky-900 px-3 text-sm font-bold text-white shadow-lg">
             Mở P&amp;ID Explorer (cần mạng)
           </button>
         )}
-        {v && (
-          <div className="absolute inset-x-0 bottom-0 rounded-t-xl bg-white p-3 text-sm shadow-xl">
-            <p className="text-lg font-bold">
-              {v.tag} – {v.state}
-            </p>
-            <p>{LOCK_TEXT[v.state]}</p>
-            {onIsoSpots.length === 0 && <p className="mt-1 text-slate-700">Van này không có trên các ISO của gói.</p>}
-            {onIsoSpots.map(({ s, q }) => {
-              const st = lockStateOf(q);
-              return (
-                <div key={s.page} className="mt-2 flex items-center justify-between gap-2">
-                  <span className={st && st !== v.state ? 'font-bold text-red-800' : ''}>
-                    ISO {isoKey(s.isoDrawing)} ghi {st || 'không có trạng thái'}
-                    {st && st !== v.state ? ' – KHÁC P&ID' : ''}
-                  </span>
-                  <button type="button" onClick={() => onIso(s.isoDrawing, q.id)} className="h-11 shrink-0 rounded-lg bg-sky-900 px-3 font-bold text-white">
-                    Mở ISO
-                  </button>
-                </div>
-              );
-            })}
+        {shown && (
+          <div className="absolute inset-x-0 bottom-0 h-[56%] overflow-hidden rounded-t-xl shadow-[0_-6px_20px_rgba(15,23,42,.35)]">
+            <LookupPanel result={shown.result} onLink={follow} onClose={() => setInfo(null)} />
           </div>
         )}
       </div>

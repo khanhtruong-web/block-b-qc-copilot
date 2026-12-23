@@ -1,9 +1,12 @@
 'use client';
 
-import { AlertTriangle, Box as Cube, Camera, Check, ChevronLeft, ChevronRight, FileText, X } from 'lucide-react';
+import { AlertTriangle, Box as Cube, Camera, Check, ChevronLeft, ChevronRight, FileText, GitCompareArrows, ScanLine, X } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { BandRow, BoltColourRow, SpecBlock, SupportCard } from '@/components/iso/SpecBlock';
+import PhotoStrip from '@/components/iso/PhotoStrip';
+import { boltColour } from '@/data/colour-codes';
 import { Finding } from '@/lib/cross-check';
-import { SpotMark } from '@/lib/db';
+import { SpotMark, SpotPhoto } from '@/lib/db';
 import {
   KIND_LABEL,
   MaterialLine,
@@ -11,6 +14,7 @@ import {
   Phase,
   SpotCheck,
   Verdict,
+  bandOfLine,
   checksFor,
   explainSequence,
   flangeFacts,
@@ -18,7 +22,9 @@ import {
   shortName,
 } from '@/lib/iso-checks';
 import { BomRow, IsoSheet, IsoSpot } from '@/lib/iso-parser';
+import type { StdDoc } from '@/lib/lookup';
 import { SpotStatus } from '@/lib/progress';
+import { specGroups } from '@/lib/spec-check';
 
 export const STATUS_TEXT: Record<SpotStatus, string> = { NONE: 'Chưa kiểm', PART: 'Kiểm dở', DONE: 'Đạt', NG: 'Có lỗi' };
 export const STATUS_CLASS: Record<SpotStatus, string> = {
@@ -70,6 +76,12 @@ interface PanelProps {
   onPunch: () => void;
   onOpenPage: (page: number, query?: string) => void;
   onMap3d: () => void;
+  photos: SpotPhoto[];
+  onPhoto: (f: File) => void;
+  onDeletePhoto: (id: string) => void;
+  onScan: () => void;
+  onLookup: () => void;
+  onStd: (doc: StdDoc, page: number) => void;
   onClose: () => void;
 }
 
@@ -78,6 +90,9 @@ export default function SpotPanel(p: PanelProps) {
   const mats = materialLines(spot, sheet, ctx);
   const checks = checksFor(spot, sheet, phase, ctx);
   const facts = spot.kind === 'FLANGE' ? flangeFacts(spot, sheet, ctx) : null;
+  const boltHue = facts?.bolt && boltColour(facts.bolt.desc);
+  const specs = specGroups(spot, sheet, ctx);
+  const band = phase === 'P05' && (spot.kind === 'PIPE' || spot.kind === 'SPOOL') ? bandOfLine(sheet.lineNo) : undefined;
   const total = mats.length + checks.length;
   const done = [...mats, ...checks].filter((c) => mark?.c[c.id]).length;
   const heading =
@@ -134,6 +149,9 @@ export default function SpotPanel(p: PanelProps) {
           </div>
         ))}
 
+        <SupportCard spot={spot} sheet={sheet} ctx={ctx} onStd={p.onStd} />
+        <SpecBlock groups={specs} hasPms={Boolean(ctx.std.pms)} needPms={spot.kind === 'FLANGE' || spot.kind === 'VALVE'} onStd={p.onStd} />
+
         {mats.length > 0 && (
           <section className="mt-3">
             <h3 className="text-sm font-bold text-slate-950">Vật tư theo BOM – khớp thực tế?</h3>
@@ -151,8 +169,10 @@ export default function SpotPanel(p: PanelProps) {
                 {facts.std.numBolts === facts.boltsHere ? ' – khớp BOM.' : ` – BOM chia ra ${facts.boltsHere}.`}
               </p>
             )}
+            {boltHue && <BoltColourRow colour={boltHue} />}
           </section>
         )}
+        {band && <BandRow band={band} />}
 
         {spot.kind === 'SPOOL' && spot.lines[0] && <SpoolSequence sheet={sheet} seq={spot.lines[0]} />}
 
@@ -177,9 +197,17 @@ export default function SpotPanel(p: PanelProps) {
           className="mt-1 w-full rounded-lg border border-slate-400 p-2 text-base"
         />
 
+        <PhotoStrip photos={p.photos} onPhoto={p.onPhoto} onDelete={p.onDeletePhoto} />
+
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" onClick={p.onPunch} className="flex h-11 items-center gap-1.5 rounded-lg border-2 border-red-700 px-3 text-sm font-bold text-red-800">
             <Camera className="h-4 w-4" /> Lập punch
+          </button>
+          <button type="button" onClick={p.onScan} className="flex h-11 items-center gap-1.5 rounded-lg border border-slate-400 px-3 text-sm font-bold text-slate-800">
+            <ScanLine className="h-4 w-4" /> So tag, màu bulong
+          </button>
+          <button type="button" onClick={p.onLookup} className="flex h-11 items-center gap-1.5 rounded-lg border border-slate-400 px-3 text-sm font-bold text-slate-800">
+            <GitCompareArrows className="h-4 w-4" /> Đối chiếu hồ sơ
           </button>
           {p.supportPage && (
             <button type="button" onClick={() => p.onOpenPage(p.supportPage!, spot.tag)} className="flex h-11 items-center gap-1.5 rounded-lg border border-slate-400 px-3 text-sm font-bold text-slate-800">

@@ -4,20 +4,24 @@ App chạy trên điện thoại cho inspector phía chủ đầu tư đi nghi�
 
 ## Dùng ngoài công trường
 
-1. **Chuẩn bị ở văn phòng.** Mục *Gói* → *Nạp Test Pack PDF*. App đọc hồ sơ rồi dựng sẵn ảnh bản vẽ. Chờ dòng "Bản vẽ đã sẵn sàng dùng khi mất mạng".
+1. **Chuẩn bị ở văn phòng.** Mục *Gói* → *Nạp Test Pack PDF*. App đọc hồ sơ rồi dựng sẵn ảnh bản vẽ. Chờ dòng "Bản vẽ đã sẵn sàng dùng khi mất mạng". Nạp thêm một lần duy nhất hai tài liệu chuẩn bằng chính nút đó: Pipe Support Standard (STD 00003-00) và Piping Material Specification (SPC 00002-00).
 2. **Chia cho đội.** *Chia sẻ cho đội* tạo một file `.qcpack`. Điện thoại khác chọn *Nạp gói .qcpack* là dùng được ngay, không phải đọc lại PDF.
 3. **Đi tuyến.** Mục *ISO* → chọn bản vẽ → chạm mối bích, mối nối, van, support, cờ đỏ hoặc dòng BOM. Chọn P02-A hay P05-A ở góc trên.
+   - Support: hiện đúng loại theo tài liệu chuẩn, phải hàn hay không hàn đế, chiều cao, khe, bản vẽ chuẩn.
+   - Van, gasket, bulong: so với piping class và P&ID; bulong kèm màu lớp phủ phải thấy.
+   - Chữ bất kỳ trên ISO, P&ID, line list (số line, khung tên, note, toạ độ): bấm để đối chiếu với các tài liệu khác trong gói.
+   - *Chụp tag*: đọc nhãn in trên ống hoặc mã QR trên bản in ISO để mở đúng vị trí và kiểm Rev. Tag viết tay thì gõ số.
 4. **Ghi kết quả.** ✓ đạt, ✕ không đạt, N/A. Có ✕ thì *Lập punch* kèm ảnh.
 5. **Chốt form.** Mục *Checklist* cộng dồn kết quả từ ISO vào từng mục của form. Còn lỗi thì không chốt OK được.
-6. **Xuất.** Mục *Punch* → báo cáo P02-A, P05-A (in hoặc lưu PDF) và Excel.
+6. **Xuất.** Mục *Punch* → báo cáo P02-A, P05-A kèm ảnh hiện trường (in hoặc lưu PDF) và Excel.
 
 Hai người cùng kiểm một gói: gửi `.qcpack` cho nhau rồi nạp lại. Mỗi vị trí giữ lần ghi mới nhất.
 
 ## Dữ liệu
 
-PDF, bản vẽ, kết quả và ảnh punch chỉ nằm trong bộ nhớ của máy (IndexedDB). Không có máy chủ lưu trữ. Phần duy nhất gửi dữ liệu ra ngoài là *Hỏi AI* (Google Gemini) và chỉ chạy khi người dùng bấm.
+PDF, bản vẽ, tài liệu chuẩn, kết quả và ảnh chỉ nằm trong bộ nhớ của máy (IndexedDB). Không có máy chủ lưu trữ. Đọc chữ và mã QR trên ảnh chạy ngay trên máy. Phần duy nhất gửi dữ liệu ra ngoài là *Hỏi AI* (Google Gemini) và chỉ chạy khi người dùng bấm.
 
-Hồ sơ dự án có dấu CONFIDENTIAL: không commit PDF hay `.qcpack` vào repo này (`.gitignore` đã chặn).
+Hồ sơ dự án có dấu CONFIDENTIAL: không commit PDF hay `.qcpack` vào repo này (`.gitignore` đã chặn). Ảnh hiện trường có tên người ký trên tag cũng không commit.
 
 ## Phát triển
 
@@ -28,7 +32,7 @@ npm run build && npm start
 npm run lint && npm run typecheck
 ```
 
-`prebuild` chép worker, font của pdf.js vào `public/pdfjs`. `postbuild` sinh `public/sw.js` với danh sách file của đúng bản build để app chạy offline từ lần mở đầu. Vercel tự deploy khi push lên `main`.
+`prebuild` chép pdf.js vào `public/pdfjs`, tesseract và zxing vào `public/ocr`. `postbuild` sinh `public/sw.js` với danh sách file của đúng bản build để app chạy offline từ lần mở đầu. Vercel tự deploy khi push lên `main`.
 
 | Phần | File |
 | --- | --- |
@@ -36,8 +40,13 @@ npm run lint && npm run typecheck
 | Bóc callout ISO, nối với BOM và điểm thật trên ống | `src/lib/iso-parser.ts` |
 | Mục kiểm cho từng loại vị trí, kèm điều khoản | `src/lib/iso-checks.ts` |
 | So chéo ISO, P-05A, BOM, P&ID, P01-A, support | `src/lib/cross-check.ts` |
+| Loại support, quy tắc hàn, bảng kích thước đọc từ STD 00003-00 | `src/lib/support-standard.ts`, `src/lib/support-schedule.ts` |
+| Piping class, van, gasket, bulong đọc từ SPC 00002-00 | `src/lib/piping-class.ts`, `src/lib/spec-check.ts` |
+| Tra chéo chữ bất kỳ | `src/lib/lookup.ts` |
+| Chụp tag: đọc chữ, QR, so gần đúng | `src/lib/ocr.ts`, `src/lib/find-tag.ts`, `src/components/ScanPanel.tsx` |
+| Màu bulong, băng màu theo hệ thống | `src/data/colour-codes.ts` |
 | Dựng sẵn ảnh bản vẽ chạy nền | `src/lib/prepare.ts` |
-| Nội dung form P02-A, P05-A, bảng lực siết | `src/data/project-standards.ts` |
+| Nội dung form P02-A, P05-A, bảng lực siết | `src/data/project-standards.ts`, `src/data/bolting.ts` |
 | Màn hình ISO | `src/components/iso/` |
 
 Biến môi trường tuỳ chọn: `GEMINI_API_KEY` (có thể nhập trong app thay thế).

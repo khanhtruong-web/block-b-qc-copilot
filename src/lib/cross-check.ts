@@ -3,7 +3,9 @@
  * Kết quả là nghi vấn hồ sơ để chủ đầu tư hỏi nhà thầu, không phải kết luận lỗi thi công.
  */
 import { BomRow, IsoSheet, IsoSpot, lockStateOf } from '@/lib/iso-parser';
+import { NO_STD, StdLibrary } from '@/lib/db';
 import { PackContext, flangeFacts, inch, isoKey } from '@/lib/iso-checks';
+import { fieldChecks, specGroups } from '@/lib/spec-check';
 import { TestPackData } from '@/types/qc';
 
 export type FindingLevel = 'ERROR' | 'CONFIRM';
@@ -11,7 +13,7 @@ export type FindingLevel = 'ERROR' | 'CONFIRM';
 export interface Finding {
   id: string;
   level: FindingLevel;
-  group: 'Mặt bích' | 'BOM' | 'Bulong' | 'Van' | 'Support' | 'Spool / Rev' | 'Mối nối' | 'Áp suất';
+  group: 'Mặt bích' | 'BOM' | 'Bulong' | 'Van' | 'Support' | 'Spool / Rev' | 'Mối nối' | 'Áp suất' | 'Loại vật tư' | 'Line list';
   title: string;
   detail: string;
   clause: string;
@@ -22,10 +24,15 @@ export interface Finding {
   otherPage?: number;
 }
 
-export function buildContext(pack: TestPackData): PackContext {
+export function buildContext(pack: TestPackData, std: StdLibrary = NO_STD): PackContext {
   const pidLocks: PackContext['pidLocks'] = new Map();
   for (const p of pack.pids) for (const v of p.lockingValves) if (!pidLocks.has(v.tag)) pidLocks.set(v.tag, { state: v.state, pidNo: p.pidNo });
+  const valveTypes: PackContext['valveTypes'] = new Map();
+  for (const p of pack.pids) for (const v of p.valveTypes ?? []) if (!valveTypes.has(v.tag)) valveTypes.set(v.tag, { code: v.code, pidNo: p.pidNo, page: p.sourcePage });
   return {
+    valveTypes,
+    lines: new Map(pack.lineList.map((l) => [l.lineNo, l])),
+    std,
     flanges: pack.flanges,
     supports: new Map(pack.supports.map((s) => [s.tag, s])),
     pidLocks,
@@ -33,8 +40,7 @@ export function buildContext(pack: TestPackData): PackContext {
   };
 }
 
-export function crossCheck(pack: TestPackData, sheets: IsoSheet[]): Finding[] {
-  const ctx = buildContext(pack);
+export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackContext = buildContext(pack)): Finding[] {
   const out: Finding[] = [];
   const seenFlj = new Set<string>();
 
@@ -77,7 +83,7 @@ export function crossCheck(pack: TestPackData, sheets: IsoSheet[]): Finding[] {
       if (/^\d+$/.test(r.qty) && n !== Number(r.qty))
         add({ id: `qty-${r.pt}`, level: 'CONFIRM', group: 'BOM', title: `${key}: PT ${r.pt} – BOM ${r.qty}, trên hình ${n}`, detail: `${r.desc.slice(0, 90)} (${r.ns}")`, clause: 'P02-A 1.06' });
     }
-    if (sh.bom.some((r) => /GASKET.*SPW|SPIRAL/.test(r.desc.toUpperCase())) && sh.bom.some((r) => r.cat === 'FLANGES' && /;FF;/.test(r.desc)))
+    if (!ctx.std.pms && sh.bom.some((r) => /GASKET.*SPW|SPIRAL/.test(r.desc.toUpperCase())) && sh.bom.some((r) => r.cat === 'FLANGES' && /;FF;/.test(r.desc)))
       add({ id: 'spw', level: 'CONFIRM', group: 'BOM', title: `${key}: ISO có cả ron xoắn RF và bích FF`, detail: 'Xác nhận ron xoắn chỉ lắp vào cặp bích RF, không lắp vào bích GRE FF.', clause: 'P02-A 1.06', spotId: sh.spots.find((s) => s.kind === 'FLANGE' && s.refs.some((n) => /SPW|SPIRAL/.test(row(n)?.desc.toUpperCase() ?? '')))?.id });
     for (const r of sh.bom.filter((q) => /ORIFICE/.test(q.desc) && /\bRF\b/.test(q.desc)))
       if (sh.bom.some((q) => q.cat === 'FLANGES' && inch(q.ns) === inch(r.ns) && /;FF;/.test(q.desc)))
@@ -123,6 +129,30 @@ export function crossCheck(pack: TestPackData, sheets: IsoSheet[]): Finding[] {
         clause: 'P02-A 2.07',
         spotId: lostSup[0].id,
       });
+
+    /* --- Loại support, van, gasket, bulong, mặt bích ↔ tài liệu chuẩn --- */
+    const told = new Set<string>();
+    for (const s of sh.spots)
+      for (const g of specGroups(s, sh, ctx))
+        for (const v of g.list) {
+          if (v.level !== 'NG' && v.level !== 'WARN') continue;
+          const k = `${g.pt}|${v.text}`;
+          if (told.has(k)) continue;
+          told.add(k);
+          add({
+            id: `spec-${s.id}-${g.pt}-${told.size}`,
+            level: v.level === 'NG' ? 'ERROR' : 'CONFIRM',
+            group: g.kind === 'SUPPORT' ? 'Support' : 'Loại vật tư',
+            title: `${key}${s.tag ? ` ${s.tag}` : ''}: ${v.text}`,
+            detail: [g.name, v.detail].filter(Boolean).join('. '),
+            clause: g.kind === 'SUPPORT' ? 'P02-A 2.07 / P05-A 2.10' : 'P02-A 1.06 / P05-A 2.03',
+            spotId: s.id,
+          });
+        }
+
+    /* --- Khung tên ISO ↔ line list --- */
+    for (const f of fieldChecks(sh, ctx))
+      if (f.level === 'NG') add({ id: `field-${f.key}`, level: 'ERROR', group: 'Line list', title: `${key}: ${f.text}`, detail: f.detail ?? '', clause: 'P02-A 1.01', otherPage: f.page });
 
     /* --- Mối nối --- */
     const drawn = new Set(sh.spots.filter((s) => s.kind === 'JOINT').map((s) => s.tag));

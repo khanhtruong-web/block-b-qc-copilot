@@ -1,5 +1,8 @@
 import type { Phase, Verdict } from '@/lib/iso-checks';
 import type { IsoSheet } from '@/lib/iso-parser';
+import type { PageTokens } from '@/lib/page-text';
+import type { PipingSpec } from '@/lib/piping-class';
+import type { SupportStandard } from '@/lib/support-standard';
 import {
   A12CoatingRecord,
   AppSettings,
@@ -9,7 +12,7 @@ import {
 } from '@/types/qc';
 
 const DB_NAME = 'block_b_qc_copilot_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 const STORES = {
   PACKS: 'test_packs',
@@ -20,6 +23,9 @@ const STORES = {
   SHEETS: 'iso_sheets',
   IMAGES: 'page_images',
   MARKS: 'iso_marks',
+  TEXTS: 'page_texts',
+  STD: 'std_docs',
+  PHOTOS: 'spot_photos',
 } as const;
 
 const SETTINGS_KEY = 'block_b_qc_settings_v1';
@@ -80,6 +86,9 @@ function openDb(): Promise<IDBDatabase> {
       make(STORES.SHEETS, 'key', true);
       make(STORES.IMAGES, 'key', true);
       make(STORES.MARKS, 'key', true);
+      make(STORES.TEXTS, 'key', true);
+      make(STORES.STD, 'id');
+      make(STORES.PHOTOS, 'id', true);
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -153,7 +162,7 @@ export async function deleteTestPack(packId: string): Promise<void> {
   await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(packId));
   await withStore(STORES.CHECKS, 'readwrite', (s) => s.delete(packId));
   for (const x of await getAllPunchItems()) if (x.packId === packId) await deletePunchItem(x.id);
-  await Promise.all([STORES.SHEETS, STORES.IMAGES, STORES.MARKS].map((n) => deleteByPack(n, packId)));
+  await Promise.all([STORES.SHEETS, STORES.IMAGES, STORES.MARKS, STORES.TEXTS, STORES.PHOTOS].map((n) => deleteByPack(n, packId)));
 }
 
 export async function savePdf(packId: string, blob: Blob): Promise<void> {
@@ -191,6 +200,75 @@ export async function replaceSheets(packId: string, sheets: IsoSheet[]): Promise
 export async function getSheets(packId: string): Promise<IsoSheet[]> {
   const rows = await withStore<{ sheet: IsoSheet }[]>(STORES.SHEETS, 'readonly', (s) => s.index('packId').getAll(packId));
   return rows.map((r) => r.sheet).sort((a, b) => a.page - b.page);
+}
+
+/* ---------------- Lớp chữ từng trang ---------------- */
+
+export async function replaceTexts(packId: string, texts: PageTokens[]): Promise<void> {
+  await deleteByPack(STORES.TEXTS, packId);
+  await putMany(STORES.TEXTS, texts.map((text) => ({ key: pageKey(packId, text.page), packId, text })));
+}
+
+export async function getText(packId: string, page: number): Promise<PageTokens | null> {
+  return (await withStore<{ text: PageTokens } | undefined>(STORES.TEXTS, 'readonly', (s) => s.get(pageKey(packId, page))))?.text ?? null;
+}
+
+export async function getTexts(packId: string): Promise<PageTokens[]> {
+  const rows = await withStore<{ text: PageTokens }[]>(STORES.TEXTS, 'readonly', (s) => s.index('packId').getAll(packId));
+  return rows.map((r) => r.text).sort((a, b) => a.page - b.page);
+}
+
+/* ---------------- Tài liệu chuẩn dự án ---------------- */
+
+export interface StdLibrary {
+  sup: SupportStandard | null;
+  pms: PipingSpec | null;
+}
+
+export const NO_STD: StdLibrary = { sup: null, pms: null };
+
+/** Ảnh và PDF của tài liệu chuẩn dùng chung kho với gói, dưới mã riêng này */
+export const stdPack = (id: 'SUP' | 'PMS') => `STD:${id}`;
+
+export async function saveStd(doc: SupportStandard | PipingSpec): Promise<void> {
+  await withStore(STORES.STD, 'readwrite', (s) => s.put(doc));
+}
+
+export async function getStd(): Promise<StdLibrary> {
+  const rows = await withStore<(SupportStandard | PipingSpec)[]>(STORES.STD, 'readonly', (s) => s.getAll());
+  return { sup: rows.find((r): r is SupportStandard => r.id === 'SUP') ?? null, pms: rows.find((r): r is PipingSpec => r.id === 'PMS') ?? null };
+}
+
+export async function deleteStd(id: 'SUP' | 'PMS'): Promise<void> {
+  await withStore(STORES.STD, 'readwrite', (s) => s.delete(id));
+  await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(stdPack(id)));
+  await deleteByPack(STORES.IMAGES, stdPack(id));
+}
+
+/* ---------------- Ảnh hiện trường gắn vào vị trí ---------------- */
+
+export interface SpotPhoto {
+  id: string;
+  packId: string;
+  iso: string;
+  spotId: string;
+  phase: Phase;
+  blob: Blob;
+  text: string;
+  by: string;
+  at: string;
+}
+
+export async function savePhoto(p: SpotPhoto): Promise<void> {
+  await withStore(STORES.PHOTOS, 'readwrite', (s) => s.put(p));
+}
+
+export async function getPhotos(packId: string): Promise<SpotPhoto[]> {
+  return withStore<SpotPhoto[]>(STORES.PHOTOS, 'readonly', (s) => s.index('packId').getAll(packId));
+}
+
+export async function deletePhoto(id: string): Promise<void> {
+  await withStore(STORES.PHOTOS, 'readwrite', (s) => s.delete(id));
 }
 
 /* ---------------- Ảnh trang đã dựng ---------------- */

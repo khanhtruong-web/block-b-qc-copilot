@@ -43,7 +43,7 @@ Quy tắc bắt buộc phải soi kỹ khi nhìn ảnh P&ID và ISO:
 4. Vật liệu lai trong cùng Spec A10/A12: ống chính GRE (2420 hoặc 2000M-FP-PP-G/B) + nhánh nhỏ Cu-Ni 90/10 (hàn SW, phải check NDT/PMI).
 5. Bẫy mặt bích FF vs RF / ron Flat Ring / thiếu FF-RF trên bảng P-05A.
 6. Hệ A12: 2000M-FP-PP-G -> PSX-111 (3oz, WFT >= 7mm), 2000M-FP-PP-B -> RP-10 (6oz, WFT >= 2mm), KHÔNG bọc Flange Cover khi P02-A, BẮT BUỘC bọc 100% Flange Cover (Pitt-Char XP) khi P05-A. Không sơn phủ màu lên ống GRE A12 (nhưng Cu-Ni vẫn sơn RAL 3000).
-7. Gối đỡ GRE: Rubber Lined, cấm hàn shoe vào kết cấu phụ, bẫy OD ống -FP (+7mm jacket), bịt weep hole bằng mastic (cấm hàn), vát cạnh 2mm.
+7. Gối đỡ GRE: Rubber Lined, A01, A03, G02, FA phải HÀN đế 6 mm kín chu vi; R03, G07, FG, FGR, FR KHÔNG hàn đế; A02, G05 bắt bulong, bẫy OD ống -FP (+7mm jacket), bịt weep hole bằng mastic (cấm hàn), vát cạnh 2mm.
 
 Trả về JSON đúng schema yêu cầu bằng Tiếng Việt kỹ thuật rõ ràng, ngắn gọn, dễ làm ngoài bãi.`;
 

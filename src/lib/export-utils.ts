@@ -1,7 +1,11 @@
+import { boltColour } from '@/data/colour-codes';
 import { P02A_CHECKLIST_ITEMS, P05A_CHECKLIST_ITEMS } from '@/data/project-standards';
 import { Finding } from '@/lib/cross-check';
-import { IsoMarks } from '@/lib/db';
-import { KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey, materialLines } from '@/lib/iso-checks';
+import { IsoMarks, SpotPhoto } from '@/lib/db';
+import { KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey, materialLines, supportItems } from '@/lib/iso-checks';
+import { toDataUrl } from '@/lib/photo';
+import { specGroups } from '@/lib/spec-check';
+import { familyOf } from '@/lib/support-standard';
 import { IsoSheet } from '@/lib/iso-parser';
 import { ClauseEvidence, clauseEvidence, planOf, sheetProgress, statusOf } from '@/lib/progress';
 import { AppSettings, CheckItemState, PunchItem, TestPackData } from '@/types/qc';
@@ -15,11 +19,18 @@ export interface ReportData {
   punches: PunchItem[];
   findings: Finding[];
   settings: AppSettings;
+  photos: SpotPhoto[];
 }
 
 const VERDICT: Record<Verdict, string> = { OK: 'OK', NG: 'NOT OK', NA: 'N/A' };
+const WORD = { DONE: 'OK', NG: 'NOT OK', PART: 'Kiểm dở', NONE: '' } as const;
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('vi-VN') : '');
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function spotName(d: ReportData, iso: string, id: string): string {
+  const s = d.sheets.find((x) => x.isoDrawing === iso)?.spots.find((x) => x.id === id);
+  return s ? (s.tag ?? s.title) : id;
+}
 
 export function saveBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
@@ -113,8 +124,8 @@ export async function exportExcel(d: ReportData): Promise<void> {
         .filter((s) => s.kind === 'FLANGE' && s.tag)
         .map((s) => {
           const f = flangeFacts(s, sh, d.ctx);
+          const hue = f.bolt && boltColour(f.bolt.desc);
           const st = (ph: Phase) => statusOf(planOf(sh, ph, d.ctx).get(s.id), d.marks[sh.isoDrawing]?.[ph]?.[s.id]);
-          const word = { DONE: 'OK', NG: 'NOT OK', PART: 'Kiểm dở', NONE: '' } as const;
           return {
             'Unique tag': `${isoKey(sh.isoDrawing)}-${s.tag}`,
             Callout: s.lines[0] ?? '',
@@ -125,13 +136,49 @@ export async function exportExcel(d: ReportData): Promise<void> {
             'Bolts/joint': f.boltsHere ?? '',
             'Torque Nm': f.torque?.recommendedNm ?? f.std?.targetTorqueNm ?? '',
             'Max Nm': f.torque?.maxNm ?? '',
+            'Bolt material': f.bolt?.desc ?? '',
+            'Bolt colour': hue ? `${hue.en} RAL ${hue.ral}` : '',
             'P-05A': f.record?.sizeClassType ?? 'Không có',
-            'P02-A': word[st('P02')],
-            'P05-A': word[st('P05')],
+            'P02-A': WORD[st('P02')],
+            'P05-A': WORD[st('P05')],
           };
         })
     ),
-    [18, 16, 9, 8, 7, 9, 11, 10, 8, 14, 9, 9]
+    [18, 16, 9, 8, 7, 9, 11, 10, 8, 44, 18, 14, 9, 9]
+  );
+
+  const weld = { WELD: 'Phải hàn đế', FREE: 'Không hàn đế', BOLT: 'Bắt bulong', PIPE: 'Hàn vào ống', NONE: 'Tấm lót' } as const;
+  add(
+    'Support',
+    d.sheets.flatMap((sh) =>
+      sh.spots
+        .filter((s) => s.kind === 'SUPPORT')
+        .map((s) => {
+          const items = supportItems(s, sh).flatMap(({ item }) => (item ? [item] : []));
+          const rec = s.tag ? d.ctx.supports.get(s.tag) : undefined;
+          const st = (ph: Phase) => WORD[statusOf(planOf(sh, ph, d.ctx).get(s.id), d.marks[sh.isoDrawing]?.[ph]?.[s.id])];
+          const bad = specGroups(s, sh, d.ctx).flatMap((g) => g.list.filter((v) => v.level === 'NG' || v.level === 'WARN').map((v) => v.text));
+          return {
+            ISO: isoKey(sh.isoDrawing),
+            Support: s.tag ?? s.title,
+            Type: items.map((i) => i.raw).join('; '),
+            Function: items.map((i) => familyOf(i)?.name ?? '').join('; '),
+            Weld: items.map((i) => { const f = familyOf(i); return f ? weld[f.weld] : ''; }).join('; '),
+            'H mm': items.map((i) => i.h ?? '').join('; '),
+            Frame: rec?.supportCode ?? '',
+            'Cần làm rõ': bad.join('; '),
+            'P02-A': st('P02'),
+            'P05-A': st('P05'),
+          };
+        })
+    ),
+    [11, 22, 30, 44, 16, 8, 16, 60, 9, 9]
+  );
+
+  add(
+    'Photos',
+    d.photos.map((p) => ({ ISO: isoKey(p.iso), 'Vị trí': spotName(d, p.iso, p.spotId), Phase: p.phase === 'P02' ? 'P02-A' : 'P05-A', 'Chữ trên tag': p.text, By: p.by, At: when(p.at) })),
+    [11, 26, 9, 40, 18, 18]
   );
 
   add(
@@ -151,7 +198,7 @@ function evidenceText(e?: ClauseEvidence): string {
 }
 
 /** Bố cục theo form ITR gốc: Item – mô tả – OK – N/A – PL no. */
-export function reportHtml(d: ReportData, phase: Phase): string {
+export function reportHtml(d: ReportData, phase: Phase, shots: { url: string; name: string; note: string }[] = []): string {
   const { pack } = d;
   const items = phase === 'P02' ? P02A_CHECKLIST_ITEMS : P05A_CHECKLIST_ITEMS;
   const ev = clauseEvidence(d.sheets, phase, d.ctx, d.marks);
@@ -172,7 +219,7 @@ export function reportHtml(d: ReportData, phase: Phase): string {
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.testPackNo)} ${phase === 'P02' ? 'P02-A' : 'P05-A'}</title><style>
 *{font-family:Arial,Helvetica,sans-serif;box-sizing:border-box}body{margin:12mm;color:#111;font-size:11pt}h1{font-size:13pt;text-align:center;margin:0}h2{font-size:12pt;margin:16px 0 4px}
 table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid #333;padding:4px 6px;vertical-align:top;text-align:left}th{background:#e5e7eb}.nw{white-space:nowrap}.n{width:44px;font-weight:bold}.c{text-align:center;white-space:nowrap}
-.ev{color:#334155;font-size:10pt}.sec td{background:#e5e7eb;font-weight:bold}.sig td{height:58px}thead{display:table-header-group}tr{break-inside:avoid}button{font-size:14pt;padding:10px 18px;margin-bottom:12px}@media print{button{display:none}body{margin:0}@page{size:A4;margin:12mm}}
+.ev{color:#334155;font-size:10pt}.sec td{background:#e5e7eb;font-weight:bold}.sig td{height:58px}.shots{display:grid;grid-template-columns:1fr 1fr;gap:10px}figure{margin:0;break-inside:avoid}figure img{width:100%;max-height:240px;object-fit:contain;border:1px solid #333}figcaption{font-size:10pt}thead{display:table-header-group}tr{break-inside:avoid}button{font-size:14pt;padding:10px 18px;margin-bottom:12px}@media print{button{display:none}body{margin:0}@page{size:A4;margin:12mm}}
 </style></head><body><button onclick="print()">In hoặc lưu PDF</button>
 <h1>VIETNAM BLOCK B GAS PROJECT</h1><h1>INSTALLATION INSPECTION &amp; TEST RECORD</h1>
 <table><tr><th>${title}</th><th class="c">${phase === 'P02' ? 'P02-A' : 'P05-A'}</th><th class="c">Rev 00</th></tr></table>
@@ -184,12 +231,17 @@ table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid 
 <tr><th>Company</th><td>MPC</td><td></td><td>${esc(d.settings.companyName)}</td></tr><tr><th>Name</th><td></td><td></td><td>${esc(d.settings.inspectorName)}</td></tr><tr class="sig"><th>Signature</th><td></td><td></td><td></td></tr><tr><th>Date</th><td></td><td></td><td></td></tr></table>
 ${punches.length ? `<h2>Punch list (${punches.length})</h2><table><thead><tr><th>PL no.</th><th>Cat</th><th>ISO / Tag</th><th>Nội dung</th><th>Status</th></tr></thead><tbody>${punches.map((p) => `<tr><td>${esc(p.id)}</td><td class="c">${p.category}</td><td>${esc([p.isoDrawing && isoKey(p.isoDrawing), p.tagNo].filter(Boolean).join(' '))}</td><td>${esc(p.title)}. ${esc(p.description)}${p.photoDataUrl ? `<br><img src="${esc(p.photoDataUrl)}" alt="" style="max-width:260px;max-height:200px;margin-top:4px">` : ''}</td><td>${p.status}</td></tr>`).join('')}</tbody></table>` : ''}
 <h2>Kết quả đối chiếu theo ISO</h2><table><thead><tr><th>ISO</th><th>Rev</th><th>Line</th><th class="c">Đạt</th><th class="c">Lỗi</th><th class="c">Xác nhận theo nhóm</th></tr></thead><tbody>${isoRows}</tbody></table>
+${shots.length ? `<h2>Ảnh hiện trường (${shots.length})</h2><div class="shots">${shots.map((p) => `<figure><img src="${esc(p.url)}" alt=""><figcaption><b>${esc(p.name)}</b><br>${esc(p.note)}</figcaption></figure>`).join('')}</div>` : ''}
 <p class="ev">Lập lúc ${esc(when(new Date().toISOString()))}. Bản này hỗ trợ kiểm tra hiện trường, không thay chữ ký trên form ITR gốc.</p></body></html>`;
 }
 
-export function openReport(d: ReportData, phase: Phase): void {
+export async function openReport(d: ReportData, phase: Phase): Promise<void> {
+  // Mở cửa sổ ngay trong thao tác bấm, nếu chờ đọc ảnh xong thì trình duyệt sẽ chặn
   const w = window.open('', '_blank');
-  const html = reportHtml(d, phase);
+  const shots = await Promise.all(
+    d.photos.filter((p) => p.phase === phase).map(async (p) => ({ url: await toDataUrl(p.blob), name: `${isoKey(p.iso)} ${spotName(d, p.iso, p.spotId)}`, note: `${p.by || 'Chưa ghi tên'}, ${when(p.at)}` }))
+  );
+  const html = reportHtml(d, phase, shots);
   if (w) {
     w.document.write(html);
     w.document.close();

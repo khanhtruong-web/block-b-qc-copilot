@@ -133,12 +133,67 @@ export interface IsoSheet {
   spots: IsoSpot[];
   /** true khi đã phân tích nét vẽ để tìm điểm thật trên tuyến ống */
   traced: boolean;
+  /** các ô thông số ở khung tên: nhiệt độ, áp suất, sơn, bảo ôn… */
+  fields?: TitleField[];
 }
 
-const LINE_RE = /^P[A-Z0-9]{2,6}-[A-Z]{1,3}-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]{1,3}-\d+-[A-Z0-9.]+(?:-\d{2}[A-Z]?)?$/;
+export type FieldKey =
+  | 'tmax' | 'tmin' | 'top' | 'dp' | 'op' | 'medium' | 'tp' | 'stress' | 'calc' | 'insCode' | 'insThk' | 'tracing' | 'paint' | 'chem' | 'pwht' | 'ndt';
+
+export interface TitleField {
+  key: FieldKey;
+  label: string;
+  value: string;
+  box: Box;
+}
+
+/** Nhãn ở khung tên vẽ bằng nét chứ không phải chữ, nên dựa vào thứ tự cố định của các ô */
+const FIELD_ROWS: [FieldKey, string][] = [
+  ['tmax', 'Nhiệt độ thiết kế cao nhất (°C)'],
+  ['tmin', 'Nhiệt độ thiết kế thấp nhất (°C)'],
+  ['top', 'Nhiệt độ vận hành (°C)'],
+  ['dp', 'Áp suất thiết kế (barg)'],
+  ['op', 'Áp suất vận hành (barg)'],
+  ['medium', 'Môi chất thử'],
+  ['tp', 'Áp suất thử (barg)'],
+  ['stress', 'Stress critical'],
+  ['calc', 'Số bản tính stress'],
+  ['insCode', 'Mã bảo ôn'],
+  ['insThk', 'Bề dày bảo ôn (mm)'],
+  ['tracing', 'Tracing'],
+  ['paint', 'Mã sơn'],
+  ['chem', 'Chemical cleaning'],
+];
+
+function titleFields(toks: Tok[], medium: Tok | undefined, h: number): TitleField[] {
+  if (!medium) return [];
+  const pitch = 6.76 * (h / 842);
+  const out: TitleField[] = [];
+  for (const t of toks) {
+    if (Math.abs(t.x - medium.x) > 1.5 || t.y < medium.y - pitch * 5.6 || t.y > medium.y + pitch * 8.6) continue;
+    const row = FIELD_ROWS[Math.round((t.y - medium.y) / pitch) + 5];
+    if (row && !out.some((f) => f.key === row[0])) {
+      const b = tokBox(t);
+      // Nhãn nằm bên trái ô giá trị: gộp luôn để bấm vào nhãn cũng được
+      out.push({ key: row[0], label: row[1], value: t.s, box: [b[0] - 50, b[1], Math.max(b[2], b[0] + 40), b[3]] });
+    }
+  }
+  const pid = toks.find((t) => /^PQ-[A-Z0-9]{4}-[A-Z]{3}-PID-/.test(t.s) && t.y > h * 0.8 && t.x < medium.x);
+  if (pid)
+    for (const t of toks) {
+      if (Math.abs(t.y - (pid.y - pitch)) > 2.2 || t.x < pid.x - 2 || t.x > medium.x - 8) continue;
+      const pwht = Math.abs(t.x - pid.x) < 3;
+      const b = tokBox(t);
+      out.push({ key: pwht ? 'pwht' : 'ndt', label: pwht ? 'PWHT' : 'NDT group', value: t.s, box: [b[0] - 36, b[1], b[2] + 10, b[3]] });
+    }
+  return out;
+}
+
+// Phần bảo ôn "-PP" chỉ có ở tuyến thép: PPWDD-L-8"-L-34079-CS1-PP.001-02A
+const LINE_RE = /^P[A-Z0-9]{2,6}-[A-Z]{1,3}-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]{1,3}-\d+-[A-Z0-9]+(?:-[A-Z]{1,3})?(?:\.\d+)?(?:-\d{2}[A-Z]?)?$/;
 const ISO_RE = /^PQ-[A-Z0-9]+-PIP-ISO-[A-Z0-9-]+-SD-\d{4}$/;
 const VALVE_TAG_RE =
-  /\b(?:CPPT-)?(VB|VW|VG|VC|VN|VP|VD|DV|SDV|BDV|FCV|PCV|LCV|TCV|XV|MOV|HV|PSV|SPSV)-?\d{3,5}[A-Z]?(?:\/N\d+)?\b/;
+  /\b(?:CPPT-)?(VBI|VNI|VGL|VB|VW|VG|VC|VN|VP|VD|DV|SDV|ESDV|BDV|FCV|PCV|LCV|TCV|XV|MOV|HV|PSV|SPSV)-?\d{3,5}[A-Z]?(?:\/N\d+)?\b/;
 const INST_TAG_RE =
   /\b(?:CPPT-)?(SPYS|SPBS|SPTS|SPHN|SPSV|SHR|SMO|RO|FO|FE|PG|PIT|PI|TG|TIT|TI|LIT|LG|SP)-?\d{3,5}[A-Z]?(?:\/N\d+)?\b/;
 const SUPPORT_TAG_RE = /XP[A-Z0-9]{2,5}-(?:STD|SPS|ANC)-\d+(?:[.-]\d+)?/;
@@ -169,7 +224,7 @@ function catOf(header: string): BomCategory | null {
   return null;
 }
 
-function tokBox(t: Tok): Box {
+export function tokBox(t: Tok): Box {
   if (Math.abs(t.a) < 3) return [t.x, t.y - t.h * 0.82, t.x + t.w, t.y + t.h * 0.12];
   // Chữ xoay: u = hướng dòng chữ, v = hướng lên của chữ (trục y màn hình đi xuống)
   const r = (t.a * Math.PI) / 180;
@@ -467,7 +522,13 @@ function bomForTag(tag: string, bom: BomRow[]): BomRow[] {
       : k === 'VW'
         ? /BUTTERFLY/
         : k === 'VG'
-          ? /GLOBE|GATE/
+          ? /GATE/
+          : k === 'VGL'
+          ? /GLOBE/
+          : k === 'VBI'
+          ? /DBB|DOUBLE BLOCK/
+          : k === 'VN' || k === 'VNI'
+          ? /NEEDLE/
           : k === 'VC'
             ? /CHECK/
             : k === 'DV'
@@ -827,6 +888,7 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     spools,
     spots,
     traced: segs.length > 0,
+    fields: titleFields(toks, medium, h),
   };
 }
 

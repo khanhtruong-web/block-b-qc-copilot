@@ -1,14 +1,19 @@
 'use client';
 
-import { ArrowLeft, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize2, Minus, Plus, TableProperties } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize2, Minus, Plus, ScanLine, TableProperties } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
 import SpotPanel, { BomPanel } from '@/components/iso/SpotPanel';
+import LookupPanel from '@/components/LookupPanel';
+import type { ScanTarget } from '@/components/ScanPanel';
 import { PhaseSwitch, ToolButton } from '@/components/ui';
+import { boltColour } from '@/data/colour-codes';
 import { Finding, findingsForSpot } from '@/lib/cross-check';
-import { IsoMarks, PageImage, SpotMark, emptyMarks } from '@/lib/db';
-import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, checksFor, isoKey, materialLines } from '@/lib/iso-checks';
+import { IsoMarks, PageImage, SpotMark, SpotPhoto, emptyMarks } from '@/lib/db';
+import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey, materialLines } from '@/lib/iso-checks';
 import { Box, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
+import { LookupLink, LookupResult, StdDoc, lookup, packTexts } from '@/lib/lookup';
+import { tokenAt, unpack } from '@/lib/page-text';
 import { ensurePage } from '@/lib/prepare';
 import { SpotStatus, isKey, planOf, sheetProgress, statusOf } from '@/lib/progress';
 import { Map3DTarget, PunchItem, TestPackData } from '@/types/qc';
@@ -39,7 +44,12 @@ interface Props {
   onPhase: (p: Phase) => void;
   onMarks: (m: IsoMarks) => void;
   onSheet: (s: IsoSheet) => void;
-  onGo: (iso: string) => void;
+  onGo: (iso: string, spot?: string) => void;
+  photos: SpotPhoto[];
+  onPhoto: (iso: string, spot: string, f: File) => void;
+  onDeletePhoto: (id: string) => void;
+  onScan: (t?: ScanTarget) => void;
+  onStd: (doc: StdDoc, page: number) => void;
   onPunch: (seed: PunchSeed) => void;
   onOpenPage: (page: number, query?: string) => void;
   onMap3d: (t: Map3DTarget) => void;
@@ -61,7 +71,7 @@ function dist2Seg(x: number, y: number, a: [number, number], b: [number, number]
 }
 
 /** Vị trí gần điểm chạm nhất: tính cả hộp chữ, điểm thật trên ống và đường dẫn nối giữa hai chỗ đó */
-export function hitTest(spots: IsoSpot[], x: number, y: number, r: number): IsoSpot[] {
+export function hitTest(spots: IsoSpot[], x: number, y: number, r: number): { s: IsoSpot; d: number }[] {
   return spots
     .map((s) => {
       const c: [number, number] = [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2];
@@ -73,8 +83,7 @@ export function hitTest(spots: IsoSpot[], x: number, y: number, r: number): IsoS
     })
     .filter((o) => o.d < r * 1.7)
     .sort((a, b) => a.d - b.d)
-    .slice(0, 5)
-    .map((o) => o.s);
+    .slice(0, 5);
 }
 
 const DISCIPLINE: Partial<Record<SpotKind, PunchItem['discipline']>> = { FLANGE: 'BOLT_FLANGE', SUPPORT: 'SUPPORT', VALVE: 'VALVE_INST', REMOVE: 'VALVE_INST', JOINT: 'GRE_COATING' };
@@ -89,6 +98,7 @@ export default function IsoViewer(p: Props) {
   const [nearby, setNearby] = useState<string[]>([]);
   const [kind, setKind] = useState<SpotKind | null>(null);
   const [clean, setClean] = useState(false);
+  const [info, setInfo] = useState<{ result: LookupResult; box: Box } | null>(null);
   /** bề ngang bảng kiểm khi đặt bên phải (xoay ngang máy, máy tính bảng); 0 là đặt ở đáy */
   const [wide, setWide] = useState(0);
   const { onSheet } = p;
@@ -147,12 +157,13 @@ export default function IsoViewer(p: Props) {
 
   const spot = sel ? byId.get(sel) : undefined;
   const row = bomPt ? sheet.bom.find((r) => r.pt === bomPt) : undefined;
-  const open = Boolean(spot || row);
+  const open = Boolean(spot || row || info);
 
   const pick = useCallback(
     (id: string, near: string[] = []) => {
       setSel(id);
       setBomPt(null);
+      setInfo(null);
       setNearby(near);
     },
     []
@@ -180,22 +191,54 @@ export default function IsoViewer(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bomPt, wide]);
 
+  /** Tra chéo chữ tại một điểm; found = false khi chỗ đó không có chữ */
+  const ask = useCallback(
+    async (x: number, y: number, r: number): Promise<boolean> => {
+      const texts = await packTexts(pack);
+      const page = texts.find((t) => t.page === sheet.page);
+      if (!page) return false;
+      const toks = unpack(page);
+      const hit = tokenAt(toks, x, y, r);
+      if (!hit) return false;
+      setInfo({ result: lookup({ pack, sheets: p.sheets, ctx, texts }, sheet.page, toks, hit.tok), box: hit.box });
+      setSel(null);
+      setBomPt(null);
+      return true;
+    },
+    [pack, p.sheets, sheet, ctx]
+  );
+
+  // Chữ đang tra phải nằm ở phần màn hình không bị bảng che
+  useEffect(() => {
+    if (!info) return;
+    const t = setTimeout(() => draw.current?.focus(info.box, 1.6), 60);
+    return () => clearTimeout(t);
+  }, [info, wide]);
+
   const tap = useCallback(
     (x: number, y: number, r: number) => {
       const line = sheet.bom.find((b) => x >= b.box[0] && x <= b.box[2] && y >= b.box[1] && y <= b.box[3]);
       if (line) {
         setSel(null);
+        setInfo(null);
         setBomPt(line.pt);
         return;
       }
       const hits = hitTest(kind ? sheet.spots.filter((s) => s.kind === kind) : sheet.spots, x, y, r);
-      if (hits.length) pick(hits[0].id, hits.map((h) => h.id));
-      else {
-        setSel(null);
-        setBomPt(null);
-      }
+      const first = () => pick(hits[0].s.id, hits.map((h) => h.s.id));
+      // Ngón tay rơi đúng vào hộp chữ hay điểm nối của vị trí thì mở bảng kiểm; rơi vào chữ khác thì tra chữ đó
+      if (hits.length && (kind || hits[0].d < r * 0.35)) return first();
+      ask(x, y, hits.length ? r * 0.25 : r)
+        .catch(() => false)
+        .then((found) => {
+          if (found) return;
+          if (hits.length) return first();
+          setSel(null);
+          setBomPt(null);
+          setInfo(null);
+        });
     },
-    [sheet, kind, pick]
+    [sheet, kind, pick, ask]
   );
 
   const write = (id: string, change: (m: SpotMark) => SpotMark | null) => {
@@ -286,14 +329,22 @@ export default function IsoViewer(p: Props) {
     [sheet, kind, sel, status]
   );
 
+  const follow = (l: LookupLink) => {
+    if (l.std) p.onStd(l.std.doc, l.std.page);
+    else if (l.iso === sheet.isoDrawing && l.spot) pick(l.spot);
+    else if (l.iso && l.iso !== sheet.isoDrawing) p.onGo(l.iso, l.spot);
+    else if (l.page) p.onOpenPage(l.page, l.query);
+  };
+
   const highlight = useMemo<Box[]>(() => {
+    if (info) return [info.box];
     if (row) return [row.box, ...sheet.spots.filter((s) => s.refs.includes(row.pt)).map((s) => s.box)];
     if (!spot) return [];
     const mate = spot.mate ? byId.get(spot.mate) : undefined;
     return [...spot.refs, ...(spot.kind === 'FLANGE' ? (mate?.refs ?? []).filter((n) => sheet.bom.find((r) => r.pt === n)?.cat === 'BOLTS') : [])]
       .map((n) => sheet.bom.find((r) => r.pt === n)?.box)
       .filter((b): b is Box => Boolean(b));
-  }, [row, spot, sheet, byId]);
+  }, [info, row, spot, sheet, byId]);
 
   const fitBox = useMemo<Box | undefined>(() => {
     const bs = sheet.spots.filter((s) => s.kind !== 'REVISION').map((s) => s.box);
@@ -347,6 +398,7 @@ export default function IsoViewer(p: Props) {
                 setKind(on ? null : k);
                 setSel(null);
                 setBomPt(null);
+                setInfo(null);
               }}
               className={`h-10 shrink-0 rounded-lg border px-2.5 text-sm font-bold tabular-nums ${on ? 'border-sky-900 bg-sky-900 text-white' : c.ng ? 'border-red-700 text-red-800' : c.done === c.n ? 'border-emerald-700 text-emerald-800' : 'border-slate-300 text-slate-800'}`}
             >
@@ -391,6 +443,9 @@ export default function IsoViewer(p: Props) {
             <ToolButton label="Tới bảng vật tư" onClick={() => bomBox && draw.current?.focus(bomBox)}>
               <TableProperties className="h-5 w-5" />
             </ToolButton>
+            <ToolButton label="Chụp tag" onClick={() => p.onScan()}>
+              <ScanLine className="h-5 w-5" />
+            </ToolButton>
             <ToolButton label={clean ? 'Hiện dấu kiểm' : 'Ẩn dấu kiểm'} onClick={() => setClean((v) => !v)}>
               {clean ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
             </ToolButton>
@@ -420,7 +475,7 @@ export default function IsoViewer(p: Props) {
                 ctx={ctx}
                 mark={mine?.[spot.id]}
                 status={status(spot.id)}
-                findings={findingsForSpot(p.findings, sheet, spot)}
+                findings={findingsForSpot(p.findings, sheet, spot).filter((f) => f.group !== 'Loại vật tư')}
                 nearby={nearby.map((id) => byId.get(id)).filter((s): s is IsoSpot => Boolean(s))}
                 index={Math.max(0, walk.findIndex((s) => s.id === spot.id))}
                 count={walk.length}
@@ -442,8 +497,21 @@ export default function IsoViewer(p: Props) {
                         : { kind: 'iso', code: sheet.isoDrawing, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
                   )
                 }
+                photos={p.photos.filter((x) => x.iso === sheet.isoDrawing && x.spotId === spot.id)}
+                onPhoto={(f) => p.onPhoto(sheet.isoDrawing, spot.id, f)}
+                onDeletePhoto={p.onDeletePhoto}
+                onScan={() => {
+                  const f = spot.kind === 'FLANGE' ? flangeFacts(spot, sheet, ctx) : null;
+                  p.onScan({ iso: sheet.isoDrawing, spot: spot.id, label: spot.kind === 'FLANGE' ? `${isoKey(sheet.isoDrawing)} ${spot.tag ?? ''}` : (spot.tag ?? spot.title), bolt: f?.bolt && boltColour(f.bolt.desc) });
+                }}
+                onLookup={() => {
+                  ask((spot.box[0] + spot.box[2]) / 2, (spot.box[1] + spot.box[3]) / 2, 30).catch(() => false);
+                }}
+                onStd={p.onStd}
                 onClose={() => setSel(null)}
               />
+            ) : info ? (
+              <LookupPanel result={info.result} onLink={follow} onClose={() => setInfo(null)} />
             ) : (
               row && <BomPanel row={row} users={sheet.spots.filter((s) => s.refs.includes(row.pt))} onPick={pick} onClose={() => setBomPt(null)} />
             )}

@@ -43,8 +43,11 @@ next-env.d.ts
 
 # sinh ra khi build
 /public/pdfjs/
+/public/ocr/
 /public/sw.js
 
 # hồ sơ dự án: không đưa lên GitHub
 *.pdf
 *.qcpack
+/ref/
+

@@ -4,9 +4,14 @@
  *  - các mục phải kiểm ở P02-A (trước thử áp) hoặc P05-A (re-instatement)
  * Số mục theo form ITR P02-A / P05-A Rev 00; viện dẫn theo quy trình 50006, 50009, 50010.
  */
+import { cuniTorque, kitTorque, tensionRow } from '@/data/bolting';
+import { Band, bandOf, boltColour, serviceOfLine } from '@/data/colour-codes';
 import { GRE_TORQUE_TABLE, METALLIC_TORQUE_TABLE, GreTorqueRow, MetallicTorqueRow } from '@/data/project-standards';
 import { BomRow, IsoSheet, IsoSpot, LOCK_TEXT, SpotKind, lockStateOf } from '@/lib/iso-parser';
-import { FlangeJointRecord, PipeSupportRecord } from '@/types/qc';
+import type { StdLibrary } from '@/lib/db';
+import { VALVE_CODE_RE, explainValveCode, gasketType, valveTypeOfTag } from '@/lib/piping-class';
+import { SupportItem, decodeSupport, familyOf } from '@/lib/support-standard';
+import { FlangeJointRecord, LineListItem, PipeSupportRecord } from '@/types/qc';
 
 export type Phase = 'P02' | 'P05';
 export type Verdict = 'OK' | 'NG' | 'NA';
@@ -38,10 +43,31 @@ export interface PackContext {
   flanges: FlangeJointRecord[];
   supports: Map<string, PipeSupportRecord>;
   pidLocks: Map<string, { state: string; pidNo: string }>;
+  /** tag van → mã loại ghi trên P&ID */
+  valveTypes: Map<string, { code: string; pidNo: string; page: number }>;
+  /** 10"-FW-80084-A10 → dòng trong line list */
+  lines: Map<string, LineListItem>;
+  std: StdLibrary;
   isA12: boolean;
 }
 
-export const EMPTY_CONTEXT: PackContext = { flanges: [], supports: new Map(), pidLocks: new Map(), isA12: false };
+export const EMPTY_CONTEXT: PackContext = { flanges: [], supports: new Map(), pidLocks: new Map(), valveTypes: new Map(), lines: new Map(), std: { sup: null, pms: null }, isA12: false };
+
+/** Số line ngắn dùng trong line list: PPMZD-FW-10"-FW-80084-A10.001-01 → 10"-FW-80084-A10 */
+export function shortLine(line: string): string {
+  return line.replace(/\s+/g, '').match(/(?:\d+\/\d+|\d+)"-[A-Z]{1,4}-\d+-[A-Z][A-Z0-9]*(?:-[A-Z]{1,3}(?=\.|$))?/)?.[0] ?? '';
+}
+
+export function lineRecord(line: string, ctx: PackContext): LineListItem | undefined {
+  const k = shortLine(line);
+  return ctx.lines.get(k) ?? ctx.lines.get(k.replace(/-[A-Z]{1,3}$/, ''));
+}
+
+/** Băng màu nhận dạng của tuyến */
+export function bandOfLine(line: string): Band | undefined {
+  const s = serviceOfLine(line);
+  return s ? bandOf(s.code, s.size) : undefined;
+}
 
 export const KIND_LABEL: Record<SpotKind, string> = {
   FLANGE: 'Mặt bích',
@@ -106,6 +132,10 @@ export interface FlangeFacts {
   std?: MetallicTorqueRow;
   torque?: GreTorqueRow;
   record?: FlangeJointRecord;
+  cuni: boolean;
+  /** mô tả bulong dùng tại mối này */
+  bolt?: BomRow;
+  gasket?: BomRow;
 }
 
 export function flangeFacts(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): FlangeFacts {
@@ -134,7 +164,36 @@ export function flangeFacts(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): F
     std: stdFlange(size, rating || '150#'),
     torque: gre ? greTorque(size) : undefined,
     record: findFlangeRecord(spot, sheet, ctx),
+    cuni: /CUNI|C7060/i.test(f?.desc ?? ''),
+    bolt: b,
+    gasket: g,
   };
+}
+
+/** Lực siết phải đạt, viết gọn cho inspector */
+export function torqueText(f: FlangeFacts): string {
+  if (f.torque) return `${f.torque.recommendedNm} Nm (tối đa ${f.torque.maxNm} Nm); bước ${f.torque.initialNm} → +${f.torque.incrementNm} Nm`;
+  if (f.gre) return 'Bảng GRE 50006-00 không có cỡ này – theo khuyến cáo nhà sản xuất';
+  if (f.cuni && gasketType(f.gasket?.desc ?? '') !== 'SPW') {
+    const nm = f.std ? cuniTorque(f.std.boltSizeDecimal) : undefined;
+    if (nm) return `${nm} Nm cho Cu-Ni với gasket neoprene (EEMUA 234); nếu phía kia là bích GRE thì theo lực của GRE`;
+  }
+  const rating = f.rating || '150#';
+  if (gasketType(f.gasket?.desc ?? '') === 'KIT') {
+    const k = kitTorque(rating, f.size);
+    return k ? `${k.nm} Nm cho gasket cách điện (50010-00 tr. 47)` : 'Gasket cách điện: theo số của nhà sản xuất gasket';
+  }
+  if (!f.std) return 'Theo Flange Database đã duyệt';
+  const t = f.std.boltSizeDecimal >= 1 ? tensionRow(rating, f.size) : undefined;
+  return `${f.std.targetTorqueNm} Nm${t ? `, hoặc tensioner ${t.tool}: P1 ${t.p1} bar, P2 ${t.p2} bar` : ''} (50010-00 App. ${t ? '7, 12' : '7'}, gasket SPW/RTJ)`;
+}
+
+/** Các mã hàng support tại một vị trí */
+export function supportItems(spot: IsoSpot, sheet: IsoSheet): { row: BomRow; item: SupportItem | null }[] {
+  return spot.refs
+    .map((n) => rowOf(sheet, n))
+    .filter((r): r is BomRow => r?.cat === 'SUPPORTS')
+    .map((row) => ({ row, item: decodeSupport(row.desc) }));
 }
 
 export function isoKey(iso: string): string {
@@ -250,13 +309,21 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
   switch (spot.kind) {
     case 'FLANGE': {
       const f = flangeFacts(spot, sheet, ctx);
-      const torque = f.torque
-        ? `${f.torque.recommendedNm} Nm (tối đa ${f.torque.maxNm} Nm); bước ${f.torque.initialNm} → +${f.torque.incrementNm} Nm`
-        : f.gre
-          ? 'Bảng GRE 50006-00 không có cỡ này – theo khuyến cáo nhà sản xuất'
-          : f.std
-            ? `${f.std.targetTorqueNm} Nm (bảng 50010-00 App. 7, ron SWG/RTJ)`
-            : 'Theo Flange Database đã duyệt';
+      const torque = torqueText(f);
+      const tension = !f.gre && !f.cuni && (f.std?.boltSizeDecimal ?? 0) >= 1;
+      const colour = f.bolt ? boltColour(f.bolt.desc) : undefined;
+      const paint: SpotCheck[] = colour
+        ? [
+            {
+              id: 'colour',
+              clause: p02 ? '1.06' : '2.03',
+              text: `Bulong và đai ốc màu ${colour.vi.toLowerCase()} (${colour.en}, RAL ${colour.ral}), cả mối cùng một màu`,
+              expect: `${colour.grade}; đọc dấu đóng trên đai ốc và đầu bulong để chắc chắn`,
+              ref: '50001-00 Table 11-3',
+              critical: true,
+            },
+          ]
+        : [];
       const mis = f.gre && f.size
         ? f.size <= 16
           ? 'Lệch tối đa: A 1.6 mm, B 3.2 mm'
@@ -270,9 +337,10 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
         if (washer || f.gre)
           list.push({ id: 'washer', clause: '1.06', text: 'Đủ long-đền phẳng dưới cả đầu bulong và đai ốc', ref: `${P006} §6.3`, critical: f.gre });
         list.push(
-          { id: 'thread', clause: '1.06', text: 'Ren nhô khỏi đai ốc', expect: 'Tối thiểu 6 mm hoặc 2 bước ren, lấy số lớn hơn', ref: `${P010} §5.10` },
+          ...paint,
+          { id: 'thread', clause: '1.06', text: 'Ren nhô khỏi đai ốc ở cả hai đầu, hai bên xấp xỉ nhau', expect: `Tối thiểu 6 mm hoặc 2 bước ren, lấy số lớn hơn${tension ? '; dùng tensioner thì ít nhất bằng 1 lần đường kính bulong' : ''}`, ref: `${P010} §5.10` },
           { id: 'torque', clause: '1.07', text: 'Đã siết đủ lực, theo thứ tự chéo và đã ghi vào Flange Database', expect: torque, ref: f.gre ? `${P006} §6.3` : `${P010} §5.11`, critical: true },
-          { id: 'tag', clause: '1.07', text: `Thẻ mối bích treo tại chỗ, đúng số ${spot.tag ?? 'joint tag'}`, ref: `${P010} §5.4` }
+          { id: 'tag', clause: '1.07', text: `Thẻ mối bích treo tại chỗ, ghi đủ và đúng: ${spot.tag ?? 'joint tag'}`, expect: `Unique No. ${isoKey(sheet.isoDrawing)} · line ${shortLine(sheet.lineNo) || sheet.lineNo} · ${f.sizeText} ${f.rating} · lực siết, ngày, chữ ký`, ref: `${P010} §5.4` }
         );
         if (ctx.isA12 && f.gre)
           list.push({ id: 'nocover', clause: '2.09', text: 'CHƯA bọc flange cover – để hở để soi rò rỉ khi thử áp', ref: `${P006} §6.4`, critical: true });
@@ -280,7 +348,8 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
       }
       const list: SpotCheck[] = [
         { id: 'newgasket', clause: '2.01', text: 'Nếu mối này đã mở khi thử áp: đã thay ron MỚI, không dùng lại ron cũ', ref: `${P009} §5.3, ${P010} §5.10`, critical: true },
-        { id: 'perm', clause: '2.03', text: 'Bulong, ron đúng line class; không còn bulong/bích tạm sơn đỏ', ref: `${P009} §5.4` },
+        { id: 'perm', clause: '2.03', text: 'Đủ bulong ở mọi lỗ, đúng line class; không còn bulong, bích tạm sơn đỏ', ref: `${P009} §5.4` },
+        ...paint,
         { id: 'torque', clause: '2.01', text: 'Lực siết cuối đã ghi vào bảng P-05A, có xác nhận Tested/Witness Joint', expect: torque, ref: `${P009} §5.4`, critical: true },
         { id: 'tag', clause: '2.01', text: `Thẻ mối bích còn nguyên, đúng số ${spot.tag ?? 'joint tag'}`, ref: `${P010} §5.4` },
       ];
@@ -316,35 +385,65 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
     case 'SUPPORT': {
       const rec = spot.tag ? ctx.supports.get(spot.tag) : undefined;
       const ori = spot.lines.find((l) => /ORI/i.test(l))?.replace(/^ORI\s*=?-?\s*/i, '');
-      const note = spot.lines.filter((l) => /NOT WELD|SECONDARY|GUIDE|WING PLATE|SITE CONDITION|INSTALL/.test(l)).join(' ');
+      const note = spot.lines.filter((l) => /NOT WELD|SECONDARY|GUIDE|WING PLATE|SITE CONDITION|INSTALL|DIRECTION/.test(l)).join(' ');
       const spring = /SPRING/.test(desc);
-      const where = [rec?.supportCode, rec?.datum ? `E ${rec.datum.east} N ${rec.datum.north} U ${rec.datum.vertical}` : '', ori ? `hướng ${ori}` : '', rec?.weldTarget ? `hàn vào ${rec.weldTarget}` : '']
+      const items = supportItems(spot, sheet);
+      const clause = p02 ? '2.07' : '2.10';
+      const where = [
+        items.map((x) => x.item?.raw).filter(Boolean).join(' + '),
+        rec?.supportCode && !/Special/.test(rec.supportCode) ? `khung ${rec.supportCode}` : '',
+        ori ? `hướng ${ori}` : '',
+        rec?.weldTarget && rec.category === 'STD' ? `khung hàn vào ${rec.weldTarget}` : '',
+      ]
         .filter(Boolean)
         .join(' · ');
-      const list: SpotCheck[] = p02
-        ? [
-            { id: 'type', clause: '2.07', text: `Đúng loại, đúng vị trí${spot.tag ? ` – ${spot.tag}` : ''}`, expect: where || undefined, ref: 'Bản vẽ support / Support schedule' },
-            { id: 'temp', clause: '2.07', text: 'Support tạm đã được thay bằng support dự án trước khi thử áp', ref: `${P006} §6.2`, critical: lineGre },
-            { id: 'weld', clause: '1.04', text: 'Mối hàn vào kết cấu hoàn tất, sơn dặm xong' },
-          ]
-        : [
-            { id: 'complete', clause: '2.10', text: 'Đủ guide, hold-down clamp, line stop, U-bolt như bản vẽ', expect: where || undefined, ref: `${P009} §5.3` },
-            { id: 'notemp', clause: '2.10', text: 'Đã tháo hết support tạm', ref: `${P009} §5.4` },
-          ];
-      if (lineGre)
-        list.push({
-          id: 'clamp',
-          clause: p02 ? '2.07' : '2.10',
-          text: /RUBBER/.test(desc) ? 'Kẹp ống có lót cao su, không hàn clamp shoe vào support phụ' : 'Kẹp không ép trực tiếp kim loại lên thân ống GRE',
-          expect: note || undefined,
-          critical: /NOT WELD/.test(note),
-        });
+      const list: SpotCheck[] = [
+        {
+          id: p02 ? 'type' : 'complete',
+          clause,
+          text: p02 ? `Đúng loại, đúng vị trí${spot.tag ? ` – ${spot.tag}` : ''}` : 'Đúng loại, còn đủ và nguyên vẹn sau thử áp',
+          expect: where || undefined,
+          ref: p02 ? 'ISO, Support schedule' : `${P009} §5.3`,
+        },
+      ];
+      items.forEach(({ item }, i) => {
+        const fam = item && familyOf(item);
+        if (!item || !fam) return;
+        for (const c of fam.checks) {
+          if (c.only && c.only !== phase) continue;
+          const gap = c.id === 'gap' && item.gap ? `${item.gap} theo mã hàng` : undefined;
+          list.push({ id: i ? `${c.id}${i + 1}` : c.id, clause, text: items.length > 1 ? `${item.std}: ${c.text}` : c.text, expect: gap ?? c.expect, ref: `00003-00 ${item.std}`, critical: c.critical });
+        }
+      });
+      if (lineGre && !items.some((x) => x.item && familyOf(x.item)))
+        list.push({ id: 'clamp', clause, text: 'Kẹp có lớp lót, không ép trực tiếp kim loại lên thân ống GRE', critical: true });
+      if (note) list.push({ id: 'note', clause, text: 'Đã làm đúng ghi chú riêng trên ISO', expect: note, critical: /NOT WELD/.test(note) });
+      if (p02) {
+        list.push(
+          { id: 'temp', clause, text: 'Support tạm đã được thay bằng support dự án trước khi thử áp', ref: `${P006} §6.2`, critical: lineGre },
+          { id: 'weld', clause: '1.04', text: 'Mối hàn khung vào kết cấu hoàn tất, đạt ngoại quan' }
+        );
+      } else {
+        list.push(
+          { id: 'notemp', clause, text: 'Đã tháo hết support tạm, chèn gỗ, dây buộc', ref: `${P009} §5.4` },
+          { id: 'paint', clause: '1.05', text: 'Đã sơn dặm chỗ hàn và chỗ trầy, không còn lộ lớp lót', expect: rec?.category === 'STD' || rec?.category === 'PIPING_SPS' ? 'Lỗ thoát hơi trám mastic, không hàn kín' : undefined }
+        );
+      }
       if (spring) list.push({ id: 'gag', clause: p02 ? '2.07' : '2.04', text: p02 ? 'Spring đã được gag khi thử áp' : 'Đã tháo gag, trừ mục giữ lại tới offshore', critical: true });
       return list;
     }
 
     case 'VALVE': {
-      const kind = spot.tag?.match(/(VB|VW|VG|VC|DV|PSV|SPSV|SDV|BDV|FCV|PCV|LCV|XV|MOV)/)?.[1] ?? (/BALL/.test(desc) ? 'VB' : /BUTTERFLY/.test(desc) ? 'VW' : '');
+      const code = desc.match(VALVE_CODE_RE)?.[0] ?? (spot.tag ? ctx.valveTypes.get(spot.tag.replace(/^CPPT-/, ''))?.code : undefined);
+      const kind = (spot.tag && valveTypeOfTag(spot.tag)) || spot.tag?.match(/(DV|SPSV|PSV|ESDV|SDV|BDV|FCV|PCV|LCV|XV|MOV)/)?.[1] || (/BALL/.test(desc) ? 'VB' : /BUTTERFLY/.test(desc) ? 'VW' : '');
+      const typeCheck: SpotCheck = {
+        id: 'vtype',
+        clause: p02 ? '1.01' : '2.10',
+        text: 'Đúng loại van: đọc nameplate về cỡ, rating, vật liệu thân',
+        expect: [code && `${code} – ${explainValveCode(code)}`, main?.ns && `${main.ns}"`, desc.match(/\b(150|300|600|900|1500|2500)#/)?.[0], desc.match(/BODY:\s*([A-Z0-9-]+)/)?.[1]].filter(Boolean).join(' · ') || undefined,
+        ref: '00001-00 §5.0, 00002-00 App. 2',
+        critical: true,
+      };
       const lock = lockStateOf(spot);
       const pid = spot.tag ? ctx.pidLocks.get(spot.tag.replace(/^CPPT-/, '')) : undefined;
       const state = pid?.state || lock;
@@ -352,13 +451,15 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
       const vendor = !main;
       const list: SpotCheck[] = [];
       if (p02) {
-        if (kind === 'VB') list.push({ id: 'pos', clause: '2.02', text: 'Van bi để HÉ MỞ 50% khi thử áp', expect: 'Tay gạt khoảng 45°', critical: true });
-        else if (kind === 'VG') list.push({ id: 'pos', clause: '2.03', text: 'Van cầu mở hoàn toàn khi flushing và thử áp', critical: true });
+        if (kind === 'VB' || kind === 'VBI')
+          list.push({ id: 'pos', clause: '2.02', text: 'Van bi để HÉ MỞ 50% khi thử áp', expect: kind === 'VBI' ? 'Cả hai bi hé mở; van xả giữa để theo test pack đã duyệt' : 'Tay gạt khoảng 45°', critical: true });
+        else if (kind === 'VGL') list.push({ id: 'pos', clause: '2.03', text: 'Van cầu mở hoàn toàn khi flushing và thử áp', critical: true });
         else if (kind === 'VC') list.push({ id: 'pos', clause: '2.01', text: 'Van một chiều đã tháo hoặc chèn mở (tied back)', critical: true });
         else if (/^(DV|PSV|SPSV|SDV|BDV|FCV|PCV|LCV)$/.test(kind))
           list.push({ id: 'pos', clause: '2.05', text: 'Đã tháo hoặc cô lập khỏi cụm thử áp', expect: 'Theo test pack đã duyệt', critical: true });
-        else list.push({ id: 'pos', clause: '1.01', text: 'Van để đúng trạng thái trong test pack đã duyệt', expect: 'Form P02-A không quy định riêng cho van bướm' });
+        else list.push({ id: 'pos', clause: '1.01', text: 'Van để đúng trạng thái trong test pack đã duyệt', expect: 'Form P02-A không quy định riêng cho loại van này' });
         list.push(
+          typeCheck,
           { id: 'tag', clause: '1.01', text: `Đúng tag${spot.tag ? ` ${spot.tag}` : ''}, đúng vị trí, đúng chiều dòng chảy`, expect: vendor ? 'Không có trong BOM ISO – đối chiếu P&ID / datasheet' : undefined },
           { id: 'spindle', clause: '1.11', text: 'Đúng hướng tay van, thao tác được, có chain wheel / extended spindle nếu yêu cầu', expect: spindle || undefined }
         );
@@ -373,6 +474,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
           ref: `${P009} §5.4`,
           critical: /^(CSO|CSC|LO|LC)$/.test(state),
         },
+        typeCheck,
         { id: 'spindle', clause: '2.07', text: 'Tay van / chain wheel / extended spindle lắp đúng', expect: spindle || undefined, ref: `${P009} §5.4` },
         { id: 'flow', clause: '2.10', text: 'Lắp lại đúng chiều mũi tên dòng chảy, đúng tag', ref: `${P009} §5.4` }
       );
@@ -411,9 +513,24 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
 
     case 'PIPE': {
       const c = sheet.cuts.find((x) => x.piece === spot.piece);
+      const b = bandOfLine(sheet.lineNo);
+      const band = b?.colours.length ? b : undefined;
       return p02
         ? [{ id: 'pipe', clause: '1.08', text: 'Đúng mã ống in trên thân, không trầy sâu, không va đập', expect: c ? `Dài ${c.length} mm · ${c.material}` : undefined }]
-        : [{ id: 'paint', clause: '1.05', text: ctx.isA12 && lineGre ? 'Vỏ chống cháy còn nguyên, đã sửa chỗ hư hại' : 'Sơn và bảo quản hoàn tất' }];
+        : [
+            { id: 'paint', clause: '1.05', text: ctx.isA12 && lineGre ? 'Vỏ chống cháy còn nguyên, đã sửa chỗ hư hại' : 'Sơn và bảo quản hoàn tất' },
+            ...(band
+              ? [
+                  {
+                    id: 'band',
+                    clause: '1.05',
+                    text: `Băng màu ${band.service}: ${band.colours.map((k) => `${k.vi} RAL ${k.ral}`).join(' + ')}`,
+                    expect: `Rộng ${band.width} mm, chữ ${band.code} cao ${band.letters} mm, có mũi tên chiều chảy`,
+                    ref: '50001-00 Table 11-2',
+                  },
+                ]
+              : []),
+          ];
     }
 
     case 'REMOVE': {

@@ -4,6 +4,7 @@ import { Camera, Image as ImageIcon, X } from 'lucide-react';
 import { useState } from 'react';
 import type { PunchSeed } from '@/components/iso/IsoViewer';
 import { isoKey } from '@/lib/iso-checks';
+import { shrink, toDataUrl } from '@/lib/photo';
 import { PunchItem, TestPackData } from '@/types/qc';
 
 interface Props {
@@ -12,18 +13,6 @@ interface Props {
   seed: PunchSeed;
   onSave: (p: PunchItem) => void;
   onClose: () => void;
-}
-
-/** Ảnh 12 MP của điện thoại nặng 4–6 MB, thu về khoảng 200 KB vẫn đọc được tem ron, đầu bulong */
-async function shrink(file: File): Promise<string> {
-  const b = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const k = Math.min(1, 1280 / Math.max(b.width, b.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(b.width * k);
-  c.height = Math.round(b.height * k);
-  c.getContext('2d')?.drawImage(b, 0, 0, c.width, c.height);
-  b.close();
-  return c.toDataURL('image/jpeg', 0.75);
 }
 
 /** PL-80-04-1223-134512: đọc được, và hai máy không trùng số khi gộp */
@@ -42,6 +31,13 @@ const DISCIPLINES: [PunchItem['discipline'], string][] = [
   ['VALVE_INST', 'Van, thiết bị'],
 ];
 
+/** Phân loại theo PQ-CPP0-CMS-PCD-MPC-50002-00 (Punch List Management Procedure) */
+const CAT_HELP: Record<'A' | 'B' | 'C', string> = {
+  A: 'Chưa xong thì không vào pre-commissioning được. Phải đóng trước CSSC.',
+  B: 'Hệ thống chưa vận hành được nếu còn lỗi này. Phải đóng trước NOMC.',
+  C: 'Dặm sơn, thiếu tag, bảo ôn, hồ sơ. Phải đóng trước NOMA.',
+};
+
 const field = 'mt-1 h-12 w-full rounded-lg border border-slate-400 bg-white px-3 text-base font-normal';
 
 export default function PunchModal({ pack, inspector, seed, onSave, onClose }: Props) {
@@ -54,7 +50,7 @@ export default function PunchModal({ pack, inspector, seed, onSave, onClose }: P
     e.target.value = '';
     if (!f) return;
     try {
-      setPhoto(await shrink(f));
+      setPhoto(await toDataUrl(await shrink(f, 1280, 0.75)));
       setError('');
     } catch {
       setError('Máy không đọc được ảnh này. Chụp lại bằng nút “Chụp ảnh”.');
@@ -122,9 +118,9 @@ export default function PunchModal({ pack, inspector, seed, onSave, onClose }: P
             <div className="mt-1 grid grid-cols-3 gap-2">
               {(
                 [
-                  ['A', 'Phải xong trước'],
-                  ['B', 'Xong sau'],
-                  ['C', 'Nhỏ'],
+                  ['A', 'Trước pre-com'],
+                  ['B', 'Trước NOMC'],
+                  ['C', 'Trước NOMA'],
                 ] as const
               ).map(([c, l]) => (
                 <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={`h-14 rounded-lg border-2 leading-tight ${cat === c ? (c === 'A' ? 'border-red-700 bg-red-700 text-white' : 'border-slate-800 bg-slate-800 text-white') : 'border-slate-300'}`}>
@@ -133,6 +129,7 @@ export default function PunchModal({ pack, inspector, seed, onSave, onClose }: P
                 </button>
               ))}
             </div>
+            <p className="mt-1.5 font-normal text-slate-700">{CAT_HELP[cat]}</p>
           </fieldset>
           <label className="block">
             Yêu cầu nhà thầu làm gì
