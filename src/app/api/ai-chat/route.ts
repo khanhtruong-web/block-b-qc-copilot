@@ -1,0 +1,62 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { GoogleGenAI } from '@google/genai';
+
+export const maxDuration = 45;
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const headerKey = req.headers.get('x-gemini-api-key')?.trim();
+    const apiKey = headerKey || process.env.GEMINI_API_KEY?.trim();
+
+    if (!apiKey) {
+      return NextResponse.json(
+        {
+          error: 'MISSING_API_KEY',
+          message: 'Chưa cấu hình Gemini API Key. Vui lòng nhập Key trong tab Cài đặt.',
+        },
+        { status: 401 }
+      );
+    }
+
+    const question = (body.question as string)?.trim();
+    if (!question) {
+      return NextResponse.json({ error: 'EMPTY_QUESTION', message: 'Câu hỏi trống.' }, { status: 400 });
+    }
+
+    const modelName = (body.model as string) || 'gemini-2.5-flash';
+    const packContext = body.packContext || {};
+
+    const ai = new GoogleGenAI({ apiKey });
+
+    const systemInstruction = `Bạn là Senior QC Piping Inspector 15 năm kinh nghiệm đóng mới giàn CPP Topside (Dự án Lô B - PQPOC / McDermott-PTSC).
+Trả lời bằng Tiếng Việt rõ ràng, súc tích, thực chiến ngoài bãi cho Junior QC Inspector đang cầm điện thoại đi kiểm tra ngoài hiện trường.
+Luôn trích dẫn cụ thể số trang PDF, số ISO, số Tag, mã Checksheet (P02-A / P05-A) hoặc Spec dự án (50006-00, 50009-00, 50010-00, 00003-00, WI A12) nếu có trong dữ liệu ngữ cảnh.
+Các thông số cứng tuyệt đối không được sai:
+- Lực siết bích GRE (50006-00 p.26): 1"-1.5": Rec 30/Max 40 Nm; 2"-4": Rec 60/Max 75 Nm; 6"-8": Rec 80/Max 100 Nm; 10"-14": Rec 150/Max 180 Nm; 16": Rec 250/Max 300 Nm; 18"-20": Rec 400/Max 480 Nm; 22"-40": Rec 500/Max 600 Nm. Bắt buộc long-đền phẳng SS316, siết khô nếu bulong phủ PTFE (<=230°C).
+- Chọn thiết bị (50010-00): <3/4" Hand Torque; >=1" Hydraulic Tensioning; Hot Oil >=3/4" Tensioning. Xì bích khi thử áp phải xả áp về 0 mới siết lại.
+- GRE A12: Fitting FP-PP-G -> PSX-111 (3oz, WFT >= 7mm); Fitting FP-PP-B -> RP-10 (6oz, WFT >= 2mm). Dán băng keo cách 30mm, mài 40-60 grit, trộn >=60s. Không bọc Flange Cover ở P02-A; BẮT BUỘC bọc Flange Cover Pitt-Char XP (cure 5-6h) ở P05-A.
+- Hỗ trợ GRE: Rubber lined, KHÔNG hàn clamp/shoe vào dầm phụ; weep hole bịt bằng Mastic (không hàn kín); vát cạnh 2mm.
+
+Ngữ cảnh gói Test Pack hiện tại:
+${JSON.stringify(packContext).slice(0, 24000)}`;
+
+    const response = await ai.models.generateContent({
+      model: modelName,
+      contents: [{ role: 'user', parts: [{ text: question }] }],
+      config: {
+        systemInstruction,
+        temperature: 0.25,
+      },
+    });
+
+    return NextResponse.json({
+      answer: response.text || 'Không có phản hồi từ AI.',
+      model: modelName,
+      answeredAt: new Date().toISOString(),
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Lỗi gọi Gemini Chat API';
+    return NextResponse.json({ error: 'AI_ERROR', message }, { status: 500 });
+  }
+}
