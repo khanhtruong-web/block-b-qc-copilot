@@ -17,6 +17,7 @@ import {
   NO_STD,
   PhotoInfo,
   StdLibrary,
+  archivePackMedia,
   deletePdf,
   deletePhoto,
   deletePunchItem,
@@ -25,6 +26,7 @@ import {
   getAllA12Records,
   getAllPunchItems,
   getAllTestPacks,
+  getBackupMap,
   getCheckStates,
   getMarks,
   getPdf,
@@ -36,6 +38,7 @@ import {
   listPdfIds,
   listPhotos,
   loadSettings,
+  markPackBackedUp,
   replaceSheets,
   replaceTexts,
   saveA12Record,
@@ -151,6 +154,8 @@ export default function QcCopilotApp() {
   const [busy, setBusy] = useState<{ pct: number; text: string } | null>(null);
   const [message, setMessage] = useState('');
   const [prep, setPrep] = useState<PrepState | null>(null);
+  const [storageVersion, setStorageVersion] = useState(0);
+  const [backups, setBackups] = useState<Record<string, string>>({});
   const [layers, setLayers] = useState<Layer[]>([]);
   const serial = useRef(0);
   const reparsed = useRef(new Set<string>());
@@ -272,6 +277,7 @@ export default function QcCopilotApp() {
         }
         setPacks(await getAllTestPacks());
         setPdfIds(await listPdfIds());
+        setStorageVersion((v) => v + 1);
         if (last) await activate(last);
       } catch (e) {
         notes.push(`Không nạp được: ${errorText(e)}`);
@@ -339,6 +345,8 @@ export default function QcCopilotApp() {
       if (navigator.canShare?.({ files: [file] })) {
         try {
           await navigator.share({ files: [file], title: name });
+          const at = markPackBackedUp(active.id);
+          setBackups((b) => ({ ...b, [active.id]: at }));
           setToast('');
           return;
         } catch (e) {
@@ -349,6 +357,8 @@ export default function QcCopilotApp() {
         }
       }
       saveBlob(blob, name);
+      const at = markPackBackedUp(active.id);
+      setBackups((b) => ({ ...b, [active.id]: at }));
       setToast(`Đã lưu ${name} (${(blob.size / 1e6).toFixed(1)} MB). Gửi file này cho đồng nghiệp để nạp vào app.`);
     } catch (e) {
       setToast(`Không đóng gói được: ${errorText(e)}`);
@@ -369,6 +379,7 @@ export default function QcCopilotApp() {
     setPacks(left);
     setPunches(await getAllPunchItems());
     setPdfIds(await listPdfIds());
+    setStorageVersion((v) => v + 1);
     if (active?.id === id && left[0]) await activate(left[0]);
   };
 
@@ -432,6 +443,7 @@ export default function QcCopilotApp() {
     (async () => {
       const ui = readUi();
       setSettings(loadSettings());
+      setBackups(getBackupMap());
       if (ui.phase) setPhaseState(ui.phase);
       setOnline(navigator.onLine);
       setInstalled(window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as { standalone?: boolean }).standalone));
@@ -749,8 +761,24 @@ export default function QcCopilotApp() {
               closeSession();
               await deletePdf(id);
               setPdfIds(await listPdfIds());
+              setStorageVersion((v) => v + 1);
+              setToast('Đã giải phóng file PDF gốc, giữ nguyên ảnh bản vẽ và kết quả kiểm.');
+            }}
+            onArchivePack={async (id) => {
+              const p = packs.find((x) => x.id === id);
+              if (!window.confirm(`Lưu gọn gói ${p?.cover.testPackNo ?? ''}?\n\nXoá PDF gốc và ảnh bản vẽ để giải phóng ~99% dung lượng. Toàn bộ kết quả kiểm P02-A/P05-A, Punch List, Dashboard và báo cáo Excel vẫn giữ nguyên.`)) return;
+              closeSession();
+              await archivePackMedia(id);
+              setPdfIds(await listPdfIds());
+              setStorageVersion((v) => v + 1);
+              if (active?.id === id) setPrep({ packId: id, done: 0, total: pagesToPrepare(active).length });
+              setToast(`Đã lưu gọn ${p?.cover.testPackNo ?? ''}. Kết quả kiểm & Punch vẫn nguyên vẹn.`);
             }}
             onShare={share}
+            onInstall={askInstall}
+            installed={installed}
+            storageVersion={storageVersion}
+            lastBackupAt={active ? backups[active.id] : undefined}
             onFinding={openFinding}
             onPage={openPage}
             onPhase={setPhase}

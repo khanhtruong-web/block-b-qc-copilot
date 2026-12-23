@@ -134,6 +134,57 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
           <p className="mt-2 text-base">Bảng trên cho mối taper. Mối Quick-Lock: ít nhất 30 phút khi quấn bên trong, 45 phút khi quấn bên ngoài. Mọi trường hợp không quá 4 giờ.</p>
           <p className="text-sm text-slate-700">50006-00 Table 2.1 và mục Quick-Lock</p>
         </Fold>
+        <Fold title="So sánh nhanh Quick-Lock (1&quot;–6&quot;) vs Taper Joint (2&quot;–40&quot;)">
+          <div className="space-y-2 text-sm">
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li><b>Cắt &amp; độ vuông góc:</b> 1&quot;–4&quot; ≤ <b>1.5 mm</b> · 6&quot;–16&quot; ≤ <b>3.0 mm</b> · 18&quot;–40&quot; ≤ <b>5.0 mm</b>.</li>
+              <li><b>Dụng cụ vát (Shaver):</b> Quick-Lock dùng <b>B-1F</b> (1&quot;–4&quot;), <b>M-74</b> / máy tiện (2&quot;–6&quot;). Taper dùng <b>M86</b> (2&quot;–6&quot;), <b>M-87</b> (6&quot;–16&quot;), <b>M-87XL</b> (16&quot;–24&quot;), <b>M-88</b> (26&quot;–40&quot;). Ống FP phải bóc bỏ lớp vỏ chống cháy bằng chiều dài cắm trước khi vát.</li>
+              <li><b>Đánh nhám &amp; sấy:</b> Đĩa nhám <b>40–60 grit</b> trong vòng <b>2 giờ</b> trước khi dán, sạch khô. Nếu ẩm/RH &gt; 85%, sấy bằng chăn nhiệt 2–3 phút rồi đánh nhám lại.</li>
+              <li><b>Vạch dấu độ sâu cắm (Scribe line):</b> Quick-Lock cách mép bell <b>50 ± 3 mm</b>; Taper cách mép bell <b>50 +6/-12 mm</b> (mặt bích đo trực tiếp từ đầu bích).</li>
+              <li><b>Ép lắp (Assembly):</b> Cỡ nhỏ dùng búa cao su + khối gỗ; từ <b>≥ 6&quot; (Quick-Lock)</b> và <b>≥ 8&quot; (Taper)</b> bắt buộc dùng <b>tời cóc trên giá gỗ</b>. <b>CẤM xoay spigot</b> khi đẩy vào, cấm dùng búa kim loại.</li>
+              <li><b>Dung sai căn chỉnh (50006-00 Table 1.3, 2.5, 8.2):</b> Lệch góc mối nối <b>±0.5°</b>; khoảng hở tối thiểu giữa 2 phụ kiện/tới bích <b>≥ 10 mm</b>; lệch mặt bích: ≤ 16&quot; (<b>A ≤ 1.6 mm, B ≤ 3.2 mm</b>), 18&quot;–40&quot; (<b>A ≤ 2.4 mm, B ≤ 4.8 mm</b>); dung sai tổng thể <b>±6 mm</b>.</li>
+              <li><b>Dry-fit (§6.1):</b> Spool phải lắp thử (dry-fit), bắt bulong &amp; đặt lên gối đỡ tự nhiên trước khi dán field joint, không tạo lực ứng suất cưỡng bức.</li>
+            </ul>
+            <p className="text-xs text-slate-600">Nguồn: PQ-CPC0-CNS-PCD-MPC-50006-00 Rev N01 (§5–§7) &amp; Bảng tra cứu GRE v3.</p>
+          </div>
+        </Fold>
+        <Fold title="Tiêu chuẩn nghiệm thu lớp phủ A12 & Flange Cover (50006-00 App. 6–8)">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b-2 border-slate-400 text-slate-700">
+                <th className="py-1.5 pr-2">Khuyết tật ngoại quan</th>
+                <th className="py-1.5 pr-2">Tiêu chuẩn chấp nhận</th>
+                <th className="py-1.5">Xử lý</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              <tr>
+                <td className="py-1.5 pr-2 font-bold">Túi nhựa (Resin pocket)</td>
+                <td className="py-1.5 pr-2">Đường kính tối đa ≤ <b>3.0 mm</b></td>
+                <td className="py-1.5">Lớn hơn phải mài sửa</td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-2 font-bold">Thiếu keo / lộ vết mài</td>
+                <td className="py-1.5 pr-2 font-bold text-red-800">Không cho phép</td>
+                <td className="py-1.5">Mài 40–60 grit phủ lại</td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-2 font-bold">Bọt khí (Air pocket)</td>
+                <td className="py-1.5 pr-2 font-bold text-red-800">Không cho phép</td>
+                <td className="py-1.5">Mài 40–60 grit phủ lại</td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-2 font-bold">Nứt chân chim bề mặt</td>
+                <td className="py-1.5 pr-2 font-bold text-red-800">Không cho phép</td>
+                <td className="py-1.5">Mài 40–60 grit phủ lại</td>
+              </tr>
+            </tbody>
+          </table>
+          <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm">
+            <li><b>Flange Cover A12 (§6.4 &amp; App. 6 tr. 56–57):</b> Giữ hở mặt bích khi thử áp. Sau khi thử áp đạt (P05-A), lắp 100% Flange Cover, buộc dây <b>SS316</b>, trét kín khe bằng <b>Pitt-Char XP</b> và để đóng rắn <b>5–6 giờ</b>.</li>
+            <li><b>Điểm ITP chính (PQ-CPC0-QAC-ITP-MPC-50007-00 Rev N01):</b> QC-P5 (Fit-up), QC-P6/P7 (Curing &amp; Visual), QC-P11 (Spool Installation), QC-P12 (Flange Tightening), QC-P13 (Line Check P02-A), QC-P14 (Flushing P03-A), QC-P15 (Hydrotest P04-A), QC-P16 (Reinstatement P05-A).</li>
+          </ul>
+        </Fold>
         <Fold title="Quick-Lock 1 tới 6 inch">
           <ul className="divide-y divide-slate-200 text-base">
             {GRE_QUICKLOCK_SPECS.map((q) => (

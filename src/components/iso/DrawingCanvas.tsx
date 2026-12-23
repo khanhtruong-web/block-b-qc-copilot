@@ -22,6 +22,12 @@ export interface DrawingHandle {
   zoomBy: (f: number) => void;
 }
 
+export interface SharpTile {
+  canvas: HTMLCanvasElement;
+  box: Box;
+  scale: number;
+}
+
 interface Props {
   ref?: Ref<DrawingHandle>;
   image: { blob: Blob; w: number; h: number };
@@ -34,6 +40,8 @@ interface Props {
   insetBottom?: number;
   insetRight?: number;
   hideMarkers?: boolean;
+  /** Vẽ nét lại từ vector PDF khi phóng to vượt độ phân giải ảnh cache */
+  onSharpRender?: (rect: Box, pixelW: number, pixelH: number, signal: AbortSignal) => Promise<SharpTile | null>;
   /** x, y theo point của trang; r là bán kính ngón tay quy ra point */
   onTap: (x: number, y: number, r: number) => void;
   label: string;
@@ -53,10 +61,58 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef({ z: 1, x: 0, y: 0 });
   const bmp = useRef<{ full: CanvasImageSource; half: CanvasImageSource; iw: number; ih: number } | null>(null);
+  const sharp = useRef<SharpTile | null>(null);
+  const sharpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sharpAbort = useRef<AbortController | null>(null);
   const raf = useRef(0);
   const anim = useRef(0);
   const live = useRef(props);
   const [failed, setFailed] = useState(false);
+
+  const scheduleSharp = useCallback((redrawFn: () => void) => {
+    if (sharpTimer.current) clearTimeout(sharpTimer.current);
+    sharpAbort.current?.abort();
+    sharpAbort.current = null;
+    const fn = live.current.onSharpRender;
+    const b = bmp.current;
+    const el = wrap.current;
+    if (!fn || !b || !el) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const { z } = view.current;
+    const baseScale = b.iw / live.current.image.w;
+    if (z * dpr <= baseScale * 1.15) return;
+    sharpTimer.current = setTimeout(() => {
+      const elNow = wrap.current;
+      const bNow = bmp.current;
+      const renderFn = live.current.onSharpRender;
+      if (!elNow || !bNow || !renderFn) return;
+      const d = Math.min(window.devicePixelRatio || 1, 3);
+      const v = view.current;
+      const W = elNow.clientWidth;
+      const H = elNow.clientHeight;
+      const padX = (W / v.z) * 0.08;
+      const padY = (H / v.z) * 0.08;
+      const rect: Box = [
+        Math.max(0, -v.x / v.z - padX),
+        Math.max(0, -v.y / v.z - padY),
+        Math.min(live.current.image.w, (W - v.x) / v.z + padX),
+        Math.min(live.current.image.h, (H - v.y) / v.z + padY),
+      ];
+      if (rect[2] - rect[0] < 4 || rect[3] - rect[1] < 4) return;
+      const needW = Math.round((rect[2] - rect[0]) * v.z * d);
+      const needH = Math.round((rect[3] - rect[1]) * v.z * d);
+      const ac = new AbortController();
+      sharpAbort.current = ac;
+      renderFn(rect, needW, needH, ac.signal)
+        .then((tile) => {
+          if (!tile || ac.signal.aborted) return;
+          if (sharp.current) sharp.current.canvas.width = sharp.current.canvas.height = 0;
+          sharp.current = tile;
+          redrawFn();
+        })
+        .catch(() => undefined);
+    }, 200);
+  }, []);
 
   const draw = useCallback(() => {
     raf.current = 0;
@@ -90,8 +146,16 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
       const src = useHalf ? b.half : b.full;
       const k = (b.iw / p.image.w) * (useHalf ? 0.5 : 1);
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'medium';
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(src, vx0 * k, vy0 * k, (vx1 - vx0) * k, (vy1 - vy0) * k, (x + vx0 * z) * dpr, (y + vy0 * z) * dpr, (vx1 - vx0) * z * dpr, (vy1 - vy0) * z * dpr);
+
+      const tile = sharp.current;
+      if (tile && tile.canvas.width > 0 && z * dpr > (b.iw / p.image.w) * 1.05) {
+        const [tx0, ty0, tx1, ty1] = tile.box;
+        if (tx1 > vx0 && tx0 < vx1 && ty1 > vy0 && ty0 < vy1) {
+          ctx.drawImage(tile.canvas, (x + tx0 * z) * dpr, (y + ty0 * z) * dpr, (tx1 - tx0) * z * dpr, (ty1 - ty0) * z * dpr);
+        }
+      }
     }
     if (p.hideMarkers) return;
 
@@ -213,6 +277,7 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
         view.current = target;
         clamp();
         redraw();
+        scheduleSharp(redraw);
         return;
       }
       const from = { ...view.current };
@@ -228,10 +293,11 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
         view.current = { z: from.z + (target.z - from.z) * e, x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e };
         redraw();
         if (k < 1) anim.current = requestAnimationFrame(step);
+        else scheduleSharp(redraw);
       };
       anim.current = requestAnimationFrame(step);
     },
-    [clamp, redraw]
+    [clamp, redraw, scheduleSharp]
   );
 
   const showBox = useCallback(
@@ -293,6 +359,12 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
     return () => {
       dead = true;
       bmp.current = null;
+      sharpAbort.current?.abort();
+      if (sharpTimer.current) clearTimeout(sharpTimer.current);
+      if (sharp.current) {
+        sharp.current.canvas.width = sharp.current.canvas.height = 0;
+        sharp.current = null;
+      }
       full?.close();
     };
   }, [image.blob, redraw]);
@@ -324,6 +396,8 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
 
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
   const g = useRef({ moved: 0, t: 0, sx: 0, sy: 0, vx: 0, vy: 0, lt: 0, pinch: false });
+  const lastTap = useRef({ t: 0, x: 0, y: 0 });
+  const oneHand = useRef({ active: false, dragged: false, ax: 0, ay: 0, ly: 0 });
 
   const local = (e: React.PointerEvent) => {
     const r = wrap.current!.getBoundingClientRect();
@@ -338,8 +412,19 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
     } catch {}
     const p = local(e);
     ptrs.current.set(e.pointerId, p);
-    if (ptrs.current.size === 1) g.current = { moved: 0, t: performance.now(), sx: p.x, sy: p.y, vx: 0, vy: 0, lt: performance.now(), pinch: false };
-    else g.current.pinch = true;
+    const now = performance.now();
+    if (ptrs.current.size === 1) {
+      g.current = { moved: 0, t: now, sx: p.x, sy: p.y, vx: 0, vy: 0, lt: now, pinch: false };
+      if (now - lastTap.current.t < 300 && Math.hypot(p.x - lastTap.current.x, p.y - lastTap.current.y) < 30) {
+        oneHand.current = { active: true, dragged: false, ax: p.x, ay: p.y, ly: p.y };
+        lastTap.current.t = 0;
+      } else {
+        oneHand.current.active = false;
+      }
+    } else {
+      g.current.pinch = true;
+      oneHand.current.active = false;
+    }
   };
 
   const move = (e: React.PointerEvent) => {
@@ -348,18 +433,32 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
     const p = local(e);
     const v = view.current;
     if (ptrs.current.size === 1) {
-      const dx = p.x - old.x;
-      const dy = p.y - old.y;
-      g.current.moved = Math.max(g.current.moved, Math.hypot(p.x - g.current.sx, p.y - g.current.sy));
-      if (g.current.moved > 7 || g.current.pinch) {
-        v.x += dx;
-        v.y += dy;
-        const now = performance.now();
-        const dt = Math.max(1, now - g.current.lt);
-        g.current.vx = 0.7 * (dx / dt) + 0.3 * g.current.vx;
-        g.current.vy = 0.7 * (dy / dt) + 0.3 * g.current.vy;
-        g.current.lt = now;
-        clamp();
+      if (oneHand.current.active) {
+        const dy = p.y - oneHand.current.ly;
+        oneHand.current.ly = p.y;
+        if (Math.abs(p.y - oneHand.current.ay) > 7) oneHand.current.dragged = true;
+        if (oneHand.current.dragged) {
+          const z = Math.max(minZoom(), Math.min(MAX_ZOOM, v.z * Math.exp(dy * 0.01)));
+          const k = z / v.z;
+          v.x = oneHand.current.ax - (oneHand.current.ax - v.x) * k;
+          v.y = oneHand.current.ay - (oneHand.current.ay - v.y) * k;
+          v.z = z;
+          clamp();
+        }
+      } else {
+        const dx = p.x - old.x;
+        const dy = p.y - old.y;
+        g.current.moved = Math.max(g.current.moved, Math.hypot(p.x - g.current.sx, p.y - g.current.sy));
+        if (g.current.moved > 7 || g.current.pinch) {
+          v.x += dx;
+          v.y += dy;
+          const now = performance.now();
+          const dt = Math.max(1, now - g.current.lt);
+          g.current.vx = 0.7 * (dx / dt) + 0.3 * g.current.vx;
+          g.current.vy = 0.7 * (dy / dt) + 0.3 * g.current.vy;
+          g.current.lt = now;
+          clamp();
+        }
       }
     } else if (ptrs.current.size === 2) {
       const other = [...ptrs.current.entries()].find(([id]) => id !== e.pointerId)![1];
@@ -381,14 +480,29 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
   const up = (e: React.PointerEvent) => {
     if (!ptrs.current.delete(e.pointerId) || ptrs.current.size) return;
     const s = g.current;
+    if (oneHand.current.active) {
+      const oh = oneHand.current;
+      oneHand.current = { active: false, dragged: false, ax: 0, ay: 0, ly: 0 };
+      if (!oh.dragged && e.type === 'pointerup') {
+        if (view.current.z >= 2.5) showBox(live.current.fitBox ?? [0, 0, live.current.image.w, live.current.image.h], 3, true);
+        else zoomAt(Math.max(2.2, 3.2 / view.current.z), oh.ax, oh.ay, true);
+      } else {
+        scheduleSharp(redraw);
+      }
+      return;
+    }
     if (e.type === 'pointerup' && !s.pinch && s.moved <= 7 && performance.now() - s.t < 600) {
+      lastTap.current = { t: performance.now(), x: s.sx, y: s.sy };
       const { z, x, y } = view.current;
       live.current.onTap((s.sx - x) / z, (s.sy - y) / z, FINGER / z);
       return;
     }
     // Trượt theo đà
     let { vx, vy } = s;
-    if (s.pinch || performance.now() - s.lt > 60 || Math.hypot(vx, vy) < 0.15) return;
+    if (s.pinch || performance.now() - s.lt > 60 || Math.hypot(vx, vy) < 0.15) {
+      scheduleSharp(redraw);
+      return;
+    }
     let last = performance.now();
     const glide = (t: number) => {
       const dt = Math.min(40, t - last);
@@ -401,6 +515,7 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
       clamp();
       redraw();
       if (Math.hypot(vx, vy) > 0.03) anim.current = requestAnimationFrame(glide);
+      else scheduleSharp(redraw);
     };
     anim.current = requestAnimationFrame(glide);
   };

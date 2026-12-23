@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Box as Cube, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Eye, EyeOff, Maximize2, Minus, Plus, Search, TableProperties, X } from 'lucide-react';
+import { ArrowLeft, Box as Cube, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize2, Minus, Plus, Search, TableProperties, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BottomSheet, { HALF, PEEK_PX, Snap } from '@/components/BottomSheet';
 import type { OpenPage } from '@/components/iso/SupportDocs';
@@ -10,13 +10,14 @@ import SpotPanel, { BomPanel } from '@/components/iso/SpotPanel';
 import LookupPanel from '@/components/LookupPanel';
 import { PHASE_LINE, PhaseSwitch, ToolButton } from '@/components/ui';
 import { Finding, findingsForSpot } from '@/lib/cross-check';
-import { IsoMarks, PageImage, PhotoInfo } from '@/lib/db';
+import { IsoMarks, PageImage, PhotoInfo, getPdf } from '@/lib/db';
 import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, isoKey } from '@/lib/iso-checks';
 import { Box, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
 import { findSupport } from '@/lib/sps';
 import { LookupLink, LookupResult, StdDoc, lookup, packTexts } from '@/lib/lookup';
 import { withVerdict, writeMark } from '@/lib/marks';
 import { tokenAt, unpack } from '@/lib/page-text';
+import { renderRegion } from '@/lib/pdf-session';
 import type { PidPair } from '@/lib/pid-compare';
 import { ensurePage } from '@/lib/prepare';
 import { SpotStatus, isKey, liveMark, planOf, sheetProgress, statusOf } from '@/lib/progress';
@@ -100,7 +101,6 @@ export default function IsoViewer(p: Props) {
   const [kind, setKind] = useState<SpotKind | null>(null);
   const [clean, setClean] = useState(false);
   const [snap, setSnap] = useState<Snap>('HALF');
-  const [tools, setTools] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [isoQuery, setIsoQuery] = useState('');
   const [isoFilter, setIsoFilter] = useState<'ALL' | 'LEFT' | 'NG'>('ALL');
@@ -497,6 +497,12 @@ export default function IsoViewer(p: Props) {
     />
   );
 
+  const sharpRender = useCallback(
+    (rect: Box, pixelW: number, pixelH: number, signal: AbortSignal) =>
+      p.hasPdf ? renderRegion(pack.id, () => getPdf(pack.id), sheet.page, rect, pixelW, pixelH, signal) : Promise.resolve(null),
+    [p.hasPdf, pack.id, sheet.page]
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-900" data-testid="iso-viewer">
       <header className={`border-b-4 bg-slate-900 pt-[env(safe-area-inset-top)] text-white ${PHASE_LINE[phase]}`}>
@@ -724,8 +730,9 @@ export default function IsoViewer(p: Props) {
             insetBottom={cover}
             insetRight={wide}
             hideMarkers={clean}
+            onSharpRender={p.hasPdf ? sharpRender : undefined}
             onTap={tap}
-            label={`Bản vẽ ISO ${sheet.isoDrawing}. Chạm vào mối bích, mối nối, van, support hoặc dòng BOM để mở bảng kiểm.`}
+            label={`Bản vẽ ISO ${sheet.isoDrawing}. Chạm vào mối bích, mối nối, van, support hoặc dòng BOM để mở bảng kiểm. Chạm đúp để phóng to bằng 1 tay.`}
           />
         ) : (
           <p className="absolute inset-x-6 top-1/4 rounded-lg bg-white p-4 text-center text-sm font-bold text-slate-800" role="status">
@@ -733,41 +740,36 @@ export default function IsoViewer(p: Props) {
           </p>
         )}
 
+        {/* Thanh công cụ dọc luôn sẵn 1 chạm (+, -, Toàn tuyến, BOM, 3D, Ẩn dấu) như hình mẫu */}
         {image && (wide > 0 || snap !== 'FULL') && (
           <div
-            className="absolute flex gap-2"
-            style={{ right: wide + 8, bottom: wide ? 'calc(10px + env(safe-area-inset-bottom))' : `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` }}
+            data-testid="iso-zoom-bar"
+            className="absolute flex flex-col gap-1.5"
+            style={
+              wide > 0
+                ? { right: wide + 8, top: 10 }
+                : { right: 8, bottom: `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` }
+            }
           >
-            {tools && (
-              <>
-                <ToolButton label="Phóng to" onClick={() => draw.current?.zoomBy(1.7)}>
-                  <Plus className="h-6 w-6" />
-                </ToolButton>
-                <ToolButton label="Thu nhỏ" onClick={() => draw.current?.zoomBy(1 / 1.7)}>
-                  <Minus className="h-6 w-6" />
-                </ToolButton>
-                <ToolButton label={clean ? 'Hiện dấu kiểm' : 'Ẩn dấu kiểm'} onClick={() => setClean((v) => !v)}>
-                  {clean ? <Eye className="h-6 w-6" /> : <EyeOff className="h-6 w-6" />}
-                </ToolButton>
-              </>
-            )}
-            {!tools && !open && (
-              <>
-                <ToolButton label="Tới bảng vật tư" onClick={() => bomBox && draw.current?.focus(bomBox)}>
-                  <TableProperties className="h-6 w-6" />
-                </ToolButton>
-                <ToolButton label="Xem 3D ISO này" onClick={() => p.onMap3d({ kind: 'iso', code: sheet.isoDrawing, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo })}>
-                  <Cube className="h-6 w-6" />
-                </ToolButton>
-              </>
-            )}
-            {!tools && (
-              <ToolButton label="Xem toàn tuyến" onClick={() => draw.current?.fit()}>
-                <Maximize2 className="h-6 w-6" />
+            <ToolButton label="Phóng to" onClick={() => draw.current?.zoomBy(1.65)}>
+              <Plus className="h-5 w-5" />
+            </ToolButton>
+            <ToolButton label="Thu nhỏ" onClick={() => draw.current?.zoomBy(1 / 1.65)}>
+              <Minus className="h-5 w-5" />
+            </ToolButton>
+            <ToolButton label="Xem toàn tuyến" onClick={() => draw.current?.fit()}>
+              <Maximize2 className="h-5 w-5" />
+            </ToolButton>
+            {bomBox && (
+              <ToolButton label="Tới bảng vật tư" onClick={() => draw.current?.focus(bomBox)}>
+                <TableProperties className="h-5 w-5" />
               </ToolButton>
             )}
-            <ToolButton label="Công cụ khác" on={tools} onClick={() => setTools((v) => !v)}>
-              <Ellipsis className="h-6 w-6" />
+            <ToolButton label="Xem 3D ISO này" onClick={() => p.onMap3d({ kind: 'iso', code: sheet.isoDrawing, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo })}>
+              <Cube className="h-5 w-5" />
+            </ToolButton>
+            <ToolButton label={clean ? 'Hiện dấu kiểm' : 'Ẩn dấu kiểm'} on={clean} onClick={() => setClean((v) => !v)}>
+              {clean ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
             </ToolButton>
           </div>
         )}

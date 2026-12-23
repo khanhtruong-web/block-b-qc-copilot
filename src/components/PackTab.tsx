@@ -1,10 +1,11 @@
 'use client';
 
-import { AlertTriangle, Box, FileUp, Route, Share2, Trash2 } from 'lucide-react';
-import { useRef } from 'react';
+import { AlertTriangle, Box, FileUp, Route, Search, Share2, Trash2, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import AiPanel from '@/components/AiPanel';
 import PackDashboard from '@/components/PackDashboard';
 import StdDocs from '@/components/StdDocs';
+import StorageManager from '@/components/StorageManager';
 import { Bar, Fold, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
 import type { IsoMarks, StdLibrary } from '@/lib/db';
@@ -52,7 +53,12 @@ interface Props {
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onFreePdf: (id: string) => void;
+  onArchivePack: (id: string) => void;
   onShare: () => void;
+  onInstall: () => void;
+  installed: boolean;
+  storageVersion: number;
+  lastBackupAt?: string;
   onFinding: (f: Finding) => void;
   onPage: (page: number, query?: string) => void;
   onPhase: (phase: Phase) => void;
@@ -65,6 +71,7 @@ interface Props {
 
 export default function PackTab(p: Props) {
   const file = useRef<HTMLInputElement>(null);
+  const [packQuery, setPackQuery] = useState('');
   const a = p.active;
   const prep = p.prep && a && p.prep.packId === a.id ? p.prep : null;
   const ready = Boolean(prep && prep.total > 0 && prep.done >= prep.total);
@@ -72,6 +79,33 @@ export default function PackTab(p: Props) {
   const errors = p.findings.filter((f) => f.level === 'ERROR' && f.group !== 'P&ID');
   const confirms = p.findings.filter((f) => f.level === 'CONFIRM');
   const others = p.packs.filter((k) => k.id !== a?.id);
+  const filteredOthers = useMemo(() => {
+    const q = packQuery.trim().toLowerCase();
+    if (!q) return others;
+    return others.filter(
+      (k) =>
+        k.cover.testPackNo.toLowerCase().includes(q) ||
+        k.cover.subSystemDesc.toLowerCase().includes(q) ||
+        k.cover.pipeSpecs.some((s) => s.toLowerCase().includes(q))
+    );
+  }, [others, packQuery]);
+
+  // Kiểm tra có kết quả kiểm / punch mới hơn lần sao lưu .qcpack gần nhất không
+  const needsBackup = useMemo(() => {
+    if (!a) return false;
+    let latest = '';
+    for (const m of Object.values(p.marks)) {
+      for (const sm of [...Object.values(m.P02), ...Object.values(m.P05)]) {
+        if (sm.at > latest) latest = sm.at;
+      }
+    }
+    for (const pu of p.punches) {
+      const t = pu.updatedAt ?? pu.createdAt;
+      if (t > latest) latest = t;
+    }
+    if (!latest) return false;
+    return !p.lastBackupAt || latest > p.lastBackupAt;
+  }, [a, p.marks, p.punches, p.lastBackupAt]);
   const g = p.progress ?? { total: 0, done: 0, ng: 0, left: 0 };
   const left = g.total - g.done - g.ng;
   const name = p.phase === 'P02' ? 'P02-A' : 'P05-A';
@@ -190,6 +224,17 @@ export default function PackTab(p: Props) {
             </button>
           </div>
 
+          {needsBackup && (
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-xs text-amber-950" data-testid="backup-reminder">
+              <span>
+                <b>Có kết quả mới chưa sao lưu.</b> Nên xuất file <b>.qcpack</b> cuối ca để tránh mất dữ liệu.
+              </span>
+              <button type="button" onClick={p.onShare} className="h-9 shrink-0 rounded-lg bg-slate-900 px-2.5 font-bold text-white">
+                Sao lưu
+              </button>
+            </div>
+          )}
+
           {prep && (
             <div className="mt-3" data-testid="prep" data-ready={ready}>
               {!ready && <Bar done={prep.done} ng={0} total={prep.total} label={`Đã dựng ${prep.done} trên ${prep.total} trang`} />}
@@ -299,10 +344,30 @@ export default function PackTab(p: Props) {
 
       {p.packs.length > 0 && (
         <section className="mt-2 border-y border-slate-300 bg-white" data-testid="pack-list">
-          <h2 className="px-3 pt-3 text-base font-bold">{others.length ? 'Gói khác trên máy' : 'Gói trên máy'}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3">
+            <h2 className="text-base font-bold">{others.length ? `Gói khác trên máy (${others.length})` : 'Gói trên máy'}</h2>
+          </div>
+          {others.length >= 3 && (
+            <div className="px-3 pt-2">
+              <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-2.5 text-sm">
+                <Search className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
+                <input
+                  value={packQuery}
+                  onChange={(e) => setPackQuery(e.target.value)}
+                  placeholder="Tìm nhanh gói test pack, hệ thống, spec..."
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
+                />
+                {packQuery && (
+                  <button type="button" onClick={() => setPackQuery('')} aria-label="Xoá tìm kiếm" className="text-slate-500">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </label>
+            </div>
+          )}
           <LazyList
             className="divide-y divide-slate-200"
-            items={others}
+            items={filteredOthers}
             render={(k) => (
               <li key={k.id} className="flex items-center">
                 <button type="button" onClick={() => p.onSelect(k.id)} className="min-h-15 min-w-0 flex-1 px-3 py-2 text-left">
@@ -336,6 +401,16 @@ export default function PackTab(p: Props) {
           </div>
         </section>
       )}
+
+      <StorageManager
+        packs={p.packs}
+        activeId={a?.id}
+        installed={p.installed}
+        version={p.storageVersion}
+        onFreePdf={p.onFreePdf}
+        onArchivePack={p.onArchivePack}
+        onInstall={p.onInstall}
+      />
 
       <StdDocs std={p.std} pdfIds={p.pdfIds} coded={p.coded} onStd={p.onStd} onDelete={p.onDeleteStd} onShareLink={p.onShareLink} />
     </div>

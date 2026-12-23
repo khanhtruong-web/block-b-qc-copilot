@@ -328,6 +328,80 @@ export async function listImagePages(packId: string): Promise<number[]> {
   return keys.map((k) => Number(String(k).split('|').pop()));
 }
 
+/** Lưu gọn gói cũ: xoá file PDF và ảnh bản vẽ nặng, giữ 100% kết quả kiểm, Punch, Checksheet và báo cáo Excel */
+export async function archivePackMedia(packId: string): Promise<void> {
+  await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(packId));
+  await deleteByPack(STORES.IMAGES, packId);
+}
+
+export interface PackMediaStat {
+  pdfBytes: number;
+  imageCount: number;
+  imageBytes: number;
+}
+
+export interface StorageSummary {
+  usageBytes: number;
+  quotaBytes: number;
+  byPack: Record<string, PackMediaStat>;
+}
+
+/** Đo dung lượng từng gói trực tiếp từ IndexedDB mà không giữ blob trong RAM */
+export async function getStorageSummary(): Promise<StorageSummary> {
+  const est = (await navigator.storage?.estimate?.().catch(() => undefined)) ?? {};
+  const byPack: Record<string, PackMediaStat> = {};
+  const ensure = (id: string) => (byPack[id] ??= { pdfBytes: 0, imageCount: 0, imageBytes: 0 });
+  const db = await openDb();
+
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([STORES.PDF_BLOBS, STORES.IMAGES], 'readonly');
+    const c1 = tx.objectStore(STORES.PDF_BLOBS).openCursor();
+    c1.onsuccess = () => {
+      const cur = c1.result;
+      if (!cur) return;
+      const v = cur.value as { packId: string; blob?: Blob; buffer?: ArrayBuffer };
+      ensure(v.packId).pdfBytes += v.blob?.size ?? v.buffer?.byteLength ?? 0;
+      cur.continue();
+    };
+    const c2 = tx.objectStore(STORES.IMAGES).openCursor();
+    c2.onsuccess = () => {
+      const cur = c2.result;
+      if (!cur) return;
+      const v = cur.value as PageImage;
+      const st = ensure(v.packId);
+      st.imageCount++;
+      st.imageBytes += v.blob?.size ?? 0;
+      cur.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+
+  return { usageBytes: est.usage ?? 0, quotaBytes: est.quota ?? 0, byPack };
+}
+
+const BACKUP_KEY = 'block_b_qc_backups_v1';
+
+export function getBackupMap(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(BACKUP_KEY) ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export function markPackBackedUp(packId: string): string {
+  const at = new Date().toISOString();
+  if (typeof window === 'undefined') return at;
+  try {
+    const map = getBackupMap();
+    map[packId] = at;
+    window.localStorage.setItem(BACKUP_KEY, JSON.stringify(map));
+  } catch {}
+  return at;
+}
+
 /* ---------------- Kết quả đối chiếu tại từng vị trí ISO ---------------- */
 
 export interface SpotMark {

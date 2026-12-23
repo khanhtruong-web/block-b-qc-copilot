@@ -200,8 +200,8 @@ export interface RenderedPage {
   lines: PidLine[];
 }
 
-/** Cạnh dài tối đa của ảnh. 3572 = A3 x3, vẫn dưới giới hạn texture 4096 của GPU điện thoại */
-export const MAX_SIDE = 3572;
+/** Cạnh dài tối đa của ảnh dựng sẵn. 4096 nằm đúng giới hạn texture GPU điện thoại, đọc chữ BOM rõ hơn */
+export const MAX_SIDE = 4096;
 
 export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; trace?: 'ISO' | 'PID' } = {}): Promise<RenderedPage> {
   const lib = await getPdfJs();
@@ -258,6 +258,64 @@ export async function tracePid(page: PDFPageProxy): Promise<PidLine[]> {
   }
 }
 
+/**
+ * Vẽ nét trực tiếp từ vector PDF cho đúng vùng khung nhìn khi zoom sâu (> 2.6x) để chữ không bao giờ bị vỡ.
+ */
+export async function renderRegion(
+  packId: string,
+  loadPdf: () => Promise<Blob | null>,
+  pageNo: number,
+  rect: [number, number, number, number],
+  pixelW: number,
+  pixelH: number,
+  signal: AbortSignal
+): Promise<{ canvas: HTMLCanvasElement; box: [number, number, number, number]; scale: number } | null> {
+  if (signal.aborted) return null;
+  const doc = await sessionFor(packId, loadPdf);
+  if (!doc || signal.aborted) return null;
+  const page = await doc.getPage(pageNo);
+  if (signal.aborted) {
+    page.cleanup();
+    return null;
+  }
+  const base = page.getViewport({ scale: 1 });
+  const rx0 = Math.max(0, Math.min(base.width, rect[0]));
+  const ry0 = Math.max(0, Math.min(base.height, rect[1]));
+  const rx1 = Math.max(rx0 + 1, Math.min(base.width, rect[2]));
+  const ry1 = Math.max(ry0 + 1, Math.min(base.height, rect[3]));
+  const rw = rx1 - rx0;
+  const rh = ry1 - ry0;
+  const maxDim = 2048;
+  const scale = Math.min(10, pixelW / rw, pixelH / rh, maxDim / rw, maxDim / rh);
+  const cw = Math.max(1, Math.round(rw * scale));
+  const ch = Math.max(1, Math.round(rh * scale));
+  const viewport = page.getViewport({ scale, offsetX: -rx0 * scale, offsetY: -ry0 * scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const task = page.render({ canvas, viewport, background: '#ffffff' });
+  const onAbort = () => {
+    try {
+      task.cancel();
+    } catch {}
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    await task.promise;
+    if (signal.aborted) {
+      canvas.width = canvas.height = 0;
+      return null;
+    }
+    return { canvas, box: [rx0, ry0, rx1, ry1], scale };
+  } catch {
+    canvas.width = canvas.height = 0;
+    return null;
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    page.cleanup();
+  }
+}
+
 function encode(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Không tạo được ảnh bản vẽ'))), type, quality);
@@ -265,9 +323,9 @@ function encode(canvas: HTMLCanvasElement, type: string, quality: number): Promi
 }
 
 async function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
-  const b = await encode(canvas, 'image/webp', 0.82);
-  if (b.type === 'image/webp' || b.size < 900_000) return b;
+  const b = await encode(canvas, 'image/webp', 0.9);
+  if (b.type === 'image/webp' || b.size < 1_100_000) return b;
   // Safari không mã hoá được WebP và trả về PNG; trang nhiều ảnh thì JPEG nhẹ hơn hẳn
-  const j = await encode(canvas, 'image/jpeg', 0.85);
+  const j = await encode(canvas, 'image/jpeg', 0.9);
   return j.size < b.size ? j : b;
 }

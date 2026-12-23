@@ -124,15 +124,50 @@ export default function TorqueGuide() {
       </p>
 
       <div className="mt-2 border-t border-slate-300">
-        <Fold title="Trước khi siết phải thấy gì">
-          <ul className="list-disc space-y-1.5 pl-5 text-base">
-            <li>Mặt bích sạch, song song, thẳng tâm. Không ép hai mặt bích vào nhau bằng bulong.</li>
-            <li>Gasket mới, đúng loại, nằm đúng tâm. Không dùng lại gasket cũ.</li>
-            <li>Ren nhô khỏi đai ốc ít nhất 6 mm hoặc 2 bước ren, lấy số lớn hơn.</li>
-            <li>Dùng tensioner thì ren nhô ít nhất bằng 1 lần đường kính bulong.</li>
-            <li>Bulong đánh số và siết chéo. Dụng cụ còn hạn hiệu chuẩn.</li>
+        <Fold title="Chọn dụng cụ siết theo Rating & cỡ ống (50010-00 §5.11)">
+          <table className="w-full text-left text-xs tabular-nums">
+            <thead>
+              <tr className="border-b-2 border-slate-400 text-slate-700">
+                <th className="py-2 pr-2">Rating / Cỡ</th>
+                <th className="py-2 pr-2">Phân loại</th>
+                <th className="py-2">Dụng cụ quy định</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              <tr>
+                <td className="py-2 pr-2 font-bold">150# · Mọi cỡ</td>
+                <td className="py-2 pr-2">Non-Critical</td>
+                <td className="py-2">Manual Torque Wrench / Pneumatic Torque Gun</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-2 font-bold">≥ 300# · &lt; 80 mm (3&quot;)</td>
+                <td className="py-2 pr-2">Critical</td>
+                <td className="py-2">Manual Torque Wrench / Pneumatic Torque Gun</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-2 font-bold">≥ 300# · ≥ 80 mm (3&quot;)</td>
+                <td className="py-2 pr-2">Critical</td>
+                <td className="py-2">Manual / Hydraulic Torque Wrench / Pneumatic Gun</td>
+              </tr>
+              <tr className="bg-amber-50 font-bold text-amber-950">
+                <td className="py-2 pr-2">Bulong ≥ 1&quot;</td>
+                <td className="py-2 pr-2">Critical</td>
+                <td className="py-2">Hydraulic Tensioner (nếu hẹp không gian mới đổi sang Hydraulic Torque Wrench)</td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-slate-700">Nguồn: PQ-CPC0-CNS-PCD-MPC-50010-00 Rev N02 §5.11 tr. 23. Không dùng cờ-lê thường (Ring/Box Spanner) trừ trường hợp hẹp được duyệt riêng (§5.11.1).</p>
+        </Fold>
+        <Fold title="Trước khi siết & Quy tắc siết hoàn thiện (50010-00 §5.5–5.11)">
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
+            <li><b>Căn chỉnh &amp; làm sạch (§5.10):</b> Mặt bích sạch, song song, thẳng tâm (theo PFI ES-03 / App. 5). Không dùng bulong ép kéo hai mặt bích lại với nhau.</li>
+            <li><b>Gasket mới 100% (§5.10 &amp; 50009-00 §5.3):</b> Đúng loại, đúng tâm. Cấm dùng lại gasket cũ sau khi đã tháo bích.</li>
+            <li><b>Độ nhô ren (§5.9–5.10):</b> Ren nhô khỏi đai ốc ít nhất <b>6 mm hoặc 2 bước ren</b> (lấy số lớn hơn). Dùng <b>Hydraulic Tensioner</b> thì ren nhô tối thiểu <b>1.0 × đường kính bulong</b>.</li>
+            <li><b>Quy trình siết (§5.11.2):</b> Đánh số bulong, siết chéo (30% → 60% → 100%). Sau bước 100%, bắt buộc siết rà <b>2 vòng liên tiếp ở 100% lực</b> theo bulong kế tiếp (1–8, 1–12...) để chống trùng ứng suất đệm ron.</li>
+            <li><b>Tái sử dụng bulong (§5.7 tr. 20):</b> Chỉ tái sử dụng khi không rỉ/nứt/biến dạng ren, đai ốc vặn tay trơn tru; không đạt phải loại bỏ ngay.</li>
+            <li><b>Vật tư thử áp tạm (§5.5 tr. 19):</b> Bích mù tạm sơn <b>ĐỎ</b> và gắn thẻ theo dõi. Khi lắp bích tạm thép carbon vào bích Inox/CRA bắt buộc có <b>tấm lót cách ly</b>.</li>
+            <li><b>Reinstatement &amp; Leak Test (50009-00 §5.3–5.4):</b> Đầu hàn bích/cap tạm phải cắt vát lại theo ASME B31.3; tháo gag spring hanger (trừ mục giữ tháo offshore); đóng hết <b>Punch Cat A</b> trước khi chuyển thử kín <b>N2/He Leak Test</b> (tuyến Hydrocarbon/Toxic theo 50007-00).</li>
           </ul>
-          <p className="mt-2 text-sm text-slate-700">50010-00 §5.9 đến 5.11</p>
         </Fold>
         <Fold title="Bảng lực siết bích GRE">
           <table className="w-full text-left text-sm tabular-nums">

@@ -34,15 +34,18 @@ const KIND_BADGE: Partial<Record<SpotKind, string>> = {
   JOINT: 'bg-indigo-100 text-indigo-950 border-indigo-300',
 };
 
-function FactCard({ f, showBom }: { f: Fact; showBom: boolean }) {
+/** Thẻ thông tin gọn mắt: luôn hiện sẵn Item Code + QTY ISO; mô tả tiếng Anh dài thu gọn 1 chạm để không rối */
+function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
+  const [openRaw, setOpenRaw] = useState(false);
+  const showRaw = expandAll || openRaw;
   const badgeText = f.code ? (/^\d+$/.test(f.code) ? `PT ${f.code}` : f.code) : '';
 
   if (f.bom) {
     return (
-      <div className="rounded-lg border border-slate-300 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.05)]" data-testid="bom-fact">
+      <div className="rounded-lg border border-slate-200 bg-slate-50/75 px-2.5 py-2" data-testid="bom-fact">
         <div className="flex flex-wrap items-center gap-1.5 leading-snug">
           {badgeText && (
-            <span className="shrink-0 rounded bg-slate-900 px-1.5 py-0.5 text-xs font-bold text-white tabular-nums">
+            <span className="shrink-0 rounded border border-slate-800 bg-white px-1.5 py-0.5 text-xs font-bold text-slate-950 tabular-nums">
               {badgeText}
             </span>
           )}
@@ -50,37 +53,41 @@ function FactCard({ f, showBom }: { f: Fact; showBom: boolean }) {
           {f.hex && (
             <span
               aria-hidden
-              className="h-3.5 w-6 shrink-0 rounded-sm border border-slate-700"
+              className="h-3.5 w-6 shrink-0 rounded-xs border border-slate-700"
               style={{ backgroundColor: f.hex }}
             />
           )}
         </div>
+
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="rounded border border-sky-300 bg-white px-1.5 py-0.5 font-bold text-sky-950 tabular-nums" data-testid="bom-item-code">
+            Code: {f.bom.code || 'Không ghi'}
+          </span>
+          <span className="font-semibold text-slate-700 tabular-nums">
+            PT {f.bom.pt} · {f.bom.section === 'FABRICATION' ? 'FAB' : 'EREC'} · {f.bom.ns ? `${f.bom.ns}" · ` : ''}QTY ISO: {f.bom.qty || '?'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setOpenRaw((v) => !v)}
+            data-testid="bom-raw-toggle"
+            className="inline-flex items-center gap-0.5 font-bold text-sky-900 underline"
+          >
+            {showRaw ? 'Ẩn mô tả gốc' : '▸ Mô tả gốc'}
+          </button>
+        </div>
+
         {f.bom.borrowedFrom && (
           <p className="mt-1 text-xs font-bold text-amber-900">
             ↳ Bulong xuyên van (lấy theo BOM từ {f.bom.borrowedFrom})
           </p>
         )}
-        {showBom && (
-          <div className="mt-1.5 rounded-md border border-sky-200 bg-sky-50/75 px-2 py-1.5 text-xs" data-testid="bom-raw-detail">
-            <p className="leading-snug font-semibold break-words text-slate-900">
-              <span className="mr-1 font-bold text-sky-900">BOM gốc ISO:</span>
-              {f.bom.desc || 'Không có mô tả gốc'}
-            </p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="rounded border border-sky-400 bg-white px-1.5 py-0.5 font-bold text-sky-950 tabular-nums">
-                Code: {f.bom.code || 'Không ghi'}
-              </span>
-              <span className="rounded bg-slate-200 px-1.5 py-0.5 font-bold text-slate-800 tabular-nums">
-                PT {f.bom.pt} · {f.bom.section === 'FABRICATION' ? 'FAB' : 'EREC'}
-              </span>
-              <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-bold text-slate-900 tabular-nums">
-                {f.bom.ns ? `N.S ${f.bom.ns}" · ` : ''}QTY ISO: {f.bom.qty || '?'}
-              </span>
-              {f.bom.wt && f.bom.wt !== '0.00' && (
-                <span className="font-semibold text-slate-700 tabular-nums">{f.bom.wt} kg</span>
-              )}
-            </div>
-          </div>
+
+        {showRaw && (
+          <p className="mt-1.5 rounded border border-sky-200 bg-white px-2 py-1.5 text-xs leading-snug break-words text-slate-800" data-testid="bom-raw-detail">
+            <span className="mr-1 font-bold text-sky-900">BOM gốc ISO:</span>
+            {f.bom.desc || 'Không có mô tả gốc'}
+            {f.bom.wt && f.bom.wt !== '0.00' ? ` · ${f.bom.wt} kg` : ''}
+          </p>
         )}
       </div>
     );
@@ -88,73 +95,65 @@ function FactCard({ f, showBom }: { f: Fact; showBom: boolean }) {
 
   if (f.tone === 'DANGER') {
     return (
-      <p className="rounded-lg border-l-4 border-red-600 bg-red-50 px-2.5 py-1.5 text-sm leading-snug font-bold break-words text-red-950">
+      <p className="border-l-4 border-red-600 bg-red-50/90 px-2.5 py-1 text-sm leading-snug font-bold break-words text-red-950">
         {f.text}
       </p>
     );
   }
   if (f.tone === 'WARN') {
     return (
-      <p className="rounded-lg border-l-4 border-amber-500 bg-amber-50 px-2.5 py-1.5 text-sm leading-snug font-bold break-words text-amber-950">
+      <p className="border-l-4 border-amber-500 bg-amber-50/90 px-2.5 py-1 text-sm leading-snug font-bold break-words text-amber-950">
         {f.text}
       </p>
     );
   }
   if (f.tone === 'SPEC') {
     return (
-      <p className="rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-sm leading-snug font-bold break-words text-sky-950">
-        {badgeText && (
-          <span className="mr-1.5 rounded bg-sky-900 px-1.5 py-0.5 text-xs font-bold text-white tabular-nums">
-            {badgeText}
-          </span>
-        )}
+      <p className="text-sm leading-snug font-bold break-words text-sky-900">
+        {badgeText && <span className="mr-1.5 rounded bg-sky-900 px-1.5 py-0.5 text-xs font-bold text-white tabular-nums">{badgeText}</span>}
         {f.text}
       </p>
     );
   }
 
   return (
-    <p className={`leading-snug break-words ${f.strong ? 'text-sm font-bold text-slate-950' : 'text-sm text-slate-800'}`}>
-      {badgeText && <span className="mr-1.5 rounded border border-slate-700 px-1 text-xs font-bold tabular-nums">{badgeText}</span>}
+    <p className={`text-sm leading-snug break-words ${f.strong ? 'font-bold text-slate-950' : 'text-slate-700'}`}>
+      {badgeText && <span className="mr-1.5 rounded border border-slate-600 px-1 text-xs font-bold tabular-nums">{badgeText}</span>}
       {f.text}
-      {f.hex && <span aria-hidden className="ml-1.5 inline-block h-3 w-5 rounded-sm border border-slate-600 align-baseline" style={{ backgroundColor: f.hex }} />}
+      {f.hex && <span aria-hidden className="ml-1.5 inline-block h-3 w-5 rounded-xs border border-slate-600 align-baseline" style={{ backgroundColor: f.hex }} />}
     </p>
   );
 }
 
-function Row({ row, phase, mark, showBom, onSet, onFail }: { row: QuickRow; phase: Phase; mark?: SpotMark; showBom: boolean; onSet: (v: Verdict | null) => void; onFail: () => void }) {
+function Row({ row, phase, mark, expandAll, onSet, onFail }: { row: QuickRow; phase: Phase; mark?: SpotMark; expandAll: boolean; onSet: (v: Verdict | null) => void; onFail: () => void }) {
   const v = rowVerdict(row, mark);
   return (
     <li
       data-row={row.key}
       className={`px-3 py-2.5 transition-colors ${
         v === 'NG'
-          ? 'border-l-4 border-l-red-600 bg-red-50/70'
+          ? 'border-l-4 border-l-red-600 bg-red-50/60'
           : v === 'OK' || v === 'NA'
-            ? 'border-l-4 border-l-emerald-600 bg-emerald-50/60'
+            ? 'border-l-4 border-l-emerald-600 bg-emerald-50/50'
             : 'border-l-4 border-l-transparent'
       }`}
     >
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className={`rounded px-1.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums ${
-                row.critical ? 'bg-red-700 text-white' : 'bg-slate-800 text-white'
-              }`}
-            >
+            <span className={`text-xs font-bold tabular-nums ${row.critical ? 'rounded bg-red-700 px-1.5 py-0.5 text-white' : 'text-slate-600'}`}>
               {phase === 'P02' ? 'P02' : 'P05'} {row.clause}
             </span>
-            {row.ref && <span className="text-xs font-semibold text-slate-600">{row.ref}</span>}
+            {row.ref && <span className="text-xs text-slate-500">{row.ref}</span>}
           </div>
-          <p className="mt-1 text-[15px] leading-snug font-bold text-slate-950">{row.text}</p>
+          <p className="mt-0.5 text-[15px] leading-snug font-bold text-slate-950">{row.text}</p>
         </div>
         <VerdictButtons name={row.text} value={v} onOk={() => onSet(v === 'OK' || v === 'NA' ? null : 'OK')} onNg={onFail} />
       </div>
       {row.facts.length > 0 && (
-        <div className="mt-2 space-y-1.5">
+        <div className="mt-1.5 space-y-1.5">
           {row.facts.map((f, i) => (
-            <FactCard key={i} f={f} showBom={showBom} />
+            <FactLine key={i} f={f} expandAll={expandAll} />
           ))}
         </div>
       )}
@@ -199,11 +198,11 @@ interface PanelProps {
   onClose: () => void;
 }
 
-const TOOL = 'relative flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg border text-xs font-bold';
+const TOOL = 'relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border text-xs font-bold active:opacity-80';
 
 export default function SpotPanel(p: PanelProps) {
   const { sheet, spot, phase, ctx, mark, status } = p;
-  const [showBomRaw, setShowBomRaw] = useState(true);
+  const [expandAllBom, setExpandAllBom] = useState(false);
   const rows = rowsFor(spot, sheet, phase, ctx);
   const hasBomDetails = rows.some((r) => r.facts.some((f) => Boolean(f.bom)));
   const facts = spot.kind === 'FLANGE' ? flangeFacts(spot, sheet, ctx) : null;
@@ -225,68 +224,34 @@ export default function SpotPanel(p: PanelProps) {
 
   return (
     <div className="flex h-full flex-col bg-white" data-testid="spot-panel">
-      <div data-drag className="flex touch-none items-center gap-2 pr-1 pb-1.5 pl-3">
+      {/* Đầu bảng gọn gàng như hình mẫu */}
+      <div data-drag className="flex touch-none items-center gap-2 border-b border-slate-200 pr-1 pb-2 pl-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`rounded border px-1.5 py-0.5 text-[11px] font-bold ${KIND_BADGE[spot.kind] ?? 'border-slate-300 bg-slate-100 text-slate-800'}`}>
-              {KIND_LABEL[spot.kind]}
-            </span>
             <h2 className="text-lg leading-tight font-bold break-words text-slate-950">{spot.kind === 'JOINT' ? spot.title : brief.title}</h2>
             {callout && callout !== brief.title && (
-              <span className="rounded-md bg-slate-900 px-2 py-0.5 text-sm font-bold text-amber-300 tabular-nums">{callout}</span>
+              <span className="rounded bg-slate-900 px-1.5 py-0.5 text-xs font-bold text-amber-300 tabular-nums">{callout}</span>
             )}
             <span className={`rounded px-2 py-0.5 text-xs font-bold ${STATUS_CLASS[status]}`}>
               {STATUS_TEXT[status]}
               {status === 'PART' ? ` ${done}/${rows.length}` : ''}
             </span>
           </div>
-          {heading !== brief.title && <p className="mt-0.5 truncate text-sm font-medium text-slate-700">{heading}</p>}
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+            <span className={`rounded border px-1.5 py-0.5 text-[11px] font-bold ${KIND_BADGE[spot.kind] ?? 'border-slate-300 bg-slate-100 text-slate-800'}`}>
+              {KIND_LABEL[spot.kind]}
+            </span>
+            {heading !== brief.title && heading !== KIND_LABEL[spot.kind] && (
+              <span className="truncate text-xs font-semibold text-slate-700">{heading}</span>
+            )}
+          </div>
         </div>
-        <button type="button" onClick={p.onClose} aria-label="Về danh sách" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-slate-700">
+        <button type="button" onClick={p.onClose} aria-label="Về danh sách" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700">
           <X className="h-6 w-6" />
         </button>
       </div>
 
-      <div className="flex gap-1.5 border-b border-slate-300 px-3 pb-2" data-testid="spot-tools">
-        <button type="button" onClick={() => p.onFail()} className={`${TOOL} border-red-700 bg-red-50 text-red-900`}>
-          <TriangleAlert className="h-5 w-5" aria-hidden /> Punch
-        </button>
-        <label className={`${TOOL} cursor-pointer border-slate-400 bg-white text-slate-800`}>
-          <Camera className="h-5 w-5" aria-hidden /> Ảnh
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            data-testid="spot-photo"
-            className="absolute inset-0 opacity-0"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) p.onPhoto(f);
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          onClick={p.onCompare}
-          className={`${TOOL} ${
-            pidBad
-              ? 'border-red-600 bg-red-50 text-red-900'
-              : p.pair
-                ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                : 'border-slate-400 bg-white text-slate-800'
-          }`}
-        >
-          {pidBad && <span className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-red-600" aria-hidden />}
-          <GitCompareArrows className="h-5 w-5" aria-hidden /> P&amp;ID
-        </button>
-        {p.canMap3d && (
-          <button type="button" onClick={p.onMap3d} className={`${TOOL} border-sky-500 bg-sky-50 text-sky-950`}>
-            <Cube className="h-5 w-5" aria-hidden /> 3D
-          </button>
-        )}
-      </div>
-
+      {/* Thân bảng kiểm: thoáng mắt, giữ nguyên 100% link Support / 50010-00 / P&ID / BOM */}
       <div className="flex-1 overflow-y-auto overscroll-contain pb-3" key={spot.id}>
         {p.nearby.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto px-3 pt-2" aria-label="Vị trí sát bên">
@@ -295,7 +260,7 @@ export default function SpotPanel(p: PanelProps) {
                 key={s.id}
                 type="button"
                 onClick={() => p.onPick(s.id)}
-                className={`h-11 shrink-0 rounded-lg border px-3 text-sm font-bold ${s.id === spot.id ? 'border-orange-600 bg-orange-50 text-orange-900' : 'border-slate-300 text-slate-700'}`}
+                className={`h-10 shrink-0 rounded-lg border px-2.5 text-xs font-bold ${s.id === spot.id ? 'border-orange-600 bg-orange-50 text-orange-900' : 'border-slate-300 text-slate-700'}`}
               >
                 {s.kind === 'JOINT' ? `Mối ${s.tag ?? ''}` : briefOf(s, sheet, phase, ctx).title}
               </button>
@@ -312,12 +277,12 @@ export default function SpotPanel(p: PanelProps) {
         {p.pair && (
           <div
             data-testid="spot-pid-card"
-            className={`mx-3 mt-2 rounded-xl border-2 p-2.5 ${
+            className={`mx-3 mt-2 rounded-xl border p-2.5 ${
               pidBad
                 ? 'border-red-400 bg-red-50'
                 : p.pair.state === 'NOTE'
                   ? 'border-amber-400 bg-amber-50'
-                  : 'border-emerald-400 bg-emerald-50/75'
+                  : 'border-emerald-300 bg-emerald-50/60'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -326,9 +291,9 @@ export default function SpotPanel(p: PanelProps) {
                   className={`h-4 w-4 shrink-0 ${pidBad ? 'text-red-700' : p.pair.state === 'NOTE' ? 'text-amber-800' : 'text-emerald-700'}`}
                   aria-hidden
                 />
-                <span className="text-xs font-bold tracking-wide text-slate-800 uppercase">Đối chiếu P&amp;ID</span>
+                <span className="text-xs font-bold text-slate-800">Đối chiếu P&amp;ID</span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-xs font-bold ${
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
                     pidBad
                       ? 'bg-red-700 text-white'
                       : p.pair.state === 'NOTE'
@@ -342,19 +307,19 @@ export default function SpotPanel(p: PanelProps) {
               <button
                 type="button"
                 onClick={p.onCompare}
-                className="flex h-8 items-center gap-1 rounded-lg border border-slate-700 bg-white px-2.5 text-xs font-bold text-slate-900"
+                className="flex h-8 items-center gap-1 rounded-lg border border-slate-700 bg-white px-2 text-xs font-bold text-slate-900"
               >
                 So 2 bản vẽ <ChevronRight className="h-3.5 w-3.5" aria-hidden />
               </button>
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs">
-              <div className={`rounded-lg border px-2 py-1 ${p.pair.isoText ? 'border-sky-300 bg-sky-50' : 'border-red-300 bg-white'}`}>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-xs">
+              <div className={`rounded border px-2 py-1 ${p.pair.isoText ? 'border-sky-200 bg-white' : 'border-red-300 bg-white'}`}>
                 <span className="block text-[10px] font-bold text-sky-900 uppercase">ISO ghi</span>
                 <span className={`font-bold break-words ${p.pair.isoText ? 'text-slate-950' : 'text-red-700'}`}>
                   {p.pair.isoText || 'Không vẽ trên ISO'}
                 </span>
               </div>
-              <div className={`rounded-lg border px-2 py-1 ${p.pair.pidText ? 'border-emerald-300 bg-emerald-50/70' : 'border-red-300 bg-white'}`}>
+              <div className={`rounded border px-2 py-1 ${p.pair.pidText ? 'border-emerald-200 bg-white' : 'border-red-300 bg-white'}`}>
                 <span className="block text-[10px] font-bold text-emerald-900 uppercase">P&amp;ID ghi</span>
                 <span className={`font-bold break-words ${p.pair.pidText ? 'text-slate-950' : 'text-red-700'}`}>
                   {p.pair.pidText || 'Không có trên P&ID'}
@@ -362,7 +327,7 @@ export default function SpotPanel(p: PanelProps) {
               </div>
             </div>
             {p.pair.why && (
-              <p className={`mt-1.5 text-xs font-bold ${pidBad ? 'text-red-900' : p.pair.state === 'NOTE' ? 'text-amber-950' : 'text-slate-700'}`}>
+              <p className={`mt-1 text-xs font-bold ${pidBad ? 'text-red-900' : p.pair.state === 'NOTE' ? 'text-amber-950' : 'text-slate-700'}`}>
                 {p.pair.why}
               </p>
             )}
@@ -377,14 +342,14 @@ export default function SpotPanel(p: PanelProps) {
               type="button"
               onClick={() => p.onFinding(f)}
               data-testid="spot-finding"
-              className={`mx-3 mt-2 flex w-[calc(100%-1.5rem)] items-start gap-2 rounded-lg border p-2.5 text-left text-sm ${
+              className={`mx-3 mt-2 flex w-[calc(100%-1.5rem)] items-start gap-2 rounded-lg border p-2 text-left text-sm ${
                 f.level === 'ERROR' ? 'border-red-300 bg-red-50 text-red-950' : 'border-amber-300 bg-amber-50 text-amber-950'
               }`}
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block font-bold">{f.title.replace(/^\d{5}-\d{2}: /, '')}</span>
-                {f.detail && <span className="block break-words">{f.detail}</span>}
+                {f.detail && <span className="block break-words text-xs">{f.detail}</span>}
               </span>
               {(f.pair || f.otherPage) && <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />}
             </button>
@@ -397,27 +362,31 @@ export default function SpotPanel(p: PanelProps) {
         )}
         {spot.kind === 'SPOOL' && spot.lines[0] && <SpoolSequence sheet={sheet} seq={spot.lines[0]} />}
 
-        {hasBomDetails && (
-          <div className="mt-2 flex items-center justify-between border-y border-slate-200 bg-slate-50 px-3 py-1.5">
-            <span className="text-xs font-bold text-slate-700 uppercase">Hạng mục kiểm &amp; BOM gốc ISO</span>
+        {/* Tiêu đề mục kiểm + nút mở/thu gọn toàn bộ mô tả gốc */}
+        <div className="mt-2 flex items-center justify-between border-y border-slate-200 bg-slate-50 px-3 py-1.5">
+          <span className="text-xs font-bold text-slate-800">
+            Kiểm theo {phase === 'P02' ? 'P02-A' : 'P05-A'} ({done}/{rows.length})
+          </span>
+          {hasBomDetails && (
             <button
               type="button"
               data-testid="toggle-bom-raw"
-              onClick={() => setShowBomRaw((v) => !v)}
-              className="flex h-8 items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 text-xs font-bold text-sky-900"
+              onClick={() => setExpandAllBom((v) => !v)}
+              className="flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-xs font-bold text-sky-900"
             >
-              {showBomRaw ? <ChevronUp className="h-3.5 w-3.5" aria-hidden /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden />}
-              {showBomRaw ? 'Thu gọn BOM gốc' : 'Hiện BOM gốc & Item code'}
+              {expandAllBom ? <ChevronUp className="h-3.5 w-3.5" aria-hidden /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden />}
+              {expandAllBom ? 'Thu gọn mô tả gốc' : 'Mở hết mô tả gốc'}
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
-        <ul className="mt-1 divide-y divide-slate-200 border-b border-slate-200" data-testid="rows">
+        <ul className="divide-y divide-slate-200 border-b border-slate-200" data-testid="rows">
           {rows.map((r) => (
-            <Row key={r.key} row={r} phase={phase} mark={mark} showBom={showBomRaw} onSet={(v) => p.onRow(r, v)} onFail={() => p.onFail(r)} />
+            <Row key={r.key} row={r} phase={phase} mark={mark} expandAll={expandAllBom} onSet={(v) => p.onRow(r, v)} onFail={() => p.onFail(r)} />
           ))}
         </ul>
 
+        {/* Link tài liệu kỹ thuật: 50010-00 (Mặt bích) & SupportDocs 00003-00 / SP-xx / SPS / Schedule */}
         <div className="px-3">
           {facts && (
             <button
@@ -468,32 +437,75 @@ export default function SpotPanel(p: PanelProps) {
             defaultValue={mark?.note ?? ''}
             onBlur={(e) => e.target.value !== (mark?.note ?? '') && p.onNote(e.target.value)}
             rows={1}
-            className="mt-1 min-h-12 w-full rounded-lg border border-slate-400 p-2.5 text-base"
+            className="mt-1 min-h-11 w-full rounded-lg border border-slate-400 p-2 text-sm"
           />
           {mark && (
-            <p className="mt-1 text-sm text-slate-700">
+            <p className="mt-1 text-xs text-slate-600">
               {mark.bulk ? 'Xác nhận theo nhóm' : 'Kiểm từng vị trí'}, {mark.by || 'chưa ghi tên'}, {new Date(mark.at).toLocaleString('vi-VN')}
             </p>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-slate-300 bg-slate-50 px-2 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))]">
-        <button type="button" onClick={() => p.onStep(-1)} aria-label="Vị trí trước" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white">
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        {bad && !p.hasPunch ? (
-          <button type="button" onClick={() => p.onFail()} className="h-12 min-w-0 flex-1 rounded-xl bg-red-700 px-2 text-base font-bold text-white">
-            Lập punch cho lỗi này
+      {/* Vùng ngón cái 1 tay ở đáy: hàng nút thao tác nhanh + nút bước tới/đạt hết */}
+      <div className="border-t border-slate-300 bg-slate-50 px-2 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))]">
+        <div className="mb-1.5 flex gap-1.5" data-testid="spot-tools">
+          <button type="button" onClick={() => p.onFail()} className={`${TOOL} border-red-700 bg-white text-red-900`}>
+            <TriangleAlert className="h-4 w-4" aria-hidden /> Lập punch
           </button>
-        ) : (
-          <button type="button" onClick={p.onPassRest} className="h-12 min-w-0 flex-1 rounded-xl bg-emerald-700 px-2 text-base leading-tight font-bold text-white">
-            {done === rows.length ? `Tiếp theo (${p.index + 1}/${p.count})` : done ? 'Còn lại đạt, sang tiếp' : 'Đạt hết, sang tiếp'}
+          <label className={`${TOOL} cursor-pointer border-slate-400 bg-white text-slate-800`}>
+            <Camera className="h-4 w-4" aria-hidden /> Ảnh
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              data-testid="spot-photo"
+              className="absolute inset-0 opacity-0"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) p.onPhoto(f);
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={p.onCompare}
+            className={`${TOOL} ${
+              pidBad
+                ? 'border-red-600 bg-red-50 text-red-900'
+                : p.pair
+                  ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
+                  : 'border-slate-400 bg-white text-slate-800'
+            }`}
+          >
+            {pidBad && <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-red-600" aria-hidden />}
+            <GitCompareArrows className="h-4 w-4" aria-hidden /> P&amp;ID
           </button>
-        )}
-        <button type="button" onClick={() => p.onStep(1)} aria-label="Vị trí sau" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white">
-          <ChevronRight className="h-6 w-6" />
-        </button>
+          {p.canMap3d && (
+            <button type="button" onClick={p.onMap3d} className={`${TOOL} border-sky-600 bg-sky-50 text-sky-950`}>
+              <Cube className="h-4 w-4" aria-hidden /> Map 3D
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => p.onStep(-1)} aria-label="Vị trí trước" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white">
+            <ChevronLeft className="h-6 w-6" />
+          </button>
+          {bad && !p.hasPunch ? (
+            <button type="button" onClick={() => p.onFail()} className="h-12 min-w-0 flex-1 rounded-xl bg-red-700 px-2 text-base font-bold text-white">
+              Lập punch cho lỗi này
+            </button>
+          ) : (
+            <button type="button" onClick={p.onPassRest} className="h-12 min-w-0 flex-1 rounded-xl bg-emerald-700 px-2 text-base leading-tight font-bold text-white">
+              {done === rows.length ? `Tiếp theo (${p.index + 1}/${p.count})` : done ? 'Còn lại đạt, sang tiếp' : 'Đạt hết, sang tiếp'}
+            </button>
+          )}
+          <button type="button" onClick={() => p.onStep(1)} aria-label="Vị trí sau" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white">
+            <ChevronRight className="h-6 w-6" />
+          </button>
+        </div>
       </div>
     </div>
   );
