@@ -7,14 +7,15 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    "public/pdfjs/**",
+    "public/sw.js",
+    "scripts/sw.template.js",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
-    "public/pdf.worker.min.mjs",
-    "public/sw.js",
-    "public/block-b-qc-standalone.html",
+    "public/map3d-bridge.html",
   ]),
 ]);
 

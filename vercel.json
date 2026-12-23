@@ -33,15 +33,19 @@
       ]
     },
     {
-      "source": "/block-b-qc-standalone.html",
+      "source": "/(.*)",
       "headers": [
         {
-          "key": "Content-Type",
-          "value": "text/html; charset=utf-8"
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         },
         {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"BlockB_QC_Copilot_Standalone.html\""
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     }

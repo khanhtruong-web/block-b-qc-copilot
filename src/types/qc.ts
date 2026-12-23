@@ -63,38 +63,12 @@ export interface PidSummary {
   title: string;
   sourcePage: number;
   mocRefs: string[];
-  lockingValves: { tag: string; state: 'CSO' | 'CSC' | 'LO' | 'LC' | 'NC' | 'NO' }[];
+  /** x, y: tâm chữ tag trên trang P&ID (point, gốc trên-trái) */
+  lockingValves: { tag: string; state: 'CSO' | 'CSC' | 'LO' | 'LC' | 'NC' | 'NO'; x?: number; y?: number }[];
   delugeValves: string[];
   safetyReliefValves: string[];
   notesHighlights: string[];
   redMarkupHints: string[];
-}
-
-export interface IsoMaterialItem {
-  ptNo: string;
-  category:
-    | 'PIPE'
-    | 'FITTINGS'
-    | 'FLANGES'
-    | 'GASKETS'
-    | 'BOLTS'
-    | 'VALVES'
-    | 'INSTRUMENTS'
-    | 'SUPPORTS'
-    | 'OTHER';
-  description: string;
-  nsInch: string;
-  itemCode: string;
-  qty: string;
-  isGre: boolean;
-  greSeries?: '2420' | '2000M' | '2000M-FP-PP-G' | '2000M-FP-PP-B' | null;
-  isCuNi: boolean;
-  isFlatRingGasket: boolean;
-  isSpiralWoundRf: boolean;
-  isBlindFlange: boolean;
-  isSpectacleOrSpade: boolean;
-  isRemoveDuringTest: boolean;
-  supportCode?: string;
 }
 
 export interface IsoDrawingSummary {
@@ -106,7 +80,6 @@ export interface IsoDrawingSummary {
   testPressureBarg: number | null;
   paintingCode: string;
   sourcePage: number;
-  materials: IsoMaterialItem[];
   supportTags: string[];
   valveTags: {
     tag: string;
@@ -244,6 +217,8 @@ export interface TestPackData {
   isos: IsoDrawingSummary[];
   flanges: FlangeJointRecord[];
   supports: PipeSupportRecord[];
+  /** trang có bản vẽ / bảng kê của từng support tag */
+  supportPages?: Record<string, number>;
   traps: JuniorTrapAlert[];
   aiAnalysis?: AiAnalysisResult;
 }
@@ -323,6 +298,7 @@ export interface PunchItem {
   status: 'OPEN' | 'CLOSED';
   createdBy: string;
   createdAt: string;
+  closedAt?: string;
 }
 
 export interface A12CoatingRecord {
@@ -347,6 +323,24 @@ export interface A12CoatingRecord {
   updatedAt: string;
 }
 
+export type Map3DTargetKind = 'pack' | 'spool' | 'iso' | 'line' | 'sup' | 'tag';
+
+export interface Map3DTarget {
+  kind: Map3DTargetKind;
+  code: string;
+  label?: string;
+  isoDrawing?: string;
+  lineNo?: string;
+}
+
+export interface PidExplorerTarget {
+  tp?: string;
+  subsys?: string;
+  dwg?: string;
+  eq?: string;
+  mode?: 'both' | 'hydro' | 'subsys';
+}
+
 export interface AppSettings {
   inspectorName: string;
   companyName: string;
@@ -354,4 +348,5 @@ export interface AppSettings {
   geminiModel: string;
   map3dBaseUrl: string;
   opsFindingsUrl: string;
+  pidExplorerUrl: string;
 }

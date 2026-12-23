@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Block B Piping QC Copilot (P02-A & P05-A)',
-  description:
-    'Mobile PWA hỗ trợ QC Piping Inspector kiểm tra Line Check P02-A, Re-Instatement P05-A, Bolt Torque, Pipe Supports, OPS Findings & GRE A12 Fire Protection cho dự án Vietnam Block B CPP Topside.',
+  title: 'Block B Piping QC – P02-A, P05-A',
+  description: 'Kiểm line check P02-A và reinstatement P05-A bằng cách bấm trên bản vẽ ISO.',
+  robots: { index: false, follow: false },
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -26,6 +26,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
+  viewportFit: 'cover',
   themeColor: '#0F172A',
 };
 
@@ -36,7 +37,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi" className="h-full">
-      <body className="min-h-full bg-[#F1F5F9] text-[#0F172A] antialiased">
+      <body className="min-h-full bg-slate-100 text-slate-950 antialiased">
         {children}
       </body>
     </html>

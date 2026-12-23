@@ -36,7 +36,7 @@ export default function OpsFindingsDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/80 backdrop-blur-xs">
+    <div className="fixed inset-0 z-[70] flex flex-col bg-slate-950/80 backdrop-blur-xs">
       <div className="mt-6 flex flex-1 flex-col overflow-hidden rounded-t-2xl border-t-4 border-amber-400 bg-white shadow-2xl">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-3 py-2.5 text-white">

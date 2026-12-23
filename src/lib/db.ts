@@ -1,3 +1,5 @@
+import type { Phase, Verdict } from '@/lib/iso-checks';
+import type { IsoSheet } from '@/lib/iso-parser';
 import {
   A12CoatingRecord,
   AppSettings,
@@ -7,7 +9,7 @@ import {
 } from '@/types/qc';
 
 const DB_NAME = 'block_b_qc_copilot_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORES = {
   PACKS: 'test_packs',
@@ -15,17 +17,21 @@ const STORES = {
   CHECKS: 'check_states',
   PUNCHES: 'punch_items',
   A12: 'a12_coatings',
+  SHEETS: 'iso_sheets',
+  IMAGES: 'page_images',
+  MARKS: 'iso_marks',
 } as const;
 
 const SETTINGS_KEY = 'block_b_qc_settings_v1';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  inspectorName: 'QC Piping Inspector',
-  companyName: 'PTSC - McDermott (MPC)',
+  inspectorName: '',
+  companyName: 'PQPOC (COMPANY)',
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash',
   map3dBaseUrl: 'https://bb1-3d-piping.vercel.app/',
   opsFindingsUrl: 'https://ops-findings-app.vercel.app/?tab=summary',
+  pidExplorerUrl: 'https://vubadien1983-droid.github.io/cppt-pid-explorer/',
 };
 
 export function loadSettings(): AppSettings {
@@ -48,34 +54,48 @@ export function saveSettings(settings: AppSettings): void {
   }
 }
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+/** Mở một lần rồi dùng lại: mở IndexedDB nhiều lần là thao tác chậm nhất trên điện thoại */
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB unavailable'));
+      reject(new Error('Trình duyệt không hỗ trợ lưu offline (IndexedDB)'));
       return;
     }
     const req = window.indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORES.PACKS)) {
-        db.createObjectStore(STORES.PACKS, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(STORES.PDF_BLOBS)) {
-        db.createObjectStore(STORES.PDF_BLOBS, { keyPath: 'packId' });
-      }
-      if (!db.objectStoreNames.contains(STORES.CHECKS)) {
-        db.createObjectStore(STORES.CHECKS, { keyPath: 'packId' });
-      }
-      if (!db.objectStoreNames.contains(STORES.PUNCHES)) {
-        db.createObjectStore(STORES.PUNCHES, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(STORES.A12)) {
-        db.createObjectStore(STORES.A12, { keyPath: 'id' });
-      }
+      const make = (name: string, keyPath: string, byPack = false) => {
+        if (db.objectStoreNames.contains(name)) return;
+        const st = db.createObjectStore(name, { keyPath });
+        if (byPack) st.createIndex('packId', 'packId');
+      };
+      make(STORES.PACKS, 'id');
+      make(STORES.PDF_BLOBS, 'packId');
+      make(STORES.CHECKS, 'packId');
+      make(STORES.PUNCHES, 'id');
+      make(STORES.A12, 'id');
+      make(STORES.SHEETS, 'key', true);
+      make(STORES.IMAGES, 'key', true);
+      make(STORES.MARKS, 'key', true);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('Hãy đóng các tab khác đang mở app rồi thử lại'));
   });
+  dbPromise.catch(() => {
+    dbPromise = null;
+  });
+  return dbPromise;
 }
 
 async function withStore<T>(
@@ -86,10 +106,36 @@ async function withStore<T>(
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, mode);
-    const store = tx.objectStore(storeName);
-    const req = fn(store);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    const req = fn(tx.objectStore(storeName));
+    // Ghi xong mới báo thành công, tránh mất dữ liệu khi máy tắt đột ngột
+    if (mode === 'readwrite') tx.oncomplete = () => resolve(req.result);
+    else req.onsuccess = () => resolve(req.result);
+    tx.onerror = () => reject(tx.error ?? req.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Bộ nhớ điện thoại đã đầy'));
+  });
+}
+
+async function putMany(storeName: string, rows: unknown[]): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const st = tx.objectStore(storeName);
+    rows.forEach((r) => st.put(r));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Bộ nhớ điện thoại đã đầy'));
+  });
+}
+
+async function deleteByPack(storeName: string, packId: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const st = tx.objectStore(storeName);
+    const req = st.index('packId').getAllKeys(packId);
+    req.onsuccess = () => req.result.forEach((k) => st.delete(k));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
   });
 }
 
@@ -98,53 +144,152 @@ export async function saveTestPack(pack: TestPackData): Promise<void> {
 }
 
 export async function getAllTestPacks(): Promise<TestPackData[]> {
-  try {
-    return await withStore<TestPackData[]>(STORES.PACKS, 'readonly', (s) => s.getAll());
-  } catch {
-    return [];
-  }
+  return withStore<TestPackData[]>(STORES.PACKS, 'readonly', (s) => s.getAll());
 }
 
+/** Xoá gói cùng bản vẽ. Kết quả kiểm (marks, checks, punch) xoá theo để không lẫn với lần nạp sau */
 export async function deleteTestPack(packId: string): Promise<void> {
   await withStore(STORES.PACKS, 'readwrite', (s) => s.delete(packId));
   await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(packId));
+  await withStore(STORES.CHECKS, 'readwrite', (s) => s.delete(packId));
+  for (const x of await getAllPunchItems()) if (x.packId === packId) await deletePunchItem(x.id);
+  await Promise.all([STORES.SHEETS, STORES.IMAGES, STORES.MARKS].map((n) => deleteByPack(n, packId)));
 }
 
-export async function savePdfBuffer(packId: string, buffer: ArrayBuffer): Promise<void> {
-  await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.put({ packId, buffer }));
+export async function savePdf(packId: string, blob: Blob): Promise<void> {
+  await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.put({ packId, blob }));
 }
 
-export async function getPdfBuffer(packId: string): Promise<ArrayBuffer | null> {
-  try {
-    const row = await withStore<{ packId: string; buffer: ArrayBuffer } | undefined>(
-      STORES.PDF_BLOBS,
-      'readonly',
-      (s) => s.get(packId)
-    );
-    return row?.buffer ?? null;
-  } catch {
-    return null;
-  }
+export async function getPdf(packId: string): Promise<Blob | null> {
+  const row = await withStore<{ blob?: Blob; buffer?: ArrayBuffer } | undefined>(STORES.PDF_BLOBS, 'readonly', (s) => s.get(packId));
+  if (row?.blob) return row.blob;
+  return row?.buffer ? new Blob([row.buffer], { type: 'application/pdf' }) : null;
 }
 
-export async function saveCheckStates(
-  packId: string,
-  states: Record<string, CheckItemState>
-): Promise<void> {
-  await withStore(STORES.CHECKS, 'readwrite', (s) => s.put({ packId, states }));
+export async function deletePdf(packId: string): Promise<void> {
+  await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(packId));
+}
+
+export async function listPdfIds(): Promise<string[]> {
+  return (await withStore<IDBValidKey[]>(STORES.PDF_BLOBS, 'readonly', (s) => s.getAllKeys())).map(String);
+}
+
+/* ---------------- Tờ ISO đã bóc ---------------- */
+
+const pageKey = (packId: string, page: number) => `${packId}|${String(page).padStart(4, '0')}`;
+
+export async function saveSheets(packId: string, sheets: IsoSheet[]): Promise<void> {
+  await putMany(STORES.SHEETS, sheets.map((sheet) => ({ key: pageKey(packId, sheet.page), packId, sheet })));
+}
+
+export async function replaceSheets(packId: string, sheets: IsoSheet[]): Promise<void> {
+  await deleteByPack(STORES.SHEETS, packId);
+  await deleteByPack(STORES.IMAGES, packId);
+  await saveSheets(packId, sheets);
+}
+
+export async function getSheets(packId: string): Promise<IsoSheet[]> {
+  const rows = await withStore<{ sheet: IsoSheet }[]>(STORES.SHEETS, 'readonly', (s) => s.index('packId').getAll(packId));
+  return rows.map((r) => r.sheet).sort((a, b) => a.page - b.page);
+}
+
+/* ---------------- Ảnh trang đã dựng ---------------- */
+
+export interface PageImage {
+  packId: string;
+  page: number;
+  w: number;
+  h: number;
+  blob: Blob;
+}
+
+export async function saveImage(img: PageImage): Promise<void> {
+  await withStore(STORES.IMAGES, 'readwrite', (s) => s.put({ key: pageKey(img.packId, img.page), ...img }));
+}
+
+export async function getImage(packId: string, page: number): Promise<PageImage | null> {
+  return (await withStore<PageImage | undefined>(STORES.IMAGES, 'readonly', (s) => s.get(pageKey(packId, page)))) ?? null;
+}
+
+export async function listImagePages(packId: string): Promise<number[]> {
+  const keys = await withStore<IDBValidKey[]>(STORES.IMAGES, 'readonly', (s) => s.index('packId').getAllKeys(packId));
+  return keys.map((k) => Number(String(k).split('|').pop()));
+}
+
+/* ---------------- Kết quả đối chiếu tại từng vị trí ISO ---------------- */
+
+export interface SpotMark {
+  /** id mục kiểm → kết quả */
+  c: Record<string, Verdict>;
+  note?: string;
+  by: string;
+  at: string;
+  /** true khi xác nhận theo nhóm, không mở từng vị trí */
+  bulk?: boolean;
+}
+
+export interface IsoMarks {
+  key: string;
+  packId: string;
+  iso: string;
+  P02: Record<string, SpotMark>;
+  P05: Record<string, SpotMark>;
+}
+
+export function emptyMarks(packId: string, iso: string): IsoMarks {
+  return { key: `${packId}|${iso}`, packId, iso, P02: {}, P05: {} };
+}
+
+export async function saveMarks(m: IsoMarks): Promise<void> {
+  await withStore(STORES.MARKS, 'readwrite', (s) => s.put(m));
+}
+
+export async function getMarks(packId: string): Promise<Record<string, IsoMarks>> {
+  const rows = await withStore<IsoMarks[]>(STORES.MARKS, 'readonly', (s) => s.index('packId').getAll(packId));
+  return Object.fromEntries(rows.map((r) => [r.iso, r]));
+}
+
+export type { Phase };
+
+/* ---------------- Checksheet ---------------- */
+
+/** Bản app đầu tiên đánh sai số mục so với form ITR. Chuyển kết quả đã tick sang đúng mục. */
+const CLAUSE_FIX: Record<string, string> = {
+  'P02A-1.05': 'P02A-2.05',
+  'P02A-2.05': 'P02A-1.05',
+  'P05A-2.01': 'P05A-2.07',
+  'P05A-2.02': 'P05A-2.08',
+  'P05A-2.03': 'P05A-2.09',
+  'P05A-2.04': 'P05A-2.10',
+  'P05A-2.05': 'P05A-2.11',
+  'P05A-2.06': 'P05A-2.01',
+  'P05A-2.07': 'P05A-2.02',
+  'P05A-2.08': 'P05A-2.03',
+  'P05A-2.09': 'P05A-2.04',
+  'P05A-2.10': 'P05A-2.05',
+  'P05A-2.11': 'P05A-2.06',
+};
+
+export function fixClauseIds(states: Record<string, CheckItemState>): Record<string, CheckItemState> {
+  return Object.fromEntries(
+    Object.values(states).map((st) => {
+      const id = CLAUSE_FIX[st.clauseId] ?? st.clauseId;
+      return [id, { ...st, clauseId: id }];
+    })
+  );
+}
+
+export async function saveCheckStates(packId: string, states: Record<string, CheckItemState>): Promise<void> {
+  await withStore(STORES.CHECKS, 'readwrite', (s) => s.put({ packId, states, v: 2 }));
 }
 
 export async function getCheckStates(packId: string): Promise<Record<string, CheckItemState>> {
-  try {
-    const row = await withStore<{ packId: string; states: Record<string, CheckItemState> } | undefined>(
-      STORES.CHECKS,
-      'readonly',
-      (s) => s.get(packId)
-    );
-    return row?.states ?? {};
-  } catch {
-    return {};
-  }
+  const row = await withStore<{ states: Record<string, CheckItemState>; v?: number } | undefined>(STORES.CHECKS, 'readonly', (s) => s.get(packId));
+  if (!row) return {};
+  if (row.v === 2) return row.states;
+  const fixed = fixClauseIds(row.states);
+  await saveCheckStates(packId, fixed);
+  return fixed;
 }
 
 export async function savePunchItem(item: PunchItem): Promise<void> {
@@ -152,11 +297,7 @@ export async function savePunchItem(item: PunchItem): Promise<void> {
 }
 
 export async function getAllPunchItems(): Promise<PunchItem[]> {
-  try {
-    return await withStore<PunchItem[]>(STORES.PUNCHES, 'readonly', (s) => s.getAll());
-  } catch {
-    return [];
-  }
+  return withStore<PunchItem[]>(STORES.PUNCHES, 'readonly', (s) => s.getAll());
 }
 
 export async function deletePunchItem(id: string): Promise<void> {
@@ -168,9 +309,5 @@ export async function saveA12Record(rec: A12CoatingRecord): Promise<void> {
 }
 
 export async function getAllA12Records(): Promise<A12CoatingRecord[]> {
-  try {
-    return await withStore<A12CoatingRecord[]>(STORES.A12, 'readonly', (s) => s.getAll());
-  } catch {
-    return [];
-  }
+  return withStore<A12CoatingRecord[]>(STORES.A12, 'readonly', (s) => s.getAll());
 }

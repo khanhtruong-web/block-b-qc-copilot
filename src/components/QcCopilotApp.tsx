@@ -1,754 +1,639 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Box,
-  CheckSquare,
-  ClipboardCheck,
-  ClipboardList,
-  FileCode2,
-  FileDown,
-  FolderKanban,
-  Smartphone,
-  Wifi,
-  WifiOff,
-  Wrench,
-} from 'lucide-react';
-import BoltsSupportsTab from '@/components/BoltsSupportsTab';
-import ChecksheetTab from '@/components/ChecksheetTab';
-import Map3DDrawer from '@/components/Map3DDrawer';
-import OpsFindingsDrawer from '@/components/OpsFindingsDrawer';
-import PdfPageViewerModal from '@/components/PdfPageViewerModal';
-import PunchExportTab from '@/components/PunchExportTab';
-import PunchModal from '@/components/PunchModal';
-import PwaInstallModal from '@/components/PwaInstallModal';
-import TestPackTab from '@/components/TestPackTab';
+import dynamic from 'next/dynamic';
+import { BookOpen, ClipboardCheck, FolderOpen, Route, TriangleAlert, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PackTab, { PrepState } from '@/components/PackTab';
+import type { PunchSeed } from '@/components/iso/IsoViewer';
+import { PhaseSwitch } from '@/components/ui';
+import { Finding, buildContext, crossCheck } from '@/lib/cross-check';
 import {
   DEFAULT_SETTINGS,
+  IsoMarks,
+  deletePdf,
+  deletePunchItem,
+  deleteTestPack,
   getAllA12Records,
   getAllPunchItems,
   getAllTestPacks,
   getCheckStates,
-  getPdfBuffer,
+  getMarks,
+  getPdf,
+  getSheets,
+  listImagePages,
+  listPdfIds,
   loadSettings,
+  replaceSheets,
   saveA12Record,
   saveCheckStates,
-  savePdfBuffer,
+  saveMarks,
+  savePdf,
   savePunchItem,
   saveSettings,
   saveTestPack,
-  deletePunchItem,
 } from '@/lib/db';
-import { downloadStandaloneHtmlApp } from '@/lib/html-exporter';
-import { parseTestPackPdf, renderPdfPageThumbnailJpeg } from '@/lib/pdf-parser';
-import {
-  A12CoatingRecord,
-  AiAnalysisResult,
-  AppSettings,
-  CheckItemState,
-  CheckStatus,
-  PunchItem,
-  TestPackData,
-} from '@/types/qc';
+import { EMPTY_CONTEXT, Phase, isoKey } from '@/lib/iso-checks';
+import type { IsoSheet } from '@/lib/iso-parser';
+import { closeSession } from '@/lib/pdf-session';
+import { pagesToPrepare, preparePack, settled } from '@/lib/prepare';
+import { A12CoatingRecord, AppSettings, CheckItemState, CheckStatus, Map3DTarget, PidExplorerTarget, PunchItem, TestPackData } from '@/types/qc';
 
-type NavTab = 'PACK' | 'P02A' | 'P05A' | 'BOLTS_SUPP' | 'PUNCH_EXPORT';
+const Wait = () => <p className="px-4 py-10 text-center text-sm text-slate-700">Đang mở…</p>;
+const IsoTab = dynamic(() => import('@/components/iso/IsoTab'), { loading: Wait });
+const CheckTab = dynamic(() => import('@/components/CheckTab'), { loading: Wait });
+const LookupTab = dynamic(() => import('@/components/BoltsSupportsTab'), { loading: Wait });
+const ReportTab = dynamic(() => import('@/components/ReportTab'), { loading: Wait });
+const IsoViewer = dynamic(() => import('@/components/iso/IsoViewer'));
+const PageViewer = dynamic(() => import('@/components/PageViewer'));
+const PunchModal = dynamic(() => import('@/components/PunchModal'));
+const PwaInstallModal = dynamic(() => import('@/components/PwaInstallModal'));
+const Map3DDrawer = dynamic(() => import('@/components/Map3DDrawer'));
+const PidExplorerDrawer = dynamic(() => import('@/components/PidExplorerDrawer'));
+const OpsFindingsDrawer = dynamic(() => import('@/components/OpsFindingsDrawer'));
 
-interface BeforeInstallPromptEvent extends Event {
-  readonly platforms: string[];
-  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+type Tab = 'PACK' | 'ISO' | 'CHECK' | 'LOOKUP' | 'REPORT';
+
+/** Mỗi lớp phủ là một bước trong lịch sử, nên nút Back của Android đóng đúng lớp trên cùng */
+type Layer =
+  | { t: 'iso'; iso: string; spot?: string; n: number }
+  | { t: 'page'; page: number; query?: string }
+  | { t: 'punch'; seed: PunchSeed }
+  | { t: 'map3d'; target: Map3DTarget }
+  | { t: 'pid'; target: PidExplorerTarget }
+  | { t: 'ops'; code: string }
+  | { t: 'install' };
+
+interface InstallPrompt extends Event {
   prompt(): Promise<void>;
+  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+const TABS: { id: Tab; label: string; icon: typeof Route }[] = [
+  { id: 'PACK', label: 'Gói', icon: FolderOpen },
+  { id: 'ISO', label: 'ISO', icon: Route },
+  { id: 'CHECK', label: 'Checklist', icon: ClipboardCheck },
+  { id: 'LOOKUP', label: 'Tra cứu', icon: BookOpen },
+  { id: 'REPORT', label: 'Punch', icon: TriangleAlert },
+];
+
+const UI_KEY = 'block_b_qc_ui_v2';
+const errorText = (e: unknown) => (e instanceof Error ? e.message : 'lỗi không rõ');
+
+function readUi(): { packId?: string; phase?: Phase } {
+  try {
+    return JSON.parse(localStorage.getItem(UI_KEY) ?? '{}') as { packId?: string; phase?: Phase };
+  } catch {
+    return {};
+  }
+}
+
+function writeUi(patch: { packId?: string; phase?: Phase }): void {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify({ ...readUi(), ...patch }));
+  } catch {
+    // chỉ là tiện ích nhớ chỗ, không lưu được cũng không sao
+  }
 }
 
 export default function QcCopilotApp() {
-  const [activeTab, setActiveTab] = useState<NavTab>('PACK');
+  const [booted, setBooted] = useState(false);
+  const [tab, setTab] = useState<Tab>('PACK');
+  const [phase, setPhaseState] = useState<Phase>('P02');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
-  const [isOnline, setIsOnline] = useState(true);
+  const [online, setOnline] = useState(true);
+  const [installed, setInstalled] = useState(true);
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
+  const [update, setUpdate] = useState<ServiceWorker | null>(null);
+  const [toast, setToast] = useState('');
 
-  const [savedPacks, setSavedPacks] = useState<TestPackData[]>([]);
-  const [activePack, setActivePack] = useState<TestPackData | null>(null);
-  const [pdfBuffer, setPdfBuffer] = useState<ArrayBuffer | null>(null);
-  const [checkStates, setCheckStates] = useState<Record<string, CheckItemState>>({});
-  const [allPunches, setAllPunches] = useState<PunchItem[]>([]);
-  const [allA12, setAllA12] = useState<A12CoatingRecord[]>([]);
+  const [packs, setPacks] = useState<TestPackData[]>([]);
+  const [pdfIds, setPdfIds] = useState<string[]>([]);
+  const [active, setActive] = useState<TestPackData | null>(null);
+  const [sheets, setSheets] = useState<IsoSheet[]>([]);
+  const [marks, setMarks] = useState<Record<string, IsoMarks>>({});
+  const [checks, setChecks] = useState<Record<string, CheckItemState>>({});
+  const [punches, setPunches] = useState<PunchItem[]>([]);
+  const [a12, setA12] = useState<A12CoatingRecord[]>([]);
 
-  // Upload & AI states
-  const [uploadBusy, setUploadBusy] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadStatus, setUploadStatus] = useState('');
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ pct: number; text: string } | null>(null);
+  const [message, setMessage] = useState('');
+  const [prep, setPrep] = useState<PrepState | null>(null);
+  const [layers, setLayers] = useState<Layer[]>([]);
+  const serial = useRef(0);
+  const reparsed = useRef(new Set<string>());
 
-  // PWA install states
-  const [deferredInstallPrompt, setDeferredInstallPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
-  const [isStandalone, setIsStandalone] = useState(false);
-  const [pwaModalOpen, setPwaModalOpen] = useState(false);
+  const ctx = useMemo(() => (active ? buildContext(active) : EMPTY_CONTEXT), [active]);
+  const findings = useMemo(() => (active && sheets.length ? crossCheck(active, sheets) : []), [active, sheets]);
+  const mine = useMemo(() => punches.filter((p) => p.packId === active?.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [punches, active]);
+  const report = useMemo(
+    () => (active ? { pack: active, sheets, ctx, marks, checks, punches: mine, findings, settings } : null),
+    [active, sheets, ctx, marks, checks, mine, findings, settings]
+  );
 
-  // Modals & Drawers
-  const [pdfViewer, setPdfViewer] = useState<{ open: boolean; page: number; query?: string }>({
-    open: false,
-    page: 1,
-    query: '',
-  });
-  const [map3d, setMap3d] = useState<{ open: boolean; code: string }>({
-    open: false,
-    code: '',
-  });
-  const [opsDrawer, setOpsDrawer] = useState<{ open: boolean; code: string }>({
-    open: false,
-    code: '',
-  });
-  const [punchModal, setPunchModal] = useState<{
-    open: boolean;
-    initialData?: {
-      clauseId?: string;
-      isoDrawing?: string;
-      lineNo?: string;
-      tagNo?: string;
-      sourcePage?: number;
-      discipline?: PunchItem['discipline'];
-      title?: string;
-      specRef?: string;
-    };
-  }>({ open: false });
+  /* ---------- Lớp phủ ---------- */
+  const push = (l: Layer) => {
+    history.pushState({ qc: layers.length + 1 }, '');
+    setLayers((s) => [...s, l]);
+  };
+  const swap = (l: Layer) => setLayers((s) => [...s.slice(0, -1), l]);
+  const back = useCallback(() => history.back(), []);
+  const openIso = (iso: string, spot?: string) => push({ t: 'iso', iso, spot, n: ++serial.current });
 
-  // Register Service Worker, PWA install listener & online status
-  useEffect(() => {
-    Promise.resolve().then(() => {
-      setSettings(loadSettings());
-      setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
-      const standaloneMatch =
-        window.matchMedia?.('(display-mode: standalone)')?.matches ||
-        Boolean((navigator as unknown as { standalone?: boolean }).standalone);
-      setIsStandalone(standaloneMatch);
-    });
+  /* ---------- Gói ---------- */
+  const activate = useCallback(async (pack: TestPackData) => {
+    const [s, m, c] = await Promise.all([getSheets(pack.id), getMarks(pack.id), getCheckStates(pack.id)]);
+    setPrep(null);
+    setSheets(s);
+    setMarks(m);
+    setChecks(c);
+    setActive(pack);
+    writeUi({ packId: pack.id });
+    return s.length;
+  }, []);
 
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    const onBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    const onAppInstalled = () => {
-      setIsStandalone(true);
-      setDeferredInstallPrompt(null);
-      setPwaModalOpen(false);
-    };
+  const importPdfs = useCallback(
+    async (files: File[]) => {
+      if (!files.length) return;
+      setBusy({ pct: 1, text: files[0].name });
+      setMessage('');
+      navigator.storage?.persist?.().catch(() => false);
+      const notes: string[] = [];
+      let last: TestPackData | null = null;
+      try {
+        const { parseTestPackPdf } = await import('@/lib/pdf-parser');
+        await settled();
+        for (const [i, file] of files.entries()) {
+          try {
+            const { pack, sheets: found } = await parseTestPackPdf(file, file.name, (pct, text) =>
+              setBusy({ pct: Math.max(1, Math.round(((i + pct / 100) / files.length) * 100)), text: files.length > 1 ? `${i + 1}/${files.length} ${file.name}: ${text}` : text })
+            );
+            if (!found.length) {
+              notes.push(`${file.name}: không tìm thấy tờ ISO nào có lớp chữ. Có thể đây là bản scan hoặc không phải gói test pack.`);
+              continue;
+            }
+            const old = (await getAllTestPacks()).find((p) => p.id === pack.id);
+            const before = old ? new Map((await getSheets(pack.id)).map((s) => [s.isoDrawing, s.rev])) : null;
+            const next = old?.aiAnalysis ? { ...pack, aiAnalysis: old.aiAnalysis } : pack;
+            closeSession();
+            setBusy({ pct: Math.round(((i + 0.96) / files.length) * 100), text: 'Đang lưu vào máy' });
+            await savePdf(pack.id, file);
+            await saveTestPack(next);
+            await replaceSheets(pack.id, found);
+            const moved = before ? found.filter((s) => before.has(s.isoDrawing) && before.get(s.isoDrawing) !== s.rev) : [];
+            if (moved.length) notes.push(`ISO đã đổi Rev, cần kiểm lại: ${moved.map((s) => `${isoKey(s.isoDrawing)} (${before!.get(s.isoDrawing)} → ${s.rev})`).join(', ')}.`);
+            last = next;
+          } catch (e) {
+            notes.push(`${file.name}: ${errorText(e)}`);
+          }
+        }
+        setPacks(await getAllTestPacks());
+        setPdfIds(await listPdfIds());
+        if (last) await activate(last);
+      } catch (e) {
+        notes.push(`Không nạp được: ${errorText(e)}`);
+      } finally {
+        setMessage(notes.join('\n'));
+        setBusy(null);
+      }
+    },
+    [activate]
+  );
 
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
-    window.addEventListener('appinstalled', onAppInstalled);
+  const select = useCallback(
+    async (pack: TestPackData) => {
+      const n = await activate(pack);
+      if (n || reparsed.current.has(pack.id)) return;
+      // Gói do bản app trước lưu: chưa có dữ liệu chạm trên ISO nhưng còn PDF thì tự đọc lại
+      reparsed.current.add(pack.id);
+      const blob = await getPdf(pack.id);
+      if (blob) await importPdfs([new File([blob], pack.fileName || `${pack.cover.testPackNo}.pdf`)]);
+      else setMessage('Gói này do bản app cũ lưu, chưa có dữ liệu để bấm trên ISO. Hãy nạp lại file PDF, các mục đã tick vẫn giữ.');
+    },
+    [activate, importPdfs]
+  );
 
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  const importPackage = async (file: File) => {
+    setBusy({ pct: 30, text: file.name });
+    setMessage('');
+    try {
+      const io = await import('@/lib/pack-file');
+      await settled();
+      const pack = file.name.toLowerCase().endsWith('.json') ? await io.importLegacyBackup(await file.text()) : await io.importPackFile(file);
+      if (!pack) throw new Error('File không có dữ liệu gói test pack');
+      setPacks(await getAllTestPacks());
+      setPunches(await getAllPunchItems());
+      await select(pack);
+      setToast(`Đã nạp gói ${pack.cover.testPackNo}.`);
+    } catch (e) {
+      setMessage(`Không nạp được ${file.name}: ${errorText(e)}`);
+    } finally {
+      setBusy(null);
     }
+  };
 
+  const share = async () => {
+    if (!active) return;
+    setToast('Đang đóng gói…');
+    try {
+      const [{ buildPackFile }, { saveBlob }] = await Promise.all([import('@/lib/pack-file'), import('@/lib/export-utils')]);
+      const blob = await buildPackFile(active, settings.inspectorName);
+      const name = `${active.cover.testPackNo}.qcpack`;
+      const file = new File([blob], name, { type: blob.type });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: name });
+          setToast('');
+          return;
+        } catch (e) {
+          if (e instanceof DOMException && e.name === 'AbortError') {
+            setToast('');
+            return;
+          }
+        }
+      }
+      saveBlob(blob, name);
+      setToast(`Đã lưu ${name} (${(blob.size / 1e6).toFixed(1)} MB). Gửi file này cho đồng nghiệp để nạp vào app.`);
+    } catch (e) {
+      setToast(`Không đóng gói được: ${errorText(e)}`);
+    }
+  };
+
+  const removePack = async (id: string) => {
+    const p = packs.find((x) => x.id === id);
+    if (!p || !window.confirm(`Xoá gói ${p.cover.testPackNo} khỏi máy này?\n\nBản vẽ, kết quả kiểm và punch của gói sẽ mất, không khôi phục được. Nên “Chia sẻ cho đội” để giữ một bản trước.`)) return;
+    if (active?.id === id) {
+      setActive(null);
+      setSheets([]);
+      closeSession();
+      await settled();
+    }
+    await deleteTestPack(id);
+    const left = await getAllTestPacks();
+    setPacks(left);
+    setPunches(await getAllPunchItems());
+    setPdfIds(await listPdfIds());
+    if (active?.id === id && left[0]) await activate(left[0]);
+  };
+
+  /* ---------- Khởi động ---------- */
+  const first = useRef(true);
+  useEffect(() => {
+    if (!first.current) return;
+    first.current = false;
+    history.replaceState({ qc: 0 }, '');
+    (async () => {
+      const ui = readUi();
+      setSettings(loadSettings());
+      if (ui.phase) setPhaseState(ui.phase);
+      setOnline(navigator.onLine);
+      setInstalled(window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as { standalone?: boolean }).standalone));
+      const [p, pl, r, ids] = await Promise.all([getAllTestPacks(), getAllPunchItems(), getAllA12Records(), listPdfIds()]);
+      setPacks(p);
+      setPunches(pl);
+      setA12(r);
+      setPdfIds(ids);
+      const start = p.find((x) => x.id === ui.packId) ?? p[0];
+      if (start) await select(start);
+    })()
+      .catch((e: unknown) => setMessage(`Không đọc được dữ liệu trên máy: ${errorText(e)}`))
+      .finally(() => setBooted(true));
+  }, [select]);
+
+  useEffect(() => {
+    const net = () => setOnline(navigator.onLine);
+    const pop = (e: PopStateEvent) => setLayers((s) => s.slice(0, (e.state as { qc?: number } | null)?.qc ?? 0));
+    const ask = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as InstallPrompt);
+    };
+    const done = () => setInstalled(true);
+    window.addEventListener('online', net);
+    window.addEventListener('offline', net);
+    window.addEventListener('popstate', pop);
+    window.addEventListener('beforeinstallprompt', ask);
+    window.addEventListener('appinstalled', done);
     return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', onAppInstalled);
+      window.removeEventListener('online', net);
+      window.removeEventListener('offline', net);
+      window.removeEventListener('popstate', pop);
+      window.removeEventListener('beforeinstallprompt', ask);
+      window.removeEventListener('appinstalled', done);
     };
   }, []);
 
-  const activatePack = useCallback(async (pack: TestPackData) => {
-    setActivePack(pack);
-    const [buf, checks] = await Promise.all([
-      getPdfBuffer(pack.id),
-      getCheckStates(pack.id),
-    ]);
-    setPdfBuffer(buf);
-    setCheckStates(checks);
-    setAiError(null);
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
+    const had = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        const offer = (w: ServiceWorker | null) => {
+          if (!w || !had) return;
+          if (w.state === 'installed') setUpdate(w);
+          else w.addEventListener('statechange', () => w.state === 'installed' && setUpdate(w));
+        };
+        offer(reg.waiting ?? reg.installing);
+        reg.addEventListener('updatefound', () => offer(reg.installing));
+      })
+      .catch(() => undefined);
+    const reload = () => had && window.location.reload();
+    navigator.serviceWorker.addEventListener('controllerchange', reload);
+    return () => navigator.serviceWorker.removeEventListener('controllerchange', reload);
   }, []);
 
-  const handleLoadSample = useCallback(
-    async (sampleName: 'TP-CPPT-80-04-FW-001-V' | 'TP-CPPT-82-01-FW-001-V') => {
-      const existing = savedPacks.find((p) => p.cover.testPackNo === sampleName);
-      if (existing) {
-        await activatePack(existing);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), toast.length > 60 ? 8000 : 2800);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  /* ---------- Dựng sẵn bản vẽ chạy nền ---------- */
+  const patchSheet = useCallback((s: IsoSheet) => setSheets((all) => all.map((x) => (x.page === s.page ? s : x))), []);
+  const hasPdf = Boolean(active && pdfIds.includes(active.id));
+  const importing = busy !== null;
+  useEffect(() => {
+    if (!active || importing) return;
+    const ac = new AbortController();
+    const id = active.id;
+    (async () => {
+      if (hasPdf) {
+        await preparePack(active, ac.signal, (done, total, sheet) => {
+          if (ac.signal.aborted) return;
+          setPrep({ packId: id, done, total });
+          if (sheet) patchSheet(sheet);
+        });
         return;
       }
-      const res = await fetch(`/samples/${sampleName}.json`);
-      if (!res.ok) return;
-      const data = (await res.json()) as TestPackData;
-      await saveTestPack(data);
-      setSavedPacks((prev) => {
-        const filtered = prev.filter((p) => p.id !== data.id);
-        return [data, ...filtered];
-      });
-      await activatePack(data);
-    },
-    [savedPacks, activatePack]
-  );
+      const all = pagesToPrepare(active);
+      const have = new Set(await listImagePages(id));
+      if (!ac.signal.aborted) setPrep({ packId: id, done: all.filter((x) => have.has(x.page)).length, total: all.length });
+    })().catch((e: unknown) => {
+      if (!ac.signal.aborted) setPrep((p) => ({ packId: id, done: p?.done ?? 0, total: p?.total ?? 0, error: `Dừng dựng bản vẽ: ${errorText(e)}. Mở lại app để chạy tiếp.` }));
+    });
+    return () => ac.abort();
+  }, [active, hasPdf, importing, patchSheet]);
 
-  // Initial hydrate from IndexedDB or load TP-80-04 sample
+  // Giữ màn hình sáng khi đang đọc PDF hoặc dựng bản vẽ
+  const working = importing || Boolean(hasPdf && prep && !prep.error && prep.done < prep.total);
   useEffect(() => {
-    let mounted = true;
-    (async () => {
-      const [packs, punches, a12] = await Promise.all([
-        getAllTestPacks(),
-        getAllPunchItems(),
-        getAllA12Records(),
-      ]);
-      if (!mounted) return;
-      setSavedPacks(packs);
-      setAllPunches(punches);
-      setAllA12(a12);
-
-      if (packs.length > 0) {
-        await activatePack(packs[0]);
-      } else {
-        try {
-          const res = await fetch('/samples/TP-CPPT-80-04-FW-001-V.json');
-          if (res.ok && mounted) {
-            const sample = (await res.json()) as TestPackData;
-            await saveTestPack(sample);
-            setSavedPacks([sample]);
-            await activatePack(sample);
-          }
-        } catch {
-          // offline without sample cached yet
-        }
-      }
-    })();
+    if (!working || !('wakeLock' in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let dead = false;
+    const get = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.wakeLock
+        .request('screen')
+        .then((l) => {
+          if (dead) l.release().catch(() => undefined);
+          else lock = l;
+        })
+        .catch(() => undefined);
+    };
+    get();
+    document.addEventListener('visibilitychange', get);
     return () => {
-      mounted = false;
+      dead = true;
+      document.removeEventListener('visibilitychange', get);
+      lock?.release().catch(() => undefined);
     };
-  }, [activatePack]);
+  }, [working]);
 
-  const runAiOnlineAnalysis = useCallback(
-    async (pack: TestPackData, buffer: ArrayBuffer | null) => {
-      setAiBusy(true);
-      setAiError(null);
-      try {
-        const pageImages: { page: number; kind: string; title: string; dataUrl: string }[] = [];
-        if (buffer) {
-          const targets: { page: number; kind: string; title: string }[] = [];
-          pack.pids.slice(0, 4).forEach((p) =>
-            targets.push({ page: p.sourcePage, kind: 'P&ID', title: p.pidNo })
-          );
-          pack.isos
-            .filter(
-              (i) =>
-                i.flags.hasRemoveDuringHydrotest ||
-                i.flags.hasRlmu ||
-                i.flags.hasFpPpG ||
-                i.flags.hasFpPpB ||
-                i.flags.hasNoHydrotest
-            )
-            .slice(0, 4)
-            .forEach((iso) =>
-              targets.push({ page: iso.sourcePage, kind: 'ISO', title: iso.isoDrawing })
-            );
-
-          for (const t of targets.slice(0, 6)) {
-            const dataUrl = await renderPdfPageThumbnailJpeg(buffer, t.page, 1280);
-            if (dataUrl) pageImages.push({ ...t, dataUrl });
-          }
-        }
-
-        const res = await fetch('/api/ai-analyze', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(settings.geminiApiKey ? { 'x-gemini-api-key': settings.geminiApiKey } : {}),
-          },
-          body: JSON.stringify({
-            model: settings.geminiModel,
-            packSummary: {
-              cover: pack.cover,
-              pids: pack.pids,
-              traps: pack.traps,
-              lineListSample: pack.lineList.slice(0, 35),
-              flaggedIsos: pack.isos
-                .filter(
-                  (i) =>
-                    i.flags.hasRemoveDuringHydrotest ||
-                    i.flags.hasRlmu ||
-                    i.flags.hasCuNiHybrid ||
-                    i.flags.hasNoHydrotest ||
-                    i.flags.hasFpPpG ||
-                    i.flags.hasFpPpB
-                )
-                .slice(0, 20),
-              flangesSummary: {
-                total: pack.flanges.length,
-                rfOrUnknown: pack.flanges.filter(
-                  (f) => f.facing === 'RF' || f.facing === 'UNKNOWN'
-                ),
-              },
-              supportsCount: pack.supports.length,
-            },
-            pageImages,
-          }),
-        });
-
-        const json = await res.json();
-        if (!res.ok) {
-          setAiError(json.message || 'Không thể chạy AI Online.');
-          return;
-        }
-
-        const aiResult: AiAnalysisResult = {
-          analyzedAt: json.analyzedAt,
-          model: json.model,
-          executiveSummaryVi: json.executiveSummaryVi || '',
-          topSiteTrapsVi: json.topSiteTrapsVi || [],
-          pidRedlineFindings: json.pidRedlineFindings || [],
-          isoSpecialFindings: json.isoSpecialFindings || [],
-          juniorWalkthroughTipsVi: json.juniorWalkthroughTipsVi || [],
-        };
-
-        const updated: TestPackData = {
-          ...pack,
-          sourceType: 'USER_PDF_AI',
-          aiAnalysis: aiResult,
-        };
-        await saveTestPack(updated);
-        setActivePack(updated);
-        setSavedPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      } catch (err) {
-        setAiError(
-          err instanceof Error ? err.message : 'Lỗi mạng khi gọi Gemini AI Online.'
-        );
-      } finally {
-        setAiBusy(false);
-      }
-    },
-    [settings]
-  );
-
-  const handleUploadPdf = async (file: File, runAi: boolean) => {
-    setUploadBusy(true);
-    setUploadProgress(5);
-    setUploadStatus('Đang đọc file PDF...');
-    setAiError(null);
-    try {
-      const buffer = await file.arrayBuffer();
-      const parsed = await parseTestPackPdf(buffer, file.name, (pct, status) => {
-        setUploadProgress(pct);
-        setUploadStatus(status);
-      });
-      await saveTestPack(parsed);
-      await savePdfBuffer(parsed.id, buffer);
-      setSavedPacks((prev) => [parsed, ...prev.filter((p) => p.id !== parsed.id)]);
-      setActivePack(parsed);
-      setPdfBuffer(buffer);
-      setCheckStates({});
-
-      if (runAi && isOnline) {
-        await runAiOnlineAnalysis(parsed, buffer);
-      }
-    } catch (err) {
-      setAiError(
-        `Lỗi đọc PDF: ${err instanceof Error ? err.message : 'File không hợp lệ'}`
-      );
-    } finally {
-      setUploadBusy(false);
-    }
+  /* ---------- Ghi kết quả ---------- */
+  const setPhase = (p: Phase) => {
+    setPhaseState(p);
+    writeUi({ phase: p });
   };
-
-  const handleAttachPdfToCurrent = async (file: File) => {
-    if (!activePack) return;
-    const buffer = await file.arrayBuffer();
-    await savePdfBuffer(activePack.id, buffer);
-    setPdfBuffer(buffer);
+  const failSave = (e: unknown) => setToast(`CHƯA LƯU ĐƯỢC: ${errorText(e)}. Hãy giải phóng bộ nhớ máy rồi bấm lại.`);
+  const onMarks = (m: IsoMarks) => {
+    setMarks((all) => ({ ...all, [m.iso]: m }));
+    saveMarks(m).catch(failSave);
   };
-
-  const handleUpdateCheck = async (clauseId: string, status: CheckStatus, notes?: string) => {
-    if (!activePack) return;
-    const next: Record<string, CheckItemState> = {
-      ...checkStates,
-      [clauseId]: {
-        clauseId,
-        status,
-        notes: notes ?? checkStates[clauseId]?.notes ?? '',
-        punchId: checkStates[clauseId]?.punchId,
-        updatedAt: new Date().toISOString(),
-      },
-    };
-    setCheckStates(next);
-    await saveCheckStates(activePack.id, next);
+  const putChecks = (next: Record<string, CheckItemState>) => {
+    if (!active) return;
+    setChecks(next);
+    saveCheckStates(active.id, next).catch(failSave);
   };
-
-  const handleSavePunch = async (punch: PunchItem) => {
-    await savePunchItem(punch);
-    setAllPunches((prev) => [punch, ...prev]);
-    if (punch.clauseId && activePack) {
-      const prevNote = checkStates[punch.clauseId]?.notes || '';
-      const next: Record<string, CheckItemState> = {
-        ...checkStates,
-        [punch.clauseId]: {
-          clauseId: punch.clauseId,
-          status: 'PUNCH',
-          notes: prevNote,
-          punchId: punch.id,
-          updatedAt: new Date().toISOString(),
-        },
-      };
-      setCheckStates(next);
-      await saveCheckStates(activePack.id, next);
-    }
+  const onCheck = (clauseId: string, status: CheckStatus, notes?: string) => {
+    const old = checks[clauseId];
+    putChecks({ ...checks, [clauseId]: { clauseId, status, notes: notes ?? old?.notes ?? '', punchId: status === 'PUNCH' ? old?.punchId : undefined, updatedAt: new Date().toISOString() } });
   };
-
-  const handleToggleFlangeField = async (
-    uniqueTag: string,
-    field: 'verified' | 'gasketReplacedNew' | 'flangeCoverInstalled'
-  ) => {
-    if (!activePack) return;
-    const updated: TestPackData = {
-      ...activePack,
-      flanges: activePack.flanges.map((f) =>
-        f.uniqueTag === uniqueTag ? { ...f, [field]: !f[field] } : f
-      ),
-    };
-    setActivePack(updated);
-    setSavedPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    await saveTestPack(updated);
+  const savePunch = (p: PunchItem) => {
+    setPunches((all) => [p, ...all]);
+    savePunchItem(p).catch(failSave);
+    if (p.clauseId) putChecks({ ...checks, [p.clauseId]: { clauseId: p.clauseId, status: 'PUNCH', notes: checks[p.clauseId]?.notes ?? '', punchId: p.id, updatedAt: p.createdAt } });
+    setToast(`Đã lưu ${p.id}.`);
+    back();
   };
-
-  const handleToggleSupportVerified = async (tag: string) => {
-    if (!activePack) return;
-    const updated: TestPackData = {
-      ...activePack,
-      supports: activePack.supports.map((s) =>
-        s.tag === tag ? { ...s, verified: !s.verified } : s
-      ),
-    };
-    setActivePack(updated);
-    setSavedPacks((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    await saveTestPack(updated);
+  const onSettings = (s: AppSettings) => {
+    setSettings(s);
+    saveSettings(s);
   };
-
-  const handleSaveA12Record = async (rec: A12CoatingRecord) => {
-    await saveA12Record(rec);
-    setAllA12((prev) => [rec, ...prev]);
+  const askInstall = () => (installPrompt ? runInstall() : push({ t: 'install' }));
+  const runInstall = async () => {
+    await installPrompt?.prompt();
+    setInstallPrompt(null);
   };
-
-  const handleImportBackupJson = async (file: File) => {
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      if (parsed?.pack?.id) {
-        const importedPack = parsed.pack as TestPackData;
-        await saveTestPack(importedPack);
-        if (parsed.checkStates) await saveCheckStates(importedPack.id, parsed.checkStates);
-        if (Array.isArray(parsed.punches)) {
-          for (const p of parsed.punches) await savePunchItem(p);
-          setAllPunches(await getAllPunchItems());
-        }
-        setSavedPacks(await getAllTestPacks());
-        await activatePack(importedPack);
-      }
-    } catch {
-      setAiError('File JSON Backup không hợp lệ.');
-    }
+  const openFinding = (f: Finding) => (f.iso ? openIso(f.iso, f.spotId) : f.page && push({ t: 'page', page: f.page }));
+  const openPunch = (p: PunchItem) => {
+    const s = sheets.find((x) => x.isoDrawing === p.isoDrawing);
+    if (s) openIso(s.isoDrawing, s.spots.find((x) => (x.tag ?? x.title) === p.tagNo)?.id);
+    else if (p.sourcePage) push({ t: 'page', page: p.sourcePage });
   };
+  const openMap3d = (target: Map3DTarget) => push({ t: 'map3d', target });
 
-  const packPunches = activePack
-    ? allPunches.filter((p) => p.packId === activePack.id)
-    : allPunches;
-
-  const packA12 = activePack ? allA12.filter((r) => r.packId === activePack.id) : allA12;
-
-  const handleDownloadStandaloneHtml = useCallback(() => {
-    if (activePack) {
-      downloadStandaloneHtmlApp({
-        activePack,
-        allPacks: savedPacks,
-        checkStates,
-        punches: packPunches,
-        a12Records: packA12,
-        settings,
-      });
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = '/block-b-qc-standalone.html';
-    a.download = 'BlockB_QC_Copilot_Standalone.html';
-    a.click();
-  }, [activePack, savedPacks, checkStates, packPunches, packA12, settings]);
-
-  const handleTriggerNativeInstall = useCallback(async () => {
-    if (!deferredInstallPrompt) return;
-    await deferredInstallPrompt.prompt();
-    const choice = await deferredInstallPrompt.userChoice;
-    if (choice.outcome === 'accepted') {
-      setDeferredInstallPrompt(null);
-      setPwaModalOpen(false);
-    }
-  }, [deferredInstallPrompt]);
-
-  const handleInstallButtonClick = useCallback(() => {
-    if (deferredInstallPrompt) {
-      handleTriggerNativeInstall();
-    } else {
-      setPwaModalOpen(true);
-    }
-  }, [deferredInstallPrompt, handleTriggerNativeInstall]);
+  const openCount = mine.filter((p) => p.status === 'OPEN').length;
+  const go = (t: Tab) => {
+    setTab(t);
+    window.scrollTo(0, 0);
+  };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F1F5F9] pb-24">
-      {/* Top Outdoor High-Contrast Header */}
-      <header className="sticky top-0 z-30 border-b-2 border-slate-800 bg-slate-900 px-3 py-2 text-white shadow-md">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2">
+    <div className="min-h-dvh bg-slate-100 pb-[calc(72px+env(safe-area-inset-bottom))] text-slate-950">
+      <header className="sticky top-0 z-30 bg-slate-900 pt-[env(safe-area-inset-top)] text-white">
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-3">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
-                BLOCK B QC
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                  isOnline ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
-                }`}
-              >
-                {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                {isOnline ? 'Online' : 'Offline'}
-              </span>
-            </div>
-            <div className="truncate text-sm font-bold">
-              {activePack ? activePack.cover.testPackNo : 'Piping QC Copilot'}
-            </div>
+            <p className="truncate text-base leading-tight font-bold">{active ? active.cover.testPackNo : 'Block B Piping QC'}</p>
+            <p className="truncate text-xs text-slate-300">{online ? 'Line check và reinstatement' : 'Đang offline, vẫn kiểm được'}</p>
           </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {!isStandalone && (
-              <button
-                type="button"
-                onClick={handleInstallButtonClick}
-                title="Cài PWA vào màn hình chính điện thoại"
-                className="flex min-h-[38px] items-center gap-1 rounded-xl bg-emerald-500 px-2.5 text-[11px] font-bold text-slate-950 shadow"
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Cài App</span>
-                <span className="sm:hidden">PWA</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleDownloadStandaloneHtml}
-              title="Tải file HTML độc lập chạy Offline"
-              className="flex min-h-[38px] items-center gap-1 rounded-xl bg-slate-700 px-2.5 text-[11px] font-bold text-white shadow"
-            >
-              <FileCode2 className="h-3.5 w-3.5 text-emerald-400" />
-              <span>.HTML</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setOpsDrawer({
-                  open: true,
-                  code: activePack?.cover.testPackNo || '',
-                })
-              }
-              title="Mở OPS Findings & Action Tracking"
-              className="flex min-h-[38px] items-center gap-1 rounded-xl bg-amber-400 px-2.5 text-[11px] font-bold text-slate-950 shadow"
-            >
-              <ClipboardList className="h-3.5 w-3.5" />
-              <span>OPS</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setMap3d({
-                  open: true,
-                  code: activePack?.cover.testPackNo || '',
-                })
-              }
-              className="flex min-h-[38px] items-center gap-1 rounded-xl bg-sky-500 px-2.5 text-[11px] font-bold text-slate-950 shadow"
-            >
-              <Box className="h-3.5 w-3.5" />
-              <span>Map 3D</span>
-            </button>
-          </div>
+          {active && <PhaseSwitch value={phase} onChange={setPhase} />}
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-4xl flex-1 px-3 py-3">
-        {activeTab === 'PACK' && (
-          <TestPackTab
-            activePack={activePack}
-            savedPacks={savedPacks}
-            pdfBuffer={pdfBuffer}
+      {update && (
+        <button type="button" onClick={() => update.postMessage('SKIP_WAITING')} className="block h-12 w-full bg-amber-300 px-3 text-sm font-bold text-slate-950">
+          Có bản app mới. Bấm để cập nhật
+        </button>
+      )}
+
+      <main className="mx-auto max-w-3xl">
+        {!booted && <Wait />}
+        {booted && tab === 'PACK' && (
+          <PackTab
+            packs={packs}
+            active={active}
+            sheetCount={sheets.length}
+            pdfIds={pdfIds}
+            prep={prep}
+            busy={busy}
+            message={message}
+            findings={findings}
             settings={settings}
-            uploadBusy={uploadBusy}
-            uploadProgress={uploadProgress}
-            uploadStatus={uploadStatus}
-            aiBusy={aiBusy}
-            aiError={aiError}
-            isStandalone={isStandalone}
-            onUploadPdf={handleUploadPdf}
-            onLoadSample={handleLoadSample}
-            onSelectPack={async (id) => {
-              const found = savedPacks.find((p) => p.id === id);
-              if (found) await activatePack(found);
+            onSettings={onSettings}
+            onPdf={importPdfs}
+            onPackFile={importPackage}
+            onSelect={(id) => {
+              const p = packs.find((x) => x.id === id);
+              if (p && p.id !== active?.id) select(p).catch((e: unknown) => setMessage(errorText(e)));
             }}
-            onRunAiOnCurrent={() => activePack && runAiOnlineAnalysis(activePack, pdfBuffer)}
-            onOpenPdfPage={(page, query) => setPdfViewer({ open: true, page, query })}
-            onOpenMap3D={(code) => setMap3d({ open: true, code })}
-            onOpenOpsFindings={(code) => setOpsDrawer({ open: true, code })}
-            onDownloadHtml={handleDownloadStandaloneHtml}
-            onOpenInstallPwa={handleInstallButtonClick}
-            onGoToSettings={() => setActiveTab('PUNCH_EXPORT')}
+            onDelete={(id) => removePack(id).catch(failSave)}
+            onFreePdf={async (id) => {
+              if (!window.confirm('Xoá file PDF gốc để nhẹ máy? Ảnh bản vẽ và kết quả kiểm vẫn giữ. Các trang chưa dựng ảnh sẽ không mở được nữa.')) return;
+              closeSession();
+              await deletePdf(id);
+              setPdfIds(await listPdfIds());
+            }}
+            onShare={share}
+            onFinding={openFinding}
+            onPage={(page, query) => push({ t: 'page', page, query })}
+            onIsoTab={() => go('ISO')}
+            onMap3d={openMap3d}
+            onPack={(p) => {
+              setActive(p);
+              setPacks((all) => all.map((x) => (x.id === p.id ? p : x)));
+            }}
           />
         )}
-
-        {activeTab === 'P02A' && (
-          <ChecksheetTab
-            sheet="P02-A"
-            pack={activePack}
-            checkStates={checkStates}
-            onUpdateCheck={handleUpdateCheck}
-            onRaisePunch={(initialData) => setPunchModal({ open: true, initialData })}
-            onOpenPdfPage={(page, query) => setPdfViewer({ open: true, page, query })}
-            onOpenMap3D={(code) => setMap3d({ open: true, code })}
+        {booted && !active && (tab === 'ISO' || tab === 'CHECK') && (
+          <div className="px-4 py-12 text-center">
+            <p className="text-base text-slate-800">Chưa có gói test pack nào trên máy này.</p>
+            <button type="button" onClick={() => go('PACK')} className="mt-4 h-12 rounded-lg bg-sky-900 px-5 font-bold text-white">
+              Nạp gói
+            </button>
+          </div>
+        )}
+        {active && tab === 'ISO' && <IsoTab sheets={sheets} phase={phase} ctx={ctx} marks={marks} findings={findings} onOpen={(iso) => openIso(iso)} />}
+        {active && tab === 'CHECK' && (
+          <CheckTab
+            phase={phase}
+            sheets={sheets}
+            ctx={ctx}
+            marks={marks}
+            checks={checks}
+            onCheck={onCheck}
+            onIso={openIso}
+            onPunch={(c) => push({ t: 'punch', seed: { clauseId: c.id, title: `Mục ${c.clauseNo}: `, specRef: c.specReferences[0] } })}
           />
         )}
-
-        {activeTab === 'P05A' && (
-          <ChecksheetTab
-            sheet="P05-A"
-            pack={activePack}
-            checkStates={checkStates}
-            onUpdateCheck={handleUpdateCheck}
-            onRaisePunch={(initialData) => setPunchModal({ open: true, initialData })}
-            onOpenPdfPage={(page, query) => setPdfViewer({ open: true, page, query })}
-            onOpenMap3D={(code) => setMap3d({ open: true, code })}
-          />
+        {booted && tab === 'LOOKUP' && (
+          <div className="p-3">
+            <LookupTab
+              pack={active}
+              a12Records={a12.filter((r) => r.packId === active?.id)}
+              onSaveA12Record={(r) => {
+                setA12((all) => [r, ...all]);
+                saveA12Record(r).catch(failSave);
+              }}
+              onOpenOpsFindings={(code) => push({ t: 'ops', code })}
+            />
+          </div>
         )}
-
-        {activeTab === 'BOLTS_SUPP' && (
-          <BoltsSupportsTab
-            pack={activePack}
-            a12Records={packA12}
-            onToggleFlangeField={handleToggleFlangeField}
-            onToggleSupportVerified={handleToggleSupportVerified}
-            onSaveA12Record={handleSaveA12Record}
-            onRaisePunch={(initialData) => setPunchModal({ open: true, initialData })}
-            onOpenPdfPage={(page, query) => setPdfViewer({ open: true, page, query })}
-            onOpenMap3D={(code) => setMap3d({ open: true, code })}
-            onOpenOpsFindings={(code) => setOpsDrawer({ open: true, code })}
-          />
-        )}
-
-        {activeTab === 'PUNCH_EXPORT' && (
-          <PunchExportTab
-            pack={activePack}
-            checkStates={checkStates}
-            punches={packPunches}
+        {booted && tab === 'REPORT' && (
+          <ReportTab
+            data={report}
             settings={settings}
-            isStandalone={isStandalone}
-            onUpdateSettings={(next) => {
-              setSettings(next);
-              saveSettings(next);
+            installed={installed}
+            onSettings={onSettings}
+            onAddPunch={() => push({ t: 'punch', seed: {} })}
+            onTogglePunch={(p) => {
+              const next: PunchItem = { ...p, status: p.status === 'OPEN' ? 'CLOSED' : 'OPEN', closedAt: p.status === 'OPEN' ? new Date().toISOString() : undefined };
+              setPunches((all) => all.map((x) => (x.id === p.id ? next : x)));
+              savePunchItem(next).catch(failSave);
+              if (next.status === 'CLOSED') setToast('Đã đóng punch. Nhớ mở lại vị trí trên ISO và đổi dấu X thành ✓ sau khi kiểm lại.');
             }}
-            onAddPunch={() => setPunchModal({ open: true })}
-            onTogglePunchStatus={async (id) => {
-              const target = allPunches.find((p) => p.id === id);
-              if (!target) return;
-              const nextItem: PunchItem = {
-                ...target,
-                status: target.status === 'OPEN' ? 'CLOSED' : 'OPEN',
-              };
-              await savePunchItem(nextItem);
-              setAllPunches((prev) => prev.map((p) => (p.id === id ? nextItem : p)));
+            onDeletePunch={(p) => {
+              if (!window.confirm(`Xoá ${p.id}? Không khôi phục được.`)) return;
+              setPunches((all) => all.filter((x) => x.id !== p.id));
+              deletePunchItem(p.id).catch(failSave);
+              if (p.clauseId && checks[p.clauseId]?.punchId === p.id) onCheck(p.clauseId, 'PENDING');
             }}
-            onDeletePunch={async (id) => {
-              await deletePunchItem(id);
-              setAllPunches((prev) => prev.filter((p) => p.id !== id));
-            }}
-            onImportBackupJson={handleImportBackupJson}
-            onOpenPdfPage={(page, query) => setPdfViewer({ open: true, page, query })}
-            onDownloadHtml={handleDownloadStandaloneHtml}
-            onOpenInstallPwa={handleInstallButtonClick}
-            onOpenOpsFindings={(code) => setOpsDrawer({ open: true, code })}
+            onOpenPunch={openPunch}
+            onShare={share}
+            onInstall={askInstall}
+            onOps={() => push({ t: 'ops', code: active?.cover.testPackNo ?? '' })}
+            onPidFlow={() => push({ t: 'pid', target: { tp: active?.cover.testPackNo, mode: 'both' } })}
+            onMap3d={() => openMap3d({ kind: 'pack', code: active?.cover.testPackNo ?? '' })}
           />
         )}
       </main>
 
-      {/* Bottom 5-Tab Mobile Navigation */}
-      <nav className="no-print fixed right-0 bottom-0 left-0 z-40 border-t-2 border-slate-800 bg-white shadow-2xl">
-        <div className="mx-auto grid max-w-4xl grid-cols-5">
-          {[
-            { id: 'PACK', label: '1. Test Pack', icon: FolderKanban },
-            { id: 'P02A', label: '2. P02-A', icon: CheckSquare },
-            { id: 'P05A', label: '3. P05-A', icon: ClipboardCheck },
-            { id: 'BOLTS_SUPP', label: '4. Bolts/Supp', icon: Wrench },
-            { id: 'PUNCH_EXPORT', label: '5. Punch/Xuất', icon: FileDown },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id as NavTab)}
-                className={`flex min-h-[60px] flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-bold transition ${
-                  active ? 'bg-slate-900 text-amber-300' : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <Icon className="h-5 w-5" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-300 bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Chức năng">
+        <div className="mx-auto grid max-w-3xl grid-cols-5">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-bold ${tab === id ? 'text-sky-900' : 'text-slate-600'}`}>
+              {tab === id && <span className="absolute inset-x-3 top-0 h-1 rounded-b bg-sky-900" />}
+              <Icon className="h-6 w-6" aria-hidden />
+              {label}
+              {id === 'REPORT' && openCount > 0 && <span className="absolute top-1.5 left-1/2 ml-2 min-w-5 rounded-full bg-red-700 px-1 text-center text-xs leading-5 text-white tabular-nums">{openCount}</span>}
+            </button>
+          ))}
         </div>
       </nav>
 
-      {/* PDF Page Zoom & Highlight Viewer */}
-      <PdfPageViewerModal
-        key={`${pdfViewer.page}-${pdfViewer.query || ''}`}
-        open={pdfViewer.open}
-        onClose={() => setPdfViewer((p) => ({ ...p, open: false }))}
-        pdfBuffer={pdfBuffer}
-        pageNumber={pdfViewer.page}
-        totalPages={activePack?.totalPages || 1}
-        initialQuery={pdfViewer.query}
-        onPageChange={(page) => setPdfViewer((p) => ({ ...p, page }))}
-        onAttachPdfFile={handleAttachPdfToCurrent}
-      />
+      {layers.map((l, i) => {
+        const key = `${i}-${l.t}`;
+        if (l.t === 'install') return <PwaInstallModal key={key} canInstall={Boolean(installPrompt)} onInstall={runInstall} onClose={back} />;
+        if (l.t === 'map3d') return <Map3DDrawer key={key} open onClose={back} baseUrl={settings.map3dBaseUrl} target={l.target} pack={active} />;
+        if (l.t === 'pid') return <PidExplorerDrawer key={key} open onClose={back} baseUrl={settings.pidExplorerUrl} target={l.target} packNo={active?.cover.testPackNo ?? ''} />;
+        if (l.t === 'ops') return <OpsFindingsDrawer key={key} open onClose={back} baseUrl={settings.opsFindingsUrl} targetCode={l.code} />;
+        if (!active) return null;
+        if (l.t === 'punch') return <PunchModal key={key} pack={active} inspector={settings.inspectorName} seed={l.seed} onSave={savePunch} onClose={back} />;
+        if (l.t === 'page')
+          return (
+            <PageViewer
+              key={key}
+              pack={active}
+              sheets={sheets}
+              page={l.page}
+              query={l.query}
+              onPage={(page) => swap({ t: 'page', page })}
+              onIso={(iso, spot) => swap({ t: 'iso', iso, spot, n: ++serial.current })}
+              onPidFlow={(target) => push({ t: 'pid', target })}
+              onClose={back}
+            />
+          );
+        const sheet = sheets.find((s) => s.isoDrawing === l.iso);
+        return sheet ? (
+          <IsoViewer
+            key={`${key}-${l.n}`}
+            pack={active}
+            sheets={sheets}
+            sheet={sheet}
+            startSpot={l.spot}
+            phase={phase}
+            ctx={ctx}
+            marks={marks[sheet.isoDrawing]}
+            findings={findings}
+            inspector={settings.inspectorName}
+            hasPdf={hasPdf}
+            onPhase={setPhase}
+            onMarks={onMarks}
+            onSheet={patchSheet}
+            onGo={(iso) => swap({ t: 'iso', iso, n: ++serial.current })}
+            onPunch={(seed) => push({ t: 'punch', seed })}
+            onOpenPage={(page, query) => push({ t: 'page', page, query })}
+            onMap3d={openMap3d}
+            onBack={back}
+          />
+        ) : null;
+      })}
 
-      {/* 3D Map Drawer */}
-      <Map3DDrawer
-        open={map3d.open}
-        onClose={() => setMap3d((m) => ({ ...m, open: false }))}
-        baseUrl={settings.map3dBaseUrl}
-        targetCode={map3d.code}
-        packNo={activePack?.cover.testPackNo || ''}
-      />
-
-      {/* OPS Findings & Action Tracking Drawer */}
-      <OpsFindingsDrawer
-        open={opsDrawer.open}
-        onClose={() => setOpsDrawer((o) => ({ ...o, open: false }))}
-        baseUrl={settings.opsFindingsUrl}
-        targetCode={opsDrawer.code}
-      />
-
-      {/* PWA Mobile Install Guide / 1-Tap Modal */}
-      <PwaInstallModal
-        open={pwaModalOpen}
-        onClose={() => setPwaModalOpen(false)}
-        isStandalone={isStandalone}
-        canNativeInstall={Boolean(deferredInstallPrompt)}
-        onTriggerNativeInstall={handleTriggerNativeInstall}
-        onDownloadStandaloneHtml={handleDownloadStandaloneHtml}
-      />
-
-      {/* Punch Modal */}
-      {activePack && (
-        <PunchModal
-          open={punchModal.open}
-          onClose={() => setPunchModal({ open: false })}
-          packId={activePack.id}
-          packNo={activePack.cover.testPackNo}
-          inspectorName={settings.inspectorName}
-          initialData={punchModal.initialData}
-          onSavePunch={handleSavePunch}
-        />
+      {toast && (
+        <div className="fixed inset-x-2 top-[calc(8px+env(safe-area-inset-top))] z-[90] mx-auto flex max-w-lg items-center rounded-lg bg-slate-950 text-sm font-bold text-white shadow-xl" role="status">
+          <p className="min-w-0 flex-1 py-3 pl-4 break-words">{toast}</p>
+          <button type="button" onClick={() => setToast('')} aria-label="Đóng thông báo" className="flex h-12 w-12 shrink-0 items-center justify-center">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
       )}
     </div>
   );

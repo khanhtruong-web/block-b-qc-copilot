@@ -4,14 +4,11 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
-  Box,
   Calculator,
   CheckCircle2,
   ClipboardList,
   Compass,
-  Eye,
   Flame,
-  Search,
   ShieldCheck,
   Wrench,
 } from 'lucide-react';
@@ -32,43 +29,20 @@ import {
 } from '@/lib/rules-engine';
 import {
   A12CoatingRecord,
-  FlangeJointRecord,
-  PipeSupportRecord,
-  PunchItem,
   TestPackData,
 } from '@/types/qc';
 
 interface BoltsSupportsTabProps {
   pack: TestPackData | null;
   a12Records: A12CoatingRecord[];
-  onToggleFlangeField: (
-    uniqueTag: string,
-    field: 'verified' | 'gasketReplacedNew' | 'flangeCoverInstalled'
-  ) => void;
-  onToggleSupportVerified: (tag: string) => void;
   onSaveA12Record: (rec: A12CoatingRecord) => void;
-  onRaisePunch: (data: {
-    isoDrawing?: string;
-    lineNo?: string;
-    tagNo?: string;
-    sourcePage?: number;
-    discipline?: PunchItem['discipline'];
-    title?: string;
-  }) => void;
-  onOpenPdfPage: (page: number, query?: string) => void;
-  onOpenMap3D: (code: string) => void;
   onOpenOpsFindings: (code: string) => void;
 }
 
 export default function BoltsSupportsTab({
   pack,
   a12Records,
-  onToggleFlangeField,
-  onToggleSupportVerified,
   onSaveA12Record,
-  onRaisePunch,
-  onOpenPdfPage,
-  onOpenMap3D,
   onOpenOpsFindings,
 }: BoltsSupportsTabProps) {
   const [subTab, setSubTab] = useState<'BOLTS' | 'SUPPORTS' | 'A12_GRE'>('BOLTS');
@@ -79,17 +53,12 @@ export default function BoltsSupportsTab({
   const [calcRating, setCalcRating] = useState('150#');
   const [calcHotOil, setCalcHotOil] = useState(false);
   const [calcTempC, setCalcTempC] = useState(74);
-  const [flangeSearch, setFlangeSearch] = useState('');
-  const [flangeFilter, setFlangeFilter] = useState<'ALL' | 'ALERT' | 'PENDING'>('ALL');
 
   // ASME PCC-1 custom calc
   const [pccK, setPccK] = useState(0.2);
   const [pccDiaMm, setPccDiaMm] = useState(22.2);
   const [pccLoadKn, setPccLoadKn] = useState(85.7);
 
-  // Support state
-  const [suppSearch, setSuppSearch] = useState('');
-  const [suppCatFilter, setSuppCatFilter] = useState<'ALL' | 'STD' | 'SPS'>('ALL');
 
   // A12 Kit & Joint logger state
   const [kitSize, setKitSize] = useState('2"');
@@ -131,42 +100,6 @@ export default function BoltsSupportsTab({
   const kitCalc = useMemo(
     () => calculateA12Kits(kitSize, kitSeries, kitCoating, kitJoints),
     [kitSize, kitSeries, kitCoating, kitJoints]
-  );
-
-  const filteredFlanges = useMemo(() => {
-    if (!pack) return [];
-    const q = flangeSearch.trim().toLowerCase();
-    return pack.flanges.filter((f) => {
-      if (flangeFilter === 'ALERT' && f.facing !== 'RF' && f.facing !== 'UNKNOWN') return false;
-      if (flangeFilter === 'PENDING' && f.verified) return false;
-      if (!q) return true;
-      return (
-        f.uniqueTag.toLowerCase().includes(q) ||
-        f.isoDrawing.toLowerCase().includes(q) ||
-        f.sizeClassType.toLowerCase().includes(q)
-      );
-    });
-  }, [pack, flangeSearch, flangeFilter]);
-
-  const filteredSupports = useMemo(() => {
-    if (!pack) return [];
-    const q = suppSearch.trim().toLowerCase();
-    return pack.supports.filter((s) => {
-      if (suppCatFilter === 'STD' && s.category !== 'STD') return false;
-      if (suppCatFilter === 'SPS' && s.category === 'STD') return false;
-      if (!q) return true;
-      return (
-        s.tag.toLowerCase().includes(q) ||
-        s.lineNo.toLowerCase().includes(q) ||
-        s.supportCode.toLowerCase().includes(q)
-      );
-    });
-  }, [pack, suppSearch, suppCatFilter]);
-
-  const isA12Pack = Boolean(
-    pack &&
-      (pack.cover.pipeSpecs.includes('A12') ||
-        pack.isos.some((i) => i.flags.hasFpPpG || i.flags.hasFpPpB))
   );
 
   const handleSaveA12Log = (e: React.FormEvent) => {
@@ -263,7 +196,7 @@ export default function BoltsSupportsTab({
 
             <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                <label className="mb-1 block text-xs font-bold text-slate-600">
                   Loại Mặt Bích
                 </label>
                 <select
@@ -277,7 +210,7 @@ export default function BoltsSupportsTab({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-600">Cỡ ống</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Cỡ ống</label>
                 <select
                   value={calcSize}
                   onChange={(e) => setCalcSize(e.target.value)}
@@ -308,7 +241,7 @@ export default function BoltsSupportsTab({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-600">Rating</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600">Rating</label>
                 <select
                   value={calcRating}
                   onChange={(e) => setCalcRating(e.target.value)}
@@ -324,7 +257,7 @@ export default function BoltsSupportsTab({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                <label className="mb-1 block text-xs font-bold text-slate-600">
                   Nhiệt độ (°C)
                 </label>
                 <input
@@ -351,25 +284,25 @@ export default function BoltsSupportsTab({
               <div className="text-xs font-bold text-sky-300">{torqueRec.methodLabelVi}</div>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded-lg bg-slate-800 p-2">
-                  <div className="text-[10px] text-slate-400">Initial / Bước tăng</div>
+                  <div className="text-xs text-slate-400">Initial / Bước tăng</div>
                   <div className="text-sm font-bold">
                     {torqueRec.initialTorqueNm ?? '-'} / +{torqueRec.incrementNm ?? '-'} Nm
                   </div>
                 </div>
                 <div className="rounded-lg bg-slate-800 p-2">
-                  <div className="text-[10px] text-slate-400">Target / Rec Torque</div>
+                  <div className="text-xs text-slate-400">Target / Rec Torque</div>
                   <div className="text-sm font-bold text-emerald-400">
                     {torqueRec.recommendedTorqueNm ?? '-'} Nm
                   </div>
                 </div>
                 <div className="rounded-lg bg-slate-800 p-2">
-                  <div className="text-[10px] text-slate-400">Max Torque (Cấm vượt)</div>
+                  <div className="text-xs text-slate-400">Max Torque (Cấm vượt)</div>
                   <div className="text-sm font-bold text-red-400">
                     {torqueRec.maxTorqueNm ?? '-'} Nm
                   </div>
                 </div>
                 <div className="rounded-lg bg-slate-800 p-2">
-                  <div className="text-[10px] text-slate-400">Bulong / Tensioner</div>
+                  <div className="text-xs text-slate-400">Bulong / Tensioner</div>
                   <div className="text-xs font-bold text-amber-300">
                     {torqueRec.boltSize} ({torqueRec.numBolts ?? '?'} con)
                     {torqueRec.tensionerPass1Bar
@@ -378,7 +311,7 @@ export default function BoltsSupportsTab({
                   </div>
                 </div>
               </div>
-              <div className="mt-2.5 space-y-1 text-[11px] text-slate-200">
+              <div className="mt-2.5 space-y-1 text-xs text-slate-200">
                 <div>• {torqueRec.lubricantRuleVi}</div>
                 <div>• {torqueRec.washerAndAlignmentVi}</div>
                 <div className="text-slate-400">Nguồn: {torqueRec.sourceRef}</div>
@@ -423,7 +356,7 @@ export default function BoltsSupportsTab({
               </summary>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-[10px] font-bold">Nut Factor K</label>
+                  <label className="text-xs font-bold">Nut Factor K</label>
                   <input
                     type="number"
                     step="0.01"
@@ -433,7 +366,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold">Bolt D (mm)</label>
+                  <label className="text-xs font-bold">Bolt D (mm)</label>
                   <input
                     type="number"
                     step="0.1"
@@ -443,7 +376,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold">Bolt Load F (kN)</label>
+                  <label className="text-xs font-bold">Bolt Load F (kN)</label>
                   <input
                     type="number"
                     step="0.1"
@@ -458,7 +391,7 @@ export default function BoltsSupportsTab({
               </div>
               <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
                 {BOLT_COLOR_CODE_RAL.map((b) => (
-                  <div key={b.ral} className="flex items-center gap-2 text-[11px]">
+                  <div key={b.ral} className="flex items-center gap-2 text-xs">
                     <span
                       className="inline-block h-3.5 w-3.5 rounded-full border border-slate-400"
                       style={{ backgroundColor: b.hex }}
@@ -471,138 +404,6 @@ export default function BoltsSupportsTab({
             </details>
           </div>
 
-          {/* Active Pack Flange Tracker */}
-          {pack && (
-            <div className="rounded-2xl border border-slate-300 bg-white p-4 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-950">
-                  Flange Tracker P-05A ({pack.flanges.length} mối nối)
-                </h3>
-                <div className="flex gap-1">
-                  {[
-                    { id: 'ALL', label: 'Tất cả' },
-                    { id: 'ALERT', label: 'Bẫy RF/Thiếu' },
-                    { id: 'PENDING', label: 'Chưa XN' },
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setFlangeFilter(f.id as typeof flangeFilter)}
-                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
-                        flangeFilter === f.id
-                          ? 'bg-slate-900 text-white'
-                          : 'border border-slate-300 bg-white text-slate-700'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="relative mt-2.5">
-                <Search className="absolute top-3 left-3 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={flangeSearch}
-                  onChange={(e) => setFlangeSearch(e.target.value)}
-                  placeholder="Tìm Unique Tag (VD: 02539-01-FLJ-10), ISO hoặc Size..."
-                  className="h-10 w-full rounded-xl border border-slate-300 pl-9 pr-3 text-xs"
-                />
-              </div>
-
-              <div className="mt-3 space-y-2.5">
-                {filteredFlanges.slice(0, 60).map((fl: FlangeJointRecord) => {
-                  const rec = getTorqueRecommendation({
-                    sizeInch: fl.sizeInch || '2"',
-                    rating: fl.rating || '150#',
-                    isGre: fl.isGreFlange,
-                  });
-                  const isAlert = fl.facing === 'RF' || fl.facing === 'UNKNOWN';
-                  return (
-                    <div
-                      key={fl.uniqueTag}
-                      className={`rounded-xl border-2 p-3 text-xs ${
-                        fl.verified
-                          ? 'border-emerald-500 bg-emerald-50/40'
-                          : isAlert
-                            ? 'border-red-500 bg-red-50/60'
-                            : 'border-slate-200 bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="font-bold text-slate-950">
-                            #{fl.no} • {fl.uniqueTag}
-                          </span>
-                          <span className="ml-2 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                            {fl.sizeClassType || fl.sizeInch}
-                          </span>
-                          {isAlert && (
-                            <span className="ml-1 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                              {fl.facing === 'RF' ? 'BÍCH RF!' : 'THIẾU FF/RF'}
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onOpenPdfPage(fl.sourcePage, fl.uniqueTag)}
-                          className="rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-bold text-white"
-                        >
-                          <Eye className="mr-1 inline h-3 w-3" /> Tr.{fl.sourcePage}
-                        </button>
-                      </div>
-
-                      <div className="mt-1 text-[11px] text-slate-600">
-                        {fl.isoDrawing} • Lực khuyến nghị:{' '}
-                        <b className="text-emerald-800">
-                          {rec.recommendedTorqueNm ?? '-'} Nm (Max {rec.maxTorqueNm ?? '-'} Nm)
-                        </b>
-                      </div>
-
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onToggleFlangeField(fl.uniqueTag, 'verified')}
-                          className={`min-h-[38px] rounded-lg px-2.5 text-[11px] font-bold ${
-                            fl.verified
-                              ? 'bg-emerald-600 text-white'
-                              : 'border border-slate-300 bg-white text-slate-800'
-                          }`}
-                        >
-                          {fl.verified ? '✓ Đã kiểm lực' : 'Xác nhận lực siết'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onToggleFlangeField(fl.uniqueTag, 'gasketReplacedNew')}
-                          className={`min-h-[38px] rounded-lg px-2.5 text-[11px] font-bold ${
-                            fl.gasketReplacedNew
-                              ? 'bg-sky-700 text-white'
-                              : 'border border-slate-300 bg-white text-slate-800'
-                          }`}
-                        >
-                          {fl.gasketReplacedNew ? '✓ Đã thay Ron Mới' : 'Ron Mới (P05-A)'}
-                        </button>
-                        {isA12Pack && (
-                          <button
-                            type="button"
-                            onClick={() => onToggleFlangeField(fl.uniqueTag, 'flangeCoverInstalled')}
-                            className={`min-h-[38px] rounded-lg px-2.5 text-[11px] font-bold ${
-                              fl.flangeCoverInstalled
-                                ? 'bg-red-700 text-white'
-                                : 'border border-red-400 bg-white text-red-800'
-                            }`}
-                          >
-                            {fl.flangeCoverInstalled ? '✓ Đã bọc Cover A12' : 'Flange Cover A12'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
       )}
 
@@ -615,7 +416,7 @@ export default function BoltsSupportsTab({
               <div className="text-sm font-bold text-amber-300">
                 OPS Findings &amp; Action Tracking (Pipe Supports Block B)
               </div>
-              <div className="text-[11px] text-slate-300">
+              <div className="text-xs text-slate-300">
                 Mở trực tiếp bảng tổng hợp lỗi thực địa &amp; tiến độ khắc phục OPS Findings.
               </div>
             </div>
@@ -654,137 +455,6 @@ export default function BoltsSupportsTab({
             </ul>
           </div>
 
-          {/* Active Pack Supports */}
-          {pack && (
-            <div className="rounded-2xl border border-slate-300 bg-white p-4 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-950">
-                  Danh sách Pipe Support trong gói ({pack.supports.length})
-                </h3>
-                <div className="flex gap-1">
-                  {(['ALL', 'STD', 'SPS'] as const).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setSuppCatFilter(c)}
-                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
-                        suppCatFilter === c
-                          ? 'bg-slate-900 text-white'
-                          : 'border border-slate-300 bg-white text-slate-700'
-                      }`}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="relative mt-2.5">
-                <Search className="absolute top-3 left-3 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={suppSearch}
-                  onChange={(e) => setSuppSearch(e.target.value)}
-                  placeholder="Tìm Tag Support (XPMZD-STD-..., SPS-...), Line No., Mã SP-24..."
-                  className="h-10 w-full rounded-xl border border-slate-300 pl-9 pr-3 text-xs"
-                />
-              </div>
-
-              <div className="mt-3 space-y-2.5">
-                {filteredSupports.slice(0, 60).map((sp: PipeSupportRecord) => (
-                  <div
-                    key={`${sp.tag}-${sp.sourcePage}`}
-                    className={`rounded-xl border-2 p-3 text-xs ${
-                      sp.verified
-                        ? 'border-emerald-500 bg-emerald-50/40'
-                        : 'border-slate-200 bg-slate-50'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-slate-950">{sp.tag}</span>
-                          <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                            {sp.supportCode}
-                          </span>
-                          {sp.orientation && (
-                            <span className="rounded bg-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
-                              Ori: {sp.orientation}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 text-[11px] font-semibold text-sky-800">
-                          {sp.lineNo || 'Multiple lines'}
-                        </div>
-                        {sp.datum && (
-                          <div className="text-[11px] text-slate-600">
-                            Datum: E {sp.datum.east} • N {sp.datum.north} • U {sp.datum.vertical}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onOpenPdfPage(sp.sourcePage, sp.tag)}
-                          className="rounded-lg bg-slate-900 px-2 py-1.5 text-[11px] font-bold text-white"
-                        >
-                          Tr.{sp.sourcePage}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenOpsFindings(sp.tag)}
-                          title="Tra cứu mã Support trên OPS Findings"
-                          className="rounded-lg bg-amber-400 px-2 py-1.5 text-[11px] font-bold text-slate-950"
-                        >
-                          OPS
-                        </button>
-                        {sp.lineNo && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenMap3D(sp.lineNo)}
-                            className="rounded-lg bg-sky-600 px-2 py-1.5 text-[11px] font-bold text-white"
-                          >
-                            <Box className="inline h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onToggleSupportVerified(sp.tag)}
-                        className={`min-h-[38px] rounded-lg px-2.5 text-[11px] font-bold ${
-                          sp.verified
-                            ? 'bg-emerald-600 text-white'
-                            : 'border border-slate-300 bg-white text-slate-800'
-                        }`}
-                      >
-                        {sp.verified ? '✓ Đạt kiểm tra Support' : 'Xác nhận Đạt'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onRaisePunch({
-                            tagNo: sp.tag,
-                            lineNo: sp.lineNo,
-                            sourcePage: sp.sourcePage,
-                            discipline: 'SUPPORT',
-                            title: `Lỗi gối đỡ ${sp.tag} (${sp.supportCode})`,
-                          })
-                        }
-                        className="min-h-[38px] rounded-lg border border-red-500 bg-white px-2.5 text-[11px] font-bold text-red-700"
-                      >
-                        + Punch Support
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* Support Code Reference Library */}
           <div className="rounded-2xl border border-slate-300 bg-white p-4 shadow-sm">
             <h3 className="text-sm font-bold text-slate-950">
@@ -798,7 +468,7 @@ export default function BoltsSupportsTab({
                     <button
                       type="button"
                       onClick={() => onOpenOpsFindings(item.code.split(' ')[0])}
-                      className="rounded-lg bg-amber-400 px-2 py-1 text-[10px] font-bold text-slate-950"
+                      className="rounded-lg bg-amber-400 px-2 py-1 text-xs font-bold text-slate-950"
                     >
                       Tra OPS
                     </button>
@@ -809,7 +479,7 @@ export default function BoltsSupportsTab({
                       {item.odTrapNote}
                     </div>
                   )}
-                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-slate-700">
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-slate-700">
                     {item.keyChecksVi.map((k, idx) => (
                       <li key={idx}>{k}</li>
                     ))}
@@ -860,7 +530,7 @@ export default function BoltsSupportsTab({
             </h3>
             <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div>
-                <label className="text-[11px] font-bold text-slate-600">Loại keo</label>
+                <label className="text-xs font-bold text-slate-600">Loại keo</label>
                 <select
                   value={kitCoating}
                   onChange={(e) => setKitCoating(e.target.value as 'PSX-111' | 'RP-10')}
@@ -871,7 +541,7 @@ export default function BoltsSupportsTab({
                 </select>
               </div>
               <div>
-                <label className="text-[11px] font-bold text-slate-600">Dòng ống</label>
+                <label className="text-xs font-bold text-slate-600">Dòng ống</label>
                 <select
                   value={kitSeries}
                   onChange={(e) => setKitSeries(e.target.value as '2000M' | '2420')}
@@ -882,7 +552,7 @@ export default function BoltsSupportsTab({
                 </select>
               </div>
               <div>
-                <label className="text-[11px] font-bold text-slate-600">Cỡ ống</label>
+                <label className="text-xs font-bold text-slate-600">Cỡ ống</label>
                 <select
                   value={kitSize}
                   onChange={(e) => setKitSize(e.target.value)}
@@ -911,7 +581,7 @@ export default function BoltsSupportsTab({
                 </select>
               </div>
               <div>
-                <label className="text-[11px] font-bold text-slate-600">Số mối nối</label>
+                <label className="text-xs font-bold text-slate-600">Số mối nối</label>
                 <input
                   type="number"
                   min={1}
@@ -970,7 +640,7 @@ export default function BoltsSupportsTab({
               </h3>
               <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div>
-                  <label className="text-[11px] font-bold">ISO Drawing</label>
+                  <label className="text-xs font-bold">ISO Drawing</label>
                   <input
                     type="text"
                     value={logIso}
@@ -980,7 +650,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold">Joint No.</label>
+                  <label className="text-xs font-bold">Joint No.</label>
                   <input
                     type="text"
                     value={logJointNo}
@@ -989,7 +659,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold">Fitting Series</label>
+                  <label className="text-xs font-bold">Fitting Series</label>
                   <select
                     value={logFitting}
                     onChange={(e) => {
@@ -1004,7 +674,7 @@ export default function BoltsSupportsTab({
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold">WFT đo thực tế (mm)</label>
+                  <label className="text-xs font-bold">WFT đo thực tế (mm)</label>
                   <input
                     type="number"
                     step="0.1"
@@ -1014,7 +684,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold">Cỡ ống</label>
+                  <label className="text-xs font-bold">Cỡ ống</label>
                   <input
                     type="text"
                     value={logSize}
@@ -1023,7 +693,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold">Batch No.</label>
+                  <label className="text-xs font-bold">Batch No.</label>
                   <input
                     type="text"
                     value={logBatch}
@@ -1033,7 +703,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold">Hạn dùng (Expiry Date)</label>
+                  <label className="text-xs font-bold">Hạn dùng (Expiry Date)</label>
                   <input
                     type="text"
                     value={logExp}
@@ -1043,7 +713,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold">Nhiệt độ (°C &lt;=40)</label>
+                  <label className="text-xs font-bold">Nhiệt độ (°C &lt;=40)</label>
                   <input
                     type="number"
                     value={logTemp}
@@ -1052,7 +722,7 @@ export default function BoltsSupportsTab({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold">Độ ẩm (% &lt;=85)</label>
+                  <label className="text-xs font-bold">Độ ẩm (% &lt;=85)</label>
                   <input
                     type="number"
                     value={logHum}
@@ -1107,7 +777,7 @@ export default function BoltsSupportsTab({
                         {r.requiredWftMm} mm)
                       </div>
                       <span
-                        className={`rounded px-2 py-0.5 text-[10px] font-bold text-white ${
+                        className={`rounded px-2 py-0.5 text-xs font-bold text-white ${
                           r.status === 'PASS' ? 'bg-emerald-600' : 'bg-red-600'
                         }`}
                       >
@@ -1129,7 +799,7 @@ export default function BoltsSupportsTab({
               <div>
                 <div className="font-bold text-sky-900">1. Quick-Lock (1&quot;–6&quot;):</div>
                 <div className="mt-1 overflow-x-auto">
-                  <table className="w-full text-left text-[11px]">
+                  <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-300">
                         <th>Size</th>
@@ -1163,7 +833,7 @@ export default function BoltsSupportsTab({
                   <div className="font-bold">2. Pot Life keo PSX-60 (Hết giờ phải bỏ):</div>
                   <div className="mt-1 flex flex-wrap gap-2">
                     {PSX60_POT_LIFE.map((p) => (
-                      <span key={p.tempC} className="rounded bg-white px-2 py-1 text-[11px] font-bold">
+                      <span key={p.tempC} className="rounded bg-white px-2 py-1 text-xs font-bold">
                         {p.tempC}°C: {p.minutes} phút
                       </span>
                     ))}
@@ -1173,7 +843,7 @@ export default function BoltsSupportsTab({
                   <div className="font-bold">3. Gia nhiệt 100–150°C (Max &lt;= 4h):</div>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {GRE_CURING_TABLE_HOURS.map((c) => (
-                      <span key={c.size} className="rounded bg-white px-1.5 py-0.5 text-[10px]">
+                      <span key={c.size} className="rounded bg-white px-1.5 py-0.5 text-xs">
                         <b>{c.size}</b>: CI {c.ci}h / CO {c.co}h
                       </span>
                     ))}

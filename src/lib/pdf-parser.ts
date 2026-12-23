@@ -1,8 +1,10 @@
+import { IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
+import { getCpptSystemDesc } from '@/lib/map3d-utils';
+import { PageText, PositionedItem, openPdf, readPageText } from '@/lib/pdf-session';
 import { runTrapEngine } from '@/lib/rules-engine';
 import {
   FlangeJointRecord,
   IsoDrawingSummary,
-  IsoMaterialItem,
   LineListItem,
   PageCategory,
   PageIndexEntry,
@@ -11,26 +13,6 @@ import {
   SpoolIndexItem,
   TestPackData,
 } from '@/types/qc';
-
-let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
-
-async function getPdfJs() {
-  if (!pdfjsPromise) {
-    pdfjsPromise = import('pdfjs-dist').then((lib) => {
-      lib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-      return lib;
-    });
-  }
-  return pdfjsPromise;
-}
-
-interface PositionedItem {
-  str: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 function norm(s: string): string {
   return (s || '').replace(/\s+/g, ' ').trim();
@@ -108,12 +90,114 @@ export function classifyPageText(idx: number, rawText: string): PageCategory {
   return 'OTHER';
 }
 
-function parseP01aPages(pages: { pno: number; text: string }[]): SpoolIndexItem[] {
+function parseP01aPages(pages: { pno: number; items: PositionedItem[]; text: string }[]): SpoolIndexItem[] {
   const spools: SpoolIndexItem[] = [];
   const seen = new Set<string>();
   const allText = norm(pages.map((p) => p.text).join(' '));
 
-  for (const { pno, text } of pages) {
+  const joinCellTokens = (toks: PositionedItem[], stripSpaces: boolean): string => {
+    const sorted = [...toks].sort((a, b) => {
+      if (Math.abs(a.y - b.y) > 3.5) return b.y - a.y;
+      return a.x - b.x;
+    });
+    let out = '';
+    for (const tk of sorted) {
+      const s = tk.str.trim();
+      if (!s) continue;
+      if (!out) {
+        out = s;
+      } else if (out.endsWith('-')) {
+        out += s;
+      } else {
+        out += ' ' + s;
+      }
+    }
+    return stripSpaces ? out.replace(/\s+/g, '') : norm(out);
+  };
+
+  for (const { pno, items, text } of pages) {
+    // 1) Coordinate-based P01-A table extraction (handles 2-line wrapped Line/ISO/Spool/P&ID cells cleanly)
+    const headerItem = items.find((it) => it.str.trim() === 'Item');
+    const headerY = headerItem ? headerItem.y : 580;
+
+    // Detect dynamic column splits from header centers when available, otherwise use verified template bounds
+    const findHx = (label: string, fallback: number) =>
+      items.find((it) => Math.abs(it.y - headerY) < 8 && it.str.trim().startsWith(label))?.x ?? fallback;
+
+    const hxItem = findHx('Item', 41);
+    const hxLine = findHx('Line No', 97);
+    const hxIso = findHx('ISO Drawing', 201);
+    const hxIsoRev = findHx('ISO Rev', 294);
+    const hxSpool = findHx('Spool No', 364);
+    const hxPid = findHx('P&ID No', 455);
+    const hxPidRev = findHx('P&ID Rev', 528);
+
+    const bItemMax = Math.min(62, (hxItem + hxLine) / 2);
+    const bLineMax = Math.max(158, hxIso - 37);
+    const bIsoMax = Math.max(286, hxIsoRev - 5);
+    const bIsoRevMax = Math.max(326, hxSpool - 32);
+    const bSpoolMax = Math.max(430, hxPid - 22);
+    const bPidMax = Math.max(520, hxPidRev - 6);
+
+    const itemRows = items
+      .filter((it) => it.x < bItemMax && /^\d{1,3}$/.test(it.str.trim()) && it.y < headerY - 8 && it.y > 36)
+      .sort((a, b) => b.y - a.y);
+
+    if (itemRows.length > 0) {
+      for (let r = 0; r < itemRows.length; r++) {
+        const cur = itemRows[r];
+        const itemNo = Number(cur.str.trim());
+        const yTop = r === 0 ? headerY - 5 : (itemRows[r - 1].y + cur.y) / 2;
+        const yBot = r === itemRows.length - 1 ? Math.max(30, cur.y - 26) : (cur.y + itemRows[r + 1].y) / 2;
+
+        const rowToks = items.filter((it) => it.y <= yTop && it.y > yBot && it.str.trim());
+        const lineNo = joinCellTokens(
+          rowToks.filter((it) => it.x >= bItemMax && it.x < bLineMax),
+          true
+        );
+        const isoDrawing = joinCellTokens(
+          rowToks.filter((it) => it.x >= bLineMax && it.x < bIsoMax),
+          true
+        );
+        const isoRev = joinCellTokens(
+          rowToks.filter((it) => it.x >= bIsoMax && it.x < bIsoRevMax),
+          true
+        );
+        const spoolNo = joinCellTokens(
+          rowToks.filter((it) => it.x >= bIsoRevMax && it.x < bSpoolMax),
+          true
+        );
+        const pidNo = joinCellTokens(
+          rowToks.filter((it) => it.x >= bSpoolMax && it.x < bPidMax),
+          false
+        );
+        const pidRev = joinCellTokens(
+          rowToks.filter((it) => it.x >= bPidMax),
+          false
+        );
+
+        if (!spoolNo || seen.has(spoolNo)) continue;
+        seen.add(spoolNo);
+        const isFow =
+          allText.includes(`${spoolNo}: FOW only`) || allText.includes(`${spoolNo} : FOW only`);
+
+        spools.push({
+          itemNo,
+          lineNo: lineNo || spoolNo.replace(/-\d{2}[A-Z]?$/, ''),
+          isoDrawing,
+          isoRev,
+          spoolNo,
+          pidNo,
+          pidRev,
+          comment: isFow ? 'FOW only (Không nằm trong cụm thử áp chính)' : '',
+          isFowOnly: isFow,
+          sourcePage: pno,
+        });
+      }
+      continue;
+    }
+
+    // 2) Text regex fallback for non-standard layouts
     const joined = norm(text.replace(/-\s+/g, '-'));
     const re =
       /(\b\d{1,3})\s+(S\d{2}|N\d{2}|L\d{2}|K\d{2})\s+(P[A-Z0-9]{2,6}-[A-Z]{1,3}-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]{1,3}-\d+-[A-Z0-9.]+-\d{2}[A-Z]?)\s+([NJKL]\d{2}(?:,\s*[NJKL]\d{2})?)/g;
@@ -150,32 +234,81 @@ function parseBoltPages(pages: { pno: number; items: PositionedItem[]; text: str
   const seen = new Set<string>();
 
   for (const { pno, text } of pages) {
+    const lines = text.split('\n').map(norm);
     const t = norm(text);
-    // Match unique tags like 01387-01-FLJ-01 and their ISO + size/class/type nearby
-    const leftMatches = [...t.matchAll(/(\b\d{1,3})\s+(\d{5}-\d{2}-FLJ-\d+)\s+(1\s+OF\s+\d+)/g)];
+
+    // 1) Row-by-row horizontal parsing (pdfjs-dist itemsToLines puts all row columns on one line)
+    for (const line of lines) {
+      const rowMatch = line.match(
+        /^(\d{1,3})\s+(\d{4,6}-\d{2}-FL[JG]-\d+(?:-\d+)?)\s+(PQ-[A-Z0-9]+-PIP-ISO-[A-Z0-9-]+(?:-SD-\d{4})?)\s+(\d+\s+OF\s+\d+)\s+(FL[JG]-\d+(?:-\d+)?)\s+([0-9/.\s]+"\/\d+#(?:\/(?:FF|RF|RTJ))?)(.*)$/i
+      );
+      if (!rowMatch) continue;
+      const no = Number(rowMatch[1]);
+      const utag = rowMatch[2];
+      const isoDrawing = rowMatch[3];
+      const sheet = rowMatch[4];
+      const jointTagNumber = rowMatch[5];
+      const sizeClass = rowMatch[6].trim();
+      const tail = (rowMatch[7] || '').trim();
+      if (seen.has(utag)) continue;
+      seen.add(utag);
+
+      const szMatch = sizeClass.replace(/\s+/g, '').match(/^([0-9/.]+)"?\/(\d+#)\/?(FF|RF|RTJ)?/i);
+      const sizeInch = szMatch?.[1] || '';
+      const rating = szMatch?.[2] || '150#';
+      const facing = (szMatch?.[3]?.toUpperCase() as FlangeJointRecord['facing']) || 'UNKNOWN';
+      const testedMatch = tail.match(/\b(Tested|Witness)\b/i);
+
+      flanges.push({
+        no,
+        uniqueTag: utag,
+        isoDrawing,
+        sheet,
+        jointTagNumber,
+        sizeClassType: sizeClass,
+        sizeInch,
+        rating,
+        facing,
+        pipeSpec: '',
+        isGreFlange: facing !== 'RF' && facing !== 'RTJ',
+        torqueLoadSpec: tail.match(/\b(\d+(?:\.\d+)?\s*(?:Nm|Lbf\.?ft))\b/i)?.[1] || '',
+        tensionerPassPsi: '',
+        testedOrWitness: testedMatch
+          ? (testedMatch[1][0].toUpperCase() + testedMatch[1].slice(1).toLowerCase() as 'Tested' | 'Witness')
+          : 'Pending',
+        verified: false,
+        gasketReplacedNew: false,
+        flangeCoverInstalled: false,
+        remarks: facing === 'UNKNOWN' ? 'Thiếu mặt bích FF/RF trên P-05A' : '',
+        sourcePage: pno,
+      });
+    }
+
+    // 2) Fallback cross-matching when columns are separated across lines
+    const leftMatches = [...t.matchAll(/(\b\d{1,3})\s+(\d{4,6}-\d{2}-FL[JG]-\d+)\s+(\d+\s+OF\s+\d+)?/g)];
     const isoMatches = [
       ...t.matchAll(
-        /(PQ-[A-Z0-9]+-PIP-ISO-[A-Z0-9-]+-SD-\d{4})\s+(FLJ-\d+)\s+([0-9/]+"\/\d+#(?:\/(?:FF|RF|RTJ))?)/g
+        /(PQ-[A-Z0-9]+-PIP-ISO-[A-Z0-9-]+(?:-SD-\d{4})?)\s+(FL[JG]-\d+)\s+([0-9/.\s]+"\/\d+#(?:\/(?:FF|RF|RTJ))?)/gi
       ),
     ];
 
     for (const lm of leftMatches) {
       const no = Number(lm[1]);
       const utag = lm[2];
-      const sheet = lm[3];
+      const sheet = lm[3] || '1 OF 1';
       if (seen.has(utag)) continue;
       seen.add(utag);
 
-      const tagParts = utag.match(/^(\d{5}-\d{2})-(FLJ-\d+)$/);
+      const tagParts = utag.match(/^(\d{4,6}-\d{2})-(FL[JG]-\d+)$/);
       const isoMatch = tagParts
         ? isoMatches.find((im) => im[1].includes(tagParts[1]) && im[2] === tagParts[2])
         : undefined;
 
-      const sizeClass = isoMatch ? isoMatch[3] : '';
-      const szMatch = sizeClass.replace(/\s+/g, '').match(/^([0-9/]+)"?\/(\d+#)\/?(FF|RF|RTJ)?/);
+      const sizeClass = isoMatch ? isoMatch[3].trim() : '';
+      const szMatch = sizeClass.replace(/\s+/g, '').match(/^([0-9/.]+)"?\/(\d+#)\/?(FF|RF|RTJ)?/i);
       const sizeInch = szMatch?.[1] || '';
       const rating = szMatch?.[2] || '150#';
-      const facing = (szMatch?.[3] as FlangeJointRecord['facing']) || 'UNKNOWN';
+      const facing = (szMatch?.[3]?.toUpperCase() as FlangeJointRecord['facing']) || 'UNKNOWN';
 
       flanges.push({
         no,
@@ -188,7 +321,7 @@ function parseBoltPages(pages: { pno: number; items: PositionedItem[]; text: str
         rating,
         facing,
         pipeSpec: '',
-        isGreFlange: facing !== 'RF',
+        isGreFlange: facing !== 'RF' && facing !== 'RTJ',
         torqueLoadSpec: '',
         tensionerPassPsi: '',
         testedOrWitness: 'Pending',
@@ -243,36 +376,44 @@ function parseLineListPages(pages: { pno: number; text: string }[]): LineListIte
   return out.sort((a, b) => a.itemNo - b.itemNo);
 }
 
-function parsePidPages(pages: { pno: number; text: string; lines: string[] }[]): PidSummary[] {
-  return pages.map(({ pno, text, lines }) => {
+const PID_VALVE_RE = /^(?:V[A-Z]{1,2}|SDV|BDV|XV|FCV|PCV|LCV|MOV)-\d{4,5}[A-Z]?$/;
+const LOCK_STATE_RE = /^(CSO|CSC|LO|LC|NC|NO)$/;
+
+/** Ghép tag van với chữ trạng thái nằm sát bên trên P&ID (mỗi chữ chỉ thuộc về một van) */
+function pidValveStates(pt: PageText): PidSummary['lockingValves'] {
+  const mid = (t: PageText['toks'][number]): [number, number] => {
+    const r = (t.a * Math.PI) / 180;
+    return [
+      t.x + (Math.cos(r) * t.w) / 2 - Math.sin(r) * t.h * 0.4,
+      t.y - (Math.sin(r) * t.w) / 2 - Math.cos(r) * t.h * 0.4,
+    ];
+  };
+  const valves = pt.toks.filter((t) => PID_VALVE_RE.test(t.s)).map((t) => ({ tag: t.s, c: mid(t) }));
+  const states = pt.toks.filter((t) => LOCK_STATE_RE.test(t.s)).map((t) => ({ s: t.s, c: mid(t) }));
+  const pairs = valves
+    .flatMap((v) => states.map((st) => ({ v, st, d: Math.hypot(v.c[0] - st.c[0], v.c[1] - st.c[1]) })))
+    .filter((p) => p.d < 26)
+    .sort((a, b) => a.d - b.d);
+  const usedV = new Set<unknown>();
+  const usedS = new Set<unknown>();
+  const out: PidSummary['lockingValves'] = [];
+  for (const p of pairs) {
+    if (usedV.has(p.v) || usedS.has(p.st)) continue;
+    usedV.add(p.v);
+    usedS.add(p.st);
+    out.push({ tag: p.v.tag, state: p.st.s as PidSummary['lockingValves'][number]['state'], x: Math.round(p.v.c[0]), y: Math.round(p.v.c[1]) });
+  }
+  return out.sort((a, b) => a.tag.localeCompare(b.tag));
+}
+
+function parsePidPages(pages: { pt: PageText; text: string; lines: string[] }[]): PidSummary[] {
+  return pages.map(({ pt, text, lines }) => {
     const t = norm(text);
-    const mPid = t.match(/(PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2})/);
-    const pidNo = mPid ? mPid[1] : `PID-Page-${pno}`;
+    const pidRe = /^PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}$/;
+    // Số bản vẽ của chính tờ này là số in to nhất, các số còn lại là bản vẽ nối tiếp
+    const own = pt.toks.filter((k) => pidRe.test(k.s)).sort((a, b) => b.h - a.h)[0];
+    const mPid = own ? [own.s] : t.match(/PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}/);
     const mRev = t.match(/\b(N\d{2}|L\d{2}|K\d{2}|J\d{2})\s+\d{2}-[A-Z]{3}-\d{2}\s+ISSUED/);
-    const mocRefs = Array.from(new Set(t.match(/PRO-MOC-\d{3}/g) || []));
-
-    const deluge = Array.from(
-      new Set([
-        ...(t.match(/\bDV[- ]?\d{4}\b/g) || []).map((x) => x.replace(/\s+/g, '-')),
-      ])
-    );
-    const spsv = Array.from(new Set((t.match(/\bSPSV\s*\d{4}\b/g) || []).map((x) => x.replace(/\s+/g, '-'))));
-
-    const lockingValves: PidSummary['lockingValves'] = [];
-    const seenV = new Set<string>();
-    for (const m of t.matchAll(/\b(V[WB]-\d{4,5})\b.{0,35}?\b(CSO|CSC|LO|LC|NC|NO)\b/g)) {
-      if (!seenV.has(m[1])) {
-        seenV.add(m[1]);
-        lockingValves.push({ tag: m[1], state: m[2] as PidSummary['lockingValves'][number]['state'] });
-      }
-    }
-    for (const m of t.matchAll(/\b(CSO|CSC|LO|LC|NC|NO)\b.{0,35}?\b(V[WB]-\d{4,5})\b/g)) {
-      if (!seenV.has(m[2])) {
-        seenV.add(m[2]);
-        lockingValves.push({ tag: m[2], state: m[1] as PidSummary['lockingValves'][number]['state'] });
-      }
-    }
-
     const redMarkupHints: string[] = [];
     for (const ln of lines) {
       if (/(connect to line|\bswap\b|\bdelete\b|PRO-MOC-\d+|By Subash|\d{2}\.\d{2}\.\d{4})/i.test(ln)) {
@@ -280,152 +421,79 @@ function parsePidPages(pages: { pno: number; text: string; lines: string[] }[]):
         if (clean && !redMarkupHints.includes(clean)) redMarkupHints.push(clean);
       }
     }
-
     const mTitle = t.match(/PIPING AND INSTRUMENTATION DIAGRAM\s+(.*?)\s+(?:PQ-|NTS)/);
+    const uniq = (re: RegExp) => Array.from(new Set((t.match(re) || []).map((x) => x.replace(/\s+/g, '-'))));
     return {
-      pidNo,
-      rev: mRev ? mRev[1] : 'N03',
-      title: mTitle ? mTitle[1].slice(0, 80) : 'P&ID Drawing',
-      sourcePage: pno,
-      mocRefs,
-      lockingValves: lockingValves.slice(0, 40),
-      delugeValves: deluge,
-      safetyReliefValves: spsv,
+      pidNo: mPid ? mPid[0] : `PID-Page-${pt.page}`,
+      rev: mRev ? mRev[1] : '',
+      title: mTitle ? mTitle[1].slice(0, 80) : 'P&ID',
+      sourcePage: pt.page,
+      mocRefs: uniq(/PRO-MOC-\d{3}/g),
+      lockingValves: pidValveStates(pt),
+      delugeValves: uniq(/\bDV[- ]?\d{4}\b/g),
+      safetyReliefValves: uniq(/\bSPSV\s*\d{4}\b/g),
       notesHighlights: [],
       redMarkupHints: redMarkupHints.slice(0, 10),
     };
   });
 }
 
-function parseIsoPages(pages: { pno: number; text: string; lines: string[] }[]): IsoDrawingSummary[] {
-  return pages.map(({ pno, text, lines }) => {
-    const t = norm(text);
-    const u = t.toUpperCase();
-    const mIso = t.match(/(PQ-[A-Z0-9]+-PIP-ISO-[A-Z0-9-]+-SD-\d{4})/);
-    const mLine = t.match(/(PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9.]+)/);
-    const mPid = t.match(/(PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2})/);
-    const mRev = t.match(/1 OF \d+\s+(S\d{2})/);
-
-    const lineNo = mLine ? mLine[1].replace(/\s+/g, '') : '';
-    const has2420 = u.includes('BONDSTRAND 2420') || u.includes('2420;');
-    const has2000m = u.includes('2000M');
-    const hasFpg = u.includes('2000M-FP-PPG') || u.includes('2000M-FP-PP-G');
-    const hasFpb = u.includes('2000M-FP-PPB') || u.includes('2000M-FP-PP-B');
-    const hasCuni = u.includes('CUNI') || u.includes('C7060X');
-    const hasRemove = u.includes('REMOVE DURING');
-    const hasNoHydro = u.includes('NO HYDROTEST');
-    const hasRlmu = u.includes('RLMU');
-    const hasFlatRing = u.includes('GASKET FLAT RING') || u.includes('GSKFR');
-    const hasSpwRf = u.includes('GASKET;SPW;RF') || u.includes('SPW;RF');
-
-    const removeItems: { tagOrDesc: string; reason: string }[] = [];
-    if (hasRemove) {
-      for (const spys of t.match(/CPPT-SPYS-\d+|SPYS-\d+/g) || []) {
-        removeItems.push({ tagOrDesc: spys, reason: 'Y-Strainer — Tháo trước P02-A, lắp lại ở P05-A' });
-      }
-      for (const ro of t.match(/CPPT-RO-\d+|RO-\d+/g) || []) {
-        removeItems.push({ tagOrDesc: ro, reason: 'Restriction Orifice — Tháo trước P02-A, lắp lại ở P05-A' });
-      }
-      if (removeItems.length === 0) {
-        removeItems.push({ tagOrDesc: 'In-line item (Remove during Hydrotest)', reason: 'Khung đỏ trên ISO' });
-      }
-    }
-    for (const ln of lines) {
-      if (ln.toUpperCase().includes('SPRAY NOZZLE')) {
-        removeItems.push({ tagOrDesc: norm(ln).slice(0, 80), reason: 'Đầu phun Spray Nozzle — Tháo & nút kín trước thử áp' });
-      }
-    }
-
-    const materials: IsoMaterialItem[] = [];
-    for (const ln of lines) {
-      const lu = ln.toUpperCase();
-      if (/(PIPE;|GASKET|STUD BOLT|VALVE;|FLANGE;|BLIND FLANGE|SPRAY NOZZLE|CLAMP|GUIDE|ANCHOR|U-BOLT|STRAINER|ORIFICE)/.test(lu)) {
-        let cat: IsoMaterialItem['category'] = 'OTHER';
-        if (lu.includes('GASKET')) cat = 'GASKETS';
-        else if (lu.includes('BOLT')) cat = 'BOLTS';
-        else if (lu.includes('VALVE')) cat = 'VALVES';
-        else if (lu.includes('FLANGE') || lu.includes('BLIND')) cat = 'FLANGES';
-        else if (lu.includes('PIPE;')) cat = 'PIPE';
-        else if (/(CLAMP|GUIDE|ANCHOR|U-BOLT)/.test(lu)) cat = 'SUPPORTS';
-        else if (/(ORIFICE|SPRAY NOZZLE|STRAINER)/.test(lu)) cat = 'INSTRUMENTS';
-        materials.push({
-          ptNo: '',
-          category: cat,
-          description: norm(ln).slice(0, 140),
-          nsInch: '',
-          itemCode: '',
-          qty: '',
-          isGre: lu.includes('FIBREGLASS') || lu.includes('BONDSTRAND') || lu.includes('2420') || lu.includes('2000M'),
-          greSeries: lu.includes('FP-PPG') || lu.includes('FP-PP-G')
-            ? '2000M-FP-PP-G'
-            : lu.includes('FP-PPB') || lu.includes('FP-PP-B')
-              ? '2000M-FP-PP-B'
-              : lu.includes('2420')
-                ? '2420'
-                : lu.includes('2000M')
-                  ? '2000M'
-                  : null,
-          isCuNi: lu.includes('CUNI') || lu.includes('C7060X'),
-          isFlatRingGasket: lu.includes('FLAT RING'),
-          isSpiralWoundRf: lu.includes('SPW;RF') || (lu.includes('SPW') && lu.includes('RF')),
-          isBlindFlange: lu.includes('BLIND FLANGE'),
-          isSpectacleOrSpade: lu.includes('SPECTACLE') || lu.includes('SPADE'),
-          isRemoveDuringTest: lu.includes('SPRAY NOZZLE') || lu.includes('STRAINER') || lu.includes('ORIFICE'),
-        });
-      }
-    }
-
-    const valveTags: IsoDrawingSummary['valveTags'] = [];
-    const seenVt = new Set<string>();
-    for (const m of t.matchAll(/\b(CPPT-)?(VW|VB|VG|VC|DV)-\d{4,5}\b/g)) {
-      if (!seenVt.has(m[0])) {
-        seenVt.add(m[0]);
-        const p = m[2];
-        valveTags.push({
-          tag: m[0],
-          kind: p === 'VW' ? 'BUTTERFLY' : p === 'VB' ? 'BALL' : p === 'DV' ? 'DELUGE' : 'OTHER',
-        });
-      }
-    }
-
-    return {
-      isoDrawing: mIso ? mIso[1] : `ISO-Page-${pno}`,
-      sheet: '1 OF 1',
-      rev: mRev ? mRev[1] : 'S01',
-      lineNo,
-      pidNo: mPid ? mPid[1] : '',
-      testPressureBarg: lineNo.includes('A12') ? 24.0 : 28.5,
-      paintingCode: 'BD-12',
-      sourcePage: pno,
-      materials: materials.slice(0, 25),
-      supportTags: Array.from(new Set(t.match(/XP[A-Z0-9]{2,5}-(?:STD|SPS|ANC)-\d+(?:\.\d+)?/g) || [])),
-      valveTags,
-      deckPenetrations: Array.from(new Set(t.match(/P-[A-Z]{2}-[A-Z]-\d{3}/g) || [])),
-      slopes: Array.from(new Set(t.match(/FALL\s+\d+:\d+/gi) || [])),
-      jointStats: {
-        shopJoints: (t.match(/\bSJ\s+SHOP JOINT\b/g) || []).length,
-        fieldJoints: (t.match(/\bFJ\s+FIELD JOINT\b/g) || []).length,
-        fieldFitJoints: (t.match(/\bFFJ\s+FIELD FIT JOINT\b/g) || []).length,
-        shopWelds: (t.match(/\bSW\s+SHOP WELD\b/g) || []).length,
-        fieldWelds: (t.match(/\bFW\s+FIELD WELD\b/g) || []).length,
-        supportWelds: (t.match(/\bSP\s+SUPPORT WELD\b/g) || []).length,
-      },
-      flags: {
-        hasGre2420: has2420,
-        hasGre2000M: has2000m,
-        hasFpPpG: hasFpg,
-        hasFpPpB: hasFpb,
-        hasCuNiHybrid: hasCuni,
-        hasRemoveDuringHydrotest: hasRemove || removeItems.length > 0,
-        hasNoHydrotest: hasNoHydro,
-        hasRlmu,
-        hasFlatRingGasket: hasFlatRing,
-        hasRfSpiralWound: hasSpwRf,
-        hasHold: false,
-      },
-      removeItems,
-    };
-  });
+/** Tóm tắt nhẹ của một tờ ISO để hiện danh sách; dữ liệu đầy đủ nằm trong IsoSheet */
+export function summarizeIso(sheet: IsoSheet, rawText: string): IsoDrawingSummary {
+  const u = rawText.toUpperCase();
+  const bomText = sheet.bom.map((r) => r.desc.toUpperCase()).join('\n');
+  const count = (type: string) => sheet.joints.filter((j) => j.type === type).length;
+  const removeItems = sheet.bom
+    .filter((r) => /STRAINER|ORIFICE|NOZZLE/.test(r.desc.toUpperCase()))
+    .map((r) => {
+      const tag = r.desc.match(/(?:CPPT-)?(?:SPYS|SPBS|RO)-\d+[A-Z]?/)?.[0];
+      return { tagOrDesc: tag ?? `${r.desc.split(/[;,]/)[0]} x${r.qty}`, reason: 'Tháo trước thử áp, lắp lại ở P05-A' };
+    });
+  const has = (re: RegExp) => re.test(bomText);
+  return {
+    isoDrawing: sheet.isoDrawing,
+    sheet: sheet.sheet,
+    rev: sheet.rev,
+    lineNo: sheet.lineNo,
+    pidNo: sheet.pidNo,
+    testPressureBarg: sheet.testPressure ? Number(sheet.testPressure) : null,
+    paintingCode: u.match(/\bBD-\d{2}\b/)?.[0] ?? '',
+    sourcePage: sheet.page,
+    supportTags: Array.from(new Set(rawText.match(/XP[A-Z0-9]{2,5}-(?:STD|SPS|ANC)-\d+(?:\.\d+)?/g) || [])),
+    valveTags: sheet.spots
+      .filter((s) => s.kind === 'VALVE' && s.tag)
+      .map((s) => {
+        const k = s.tag!.match(/(VB|VW|VG|VC|DV)/)?.[1];
+        return {
+          tag: s.tag!,
+          kind: k === 'VB' ? 'BALL' : k === 'VW' ? 'BUTTERFLY' : k === 'VG' ? 'GLOBE' : k === 'VC' ? 'CHECK' : k === 'DV' ? 'DELUGE' : 'OTHER',
+        };
+      }),
+    deckPenetrations: Array.from(new Set(rawText.match(/P-[A-Z]{2}-[A-Z]-\d{3}/g) || [])),
+    slopes: Array.from(new Set(rawText.match(/FALL\s+\d+:\d+/gi) || [])),
+    jointStats: {
+      shopJoints: count('SJ'),
+      fieldJoints: count('FJ'),
+      fieldFitJoints: count('FFJ'),
+      shopWelds: count('SW'),
+      fieldWelds: count('FW') + count('FFW'),
+      supportWelds: count('SP'),
+    },
+    flags: {
+      hasGre2420: has(/2420/),
+      hasGre2000M: has(/2000M/),
+      hasFpPpG: has(/2000M-FP-PP-?G/),
+      hasFpPpB: has(/2000M-FP-PP-?B/),
+      hasCuNiHybrid: has(/CUNI|C7060X/),
+      hasRemoveDuringHydrotest: /REMOVE DURING/.test(u) || removeItems.length > 0,
+      hasNoHydrotest: /NO HYDROTEST/.test(u),
+      hasRlmu: /RLMU/.test(u),
+      hasFlatRingGasket: has(/GASKET FLAT RING/),
+      hasRfSpiralWound: has(/SPW.*RF|SPIRAL/),
+      hasHold: false,
+    },
+    removeItems,
+  };
 }
 
 function parseSupportPages(
@@ -502,79 +570,98 @@ function parseSupportPages(
   return out;
 }
 
+export interface ParsedPack {
+  pack: TestPackData;
+  /** dữ liệu chi tiết từng tờ ISO (đọc từ lớp chữ, chưa truy đường dẫn) */
+  sheets: IsoSheet[];
+}
+
 export async function parseTestPackPdf(
-  buffer: ArrayBuffer,
+  file: Blob,
   fileName: string,
   onProgress?: (pct: number, status: string) => void
-): Promise<TestPackData> {
-  const pdfjs = await getPdfJs();
-  const loadingTask = pdfjs.getDocument({ data: buffer.slice(0) });
-  const doc = await loadingTask.promise;
-  const totalPages = doc.numPages;
+): Promise<ParsedPack> {
+  const doc = await openPdf(file);
+  try {
+    const pages: PageText[] = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      pages.push(await readPageText(page));
+      page.cleanup();
+      if (i % 4 === 0 || i === doc.numPages) onProgress?.(Math.round((i / doc.numPages) * 88), `Đọc trang ${i}/${doc.numPages}`);
+    }
+    return parsePages(pages, fileName, onProgress);
+  } finally {
+    await doc.loadingTask.destroy();
+  }
+}
 
+/** Phần thuần tính toán, không đụng tới DOM – test được bằng Node */
+export function parsePages(
+  pages: PageText[],
+  fileName: string,
+  onProgress?: (pct: number, status: string) => void
+): ParsedPack {
+  const totalPages = pages.length;
   const pageIndex: PageIndexEntry[] = [];
-  const p01Pages: { pno: number; text: string }[] = [];
+  const p01Pages: { pno: number; items: PositionedItem[]; text: string }[] = [];
   const boltPages: { pno: number; items: PositionedItem[]; text: string }[] = [];
   const llPages: { pno: number; text: string }[] = [];
-  const pidPages: { pno: number; text: string; lines: string[] }[] = [];
-  const isoPages: { pno: number; text: string; lines: string[] }[] = [];
+  const pidPages: { pt: PageText; text: string; lines: string[] }[] = [];
   const spsPages: { pno: number; text: string }[] = [];
   const stdPages: { pno: number; text: string }[] = [];
+  const supportPages: Record<string, number> = {};
+  const sheets: IsoSheet[] = [];
+  const isos: IsoDrawingSummary[] = [];
 
   let p02Text = '';
+  let p02Lines: string[] = [];
   let coverText = '';
 
-  for (let i = 1; i <= totalPages; i++) {
-    if (onProgress && (i === 1 || i % 5 === 0 || i === totalPages)) {
-      onProgress(Math.round((i / totalPages) * 85), `Đang đọc trang ${i}/${totalPages}...`);
-    }
-    const page = await doc.getPage(i);
-    const tc = await page.getTextContent();
-    const posItems: PositionedItem[] = [];
-    for (const raw of tc.items) {
-      if ('str' in raw) {
-        const tx = raw.transform || [1, 0, 0, 1, 0, 0];
-        posItems.push({
-          str: raw.str,
-          x: tx[4],
-          y: tx[5],
-          w: raw.width || 0,
-          h: raw.height || 0,
-        });
-      }
-    }
-    const lines = itemsToLines(posItems);
+  for (const pt of pages) {
+    const i = pt.page;
+    const lines = itemsToLines(pt.items);
     const rawText = lines.join('\n');
     const cat = classifyPageText(i - 1, rawText);
 
     if (i === 1) coverText = norm(rawText);
-    if (cat === 'P02_A') p02Text = norm(rawText);
-    if (cat === 'P01_A') p01Pages.push({ pno: i, text: rawText });
-    if (cat === 'P05_A_BOLT') boltPages.push({ pno: i, items: posItems, text: rawText });
+    if (cat === 'P02_A' && !p02Text) {
+      p02Text = norm(rawText);
+      p02Lines = lines;
+    }
+    let sheet: IsoSheet | null = null;
+    if (cat === 'P01_A') p01Pages.push({ pno: i, items: pt.items, text: rawText });
+    if (cat === 'P05_A_BOLT') boltPages.push({ pno: i, items: pt.items, text: rawText });
     if (cat === 'LINE_LIST') llPages.push({ pno: i, text: rawText });
-    if (cat === 'PID') pidPages.push({ pno: i, text: rawText, lines });
-    if (cat === 'ISO') isoPages.push({ pno: i, text: rawText, lines });
+    if (cat === 'PID') pidPages.push({ pt, text: rawText, lines });
+    if (cat === 'ISO') {
+      sheet = buildIsoSheet({ page: i, w: pt.w, h: pt.h, toks: pt.toks });
+      sheets.push(sheet);
+      isos.push(summarizeIso(sheet, rawText));
+    }
     if (cat === 'SUPPORT_SPS') spsPages.push({ pno: i, text: rawText });
     if (cat === 'SUPPORT_STD') stdPages.push({ pno: i, text: rawText });
+    if (cat === 'SUPPORT_SPS' || cat === 'SUPPORT_STD')
+      for (const tag of rawText.match(/XP[A-Z0-9]{2,5}-(?:STD|SPS|ANC)-\d+(?:[.-]\d+)?/g) || []) supportPages[tag] ??= i;
 
-    const mIso = rawText.match(/PQ-[A-Z0-9]+-PIP-ISO-[A-Z0-9-]+-SD-\d{4}/);
-    const mPid = rawText.match(/PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}/);
-    const mSps = rawText.match(/XP[A-Z0-9]{2,5}-SPS-\d+(?:\.\d+)?/);
-    const mLine = rawText.match(/PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9.]+/);
+    const mPid = pt.toks
+      .filter((k) => /^PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}$/.test(k.s))
+      .sort((a, b) => b.h - a.h)[0]?.s;
+    const mSps = rawText.match(/XP[A-Z0-9]{2,5}-SPS-\d+(?:\.\d+)?/)?.[0];
+    const mLine = rawText.match(/PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9.]+/)?.[0];
 
     pageIndex.push({
       pageNumber: i,
       category: cat,
-      title:
-        cat === 'ISO' && mIso
-          ? `ISO ${mIso[0].split('-MPC-').pop()}`
-          : cat === 'PID' && mPid
-            ? `P&ID ${mPid[0]}`
-            : cat === 'SUPPORT_SPS' && mSps
-              ? `Support ${mSps[0]}`
-              : cat,
-      drawingNo: mIso?.[0] || mPid?.[0] || mSps?.[0] || '',
-      lineNo: mLine ? mLine[0].replace(/\s+/g, '') : '',
+      title: sheet
+        ? `ISO ${sheet.isoDrawing.split('-MPC-').pop()}`
+        : cat === 'PID' && mPid
+          ? `P&ID ${mPid}`
+          : cat === 'SUPPORT_SPS' && mSps
+            ? `Support ${mSps}`
+            : cat,
+      drawingNo: sheet?.isoDrawing || (cat === 'PID' ? mPid : '') || mSps || '',
+      lineNo: sheet?.lineNo || (mLine ? mLine.replace(/\s+/g, '') : ''),
       tags: [],
       flags: [],
     });
@@ -586,57 +673,95 @@ export async function parseTestPackPdf(
   const flanges = parseBoltPages(boltPages);
   const lineList = parseLineListPages(llPages);
   const pids = parsePidPages(pidPages);
-  const isos = parseIsoPages(isoPages);
   const supports = parseSupportPages(spsPages, stdPages);
 
   const tpMatch = (coverText + ' ' + p02Text + ' ' + fileName).match(/TP-[A-Z0-9-]+/);
   const testPackNo = tpMatch ? tpMatch[0] : fileName.replace(/\.pdf$/i, '');
+  const canonicalId = testPackNo.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
 
   const specs = Array.from(new Set(lineList.map((l) => l.pipeSpec).filter(Boolean)));
   if (specs.length === 0) {
-    if (isos.some((i) => i.flags.hasFpPpG || i.flags.hasFpPpB || i.lineNo.includes('A12'))) specs.push('A12');
-    else if (isos.some((i) => i.lineNo.includes('A10'))) specs.push('A10');
+    if (isos.some((i) => i.flags.hasFpPpG || i.flags.hasFpPpB || i.lineNo.includes('-A12'))) specs.push('A12');
+    else if (isos.some((i) => i.lineNo.includes('-A10'))) specs.push('A10');
+    else {
+      const mLineSpec = (coverText + ' ' + p02Text + ' ' + isos.map((i) => i.lineNo).join(' ')).match(
+        /-(A\d+[A-Z0-9]*|B\d+[A-Z0-9]*|C\d+[A-Z0-9]*|D\d+[A-Z0-9]*|F\d+[A-Z0-9]*|GS\d+|JS\d+)\b/
+      );
+      if (mLineSpec) specs.push(mLineSpec[1]);
+    }
   }
 
-  const pressMatch = p02Text.match(/WATER\s+(\d+(?:\.\d+)?)/i) || coverText.match(/(\d+\.\d+)\s*Barg/i);
-  const testPressureBarg = pressMatch ? Number(pressMatch[1]) : specs.includes('A12') ? 24.0 : 28.5;
+  const isGreSpec = specs.some((s) => /^(?:A10|A12|FRP|GRE)/i.test(s));
+  const mediumMatch = (p02Text + ' ' + coverText).match(/\b(WATER|NITROGEN|N2|AIR|DIESEL|SERVICE)\b/i);
+  const testMedium = mediumMatch ? mediumMatch[1].toUpperCase() : 'WATER';
+
+  const pressMatch =
+    p02Text.match(/Pressure\s*\(Barg\)\s*(\d+(?:\.\d+)?)/i) ||
+    p02Text.match(/Test\s*Pressure\s*[:=]?\s*(\d+(?:\.\d+)?)/i) ||
+    p02Text.match(/(?:WATER|AIR|N2|NITROGEN|DIESEL|SERVICE)\s+(\d+(?:\.\d+)?)/i) ||
+    coverText.match(/(\d+(?:\.\d+)?)\s*Barg/i);
+  const testPressureBarg = pressMatch
+    ? Number(pressMatch[1])
+    : specs.includes('A12')
+      ? 24.0
+      : specs.includes('A10')
+        ? 28.5
+        : lineList[0]?.testPressureBarg ?? null;
 
   const isoByLine = new Map(isos.map((iso) => [iso.lineNo, iso]));
   for (const sp of spools) {
-    const mIso = isoByLine.get(sp.lineNo);
-    if (mIso) {
-      sp.isoDrawing = mIso.isoDrawing;
-      sp.pidNo = mIso.pidNo;
+    if (!sp.isoDrawing) {
+      const mIso = isoByLine.get(sp.lineNo);
+      if (mIso) {
+        sp.isoDrawing = mIso.isoDrawing;
+        sp.pidNo = sp.pidNo || mIso.pidNo;
+      }
     }
   }
   for (const fl of flanges) {
     fl.pipeSpec = specs[0] || '';
-    if (fl.facing === 'RF') fl.isGreFlange = false;
+    fl.isGreFlange =
+      isGreSpec && fl.facing !== 'RF' && fl.facing !== 'RTJ';
   }
 
-  const sysMatch = p02Text.match(/System\s+(CPPT-\d+)/);
-  const subMatch = p02Text.match(/Sub System\s+(CPPT-\d+-\d+)/);
+  const tpParts = testPackNo.match(/^TP-([A-Z0-9]+)-(\d{2})-(\d{2})-/i);
+  const sysMatch = p02Text.match(/System\s+(CPP[A-Z0-9]-\d+)/i);
+  const subMatch = p02Text.match(/Sub\s*System\s+(CPP[A-Z0-9]-\d+-\d+)/i);
+  const systemCode =
+    sysMatch?.[1]?.toUpperCase() ||
+    (tpParts ? `${tpParts[1].toUpperCase()}-${tpParts[2]}` : 'CPPT-80');
+  const subSystemCode =
+    subMatch?.[1]?.toUpperCase() ||
+    (tpParts ? `${tpParts[1].toUpperCase()}-${tpParts[2]}-${tpParts[3]}` : `${systemCode}-01`);
+
+  const subDescLine = p02Lines.find((ln) => /^Sub\s+System\s+/i.test(ln));
+  const subDescMatch = subDescLine?.match(/Description\s+(.+)$/i);
+  const p01SubDescMatch = p01Pages[0]?.text.match(/Sub\s+System\s+CPP[A-Z0-9-]+\s+Description\s+([^\n]+)/i);
+  const cleanSubDesc =
+    subDescMatch?.[1]?.trim() ||
+    p01SubDescMatch?.[1]?.trim() ||
+    `${getCpptSystemDesc(systemCode)} (${subSystemCode})`;
 
   const pack: TestPackData = {
-    id: `${testPackNo.toLowerCase()}-${Date.now()}`,
+    id: canonicalId || `pack-${Date.now()}`,
     fileName,
     totalPages,
     parsedAt: new Date().toISOString(),
     sourceType: 'USER_PDF_LOCAL',
     cover: {
       testPackNo,
-      system: sysMatch?.[1] || (testPackNo.includes('82') ? 'CPPT-82' : 'CPPT-80'),
-      systemDesc: testPackNo.includes('82') ? 'Deluge System' : 'Firewater System',
-      subSystem: subMatch?.[1] || (testPackNo.includes('82-01') ? 'CPPT-82-01' : 'CPPT-80-04'),
-      subSystemDesc: p02Text.slice(0, 120) || 'Block B CPP Topside Piping Sub-System',
+      system: systemCode,
+      systemDesc: getCpptSystemDesc(systemCode),
+      subSystem: subSystemCode,
+      subSystemDesc: cleanSubDesc,
       description: `Hydrotest ${testPackNo}`,
-      testMedium: 'WATER',
+      testMedium,
       testPressureBarg,
-      designPressureBarg: specs.includes('A12') ? 16.0 : 18.6,
+      designPressureBarg: specs.includes('A12') ? 16.0 : specs.includes('A10') ? 18.6 : null,
       designTempC: 74,
       testDuration: '2 h',
       pipeSpecs: specs,
-      paintingCode: 'BD-12',
+      paintingCode: specs.some((s) => s === 'A10' || s === 'A12') ? 'BD-12' : '',
     },
     pageIndex,
     spools,
@@ -645,75 +770,11 @@ export async function parseTestPackPdf(
     isos,
     flanges,
     supports,
+    supportPages,
     traps: [],
   };
 
   pack.traps = runTrapEngine(pack);
-  onProgress?.(100, 'Hoàn tất phân tích gói Test Pack!');
-  return pack;
-}
-
-export async function renderPdfPageToCanvas(
-  buffer: ArrayBuffer,
-  pageNumber: number,
-  canvas: HTMLCanvasElement,
-  scale = 1.6,
-  highlightQuery?: string
-): Promise<{ width: number; height: number; matchCount: number }> {
-  const pdfjs = await getPdfJs();
-  const doc = await pdfjs.getDocument({ data: buffer.slice(0) }).promise;
-  const clamped = Math.max(1, Math.min(pageNumber, doc.numPages));
-  const page = await doc.getPage(clamped);
-  const viewport = page.getViewport({ scale });
-  canvas.width = Math.floor(viewport.width);
-  canvas.height = Math.floor(viewport.height);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return { width: 0, height: 0, matchCount: 0 };
-
-  await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-
-  let matchCount = 0;
-  if (highlightQuery && highlightQuery.trim().length >= 2) {
-    const q = highlightQuery.trim().toLowerCase();
-    const tc = await page.getTextContent();
-    ctx.save();
-    for (const item of tc.items) {
-      if ('str' in item && item.str.toLowerCase().includes(q)) {
-        matchCount++;
-        const tx = pdfjs.Util.transform(viewport.transform, item.transform);
-        const x = tx[4];
-        const y = tx[5];
-        const h = Math.max(14, (item.height || 10) * scale);
-        const w = Math.max(24, (item.width || 20) * scale);
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
-        ctx.strokeStyle = '#DC2626';
-        ctx.lineWidth = 2.5;
-        ctx.fillRect(x - 3, y - h + 2, w + 6, h + 4);
-        ctx.strokeRect(x - 3, y - h + 2, w + 6, h + 4);
-      }
-    }
-    ctx.restore();
-  }
-
-  return { width: canvas.width, height: canvas.height, matchCount };
-}
-
-export async function renderPdfPageThumbnailJpeg(
-  buffer: ArrayBuffer,
-  pageNumber: number,
-  maxWidth = 1280
-): Promise<string> {
-  const pdfjs = await getPdfJs();
-  const doc = await pdfjs.getDocument({ data: buffer.slice(0) }).promise;
-  const page = await doc.getPage(pageNumber);
-  const baseVp = page.getViewport({ scale: 1 });
-  const scale = Math.min(2.0, maxWidth / Math.max(baseVp.width, 1));
-  const vp = page.getViewport({ scale });
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.floor(vp.width);
-  canvas.height = Math.floor(vp.height);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-  await page.render({ canvasContext: ctx, viewport: vp, canvas }).promise;
-  return canvas.toDataURL('image/jpeg', 0.82);
+  onProgress?.(100, 'Đã đọc xong gói');
+  return { pack, sheets };
 }

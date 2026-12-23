@@ -1,0 +1,455 @@
+'use client';
+
+import { ArrowLeft, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize2, Minus, Plus, TableProperties } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
+import SpotPanel, { BomPanel } from '@/components/iso/SpotPanel';
+import { PhaseSwitch, ToolButton } from '@/components/ui';
+import { Finding, findingsForSpot } from '@/lib/cross-check';
+import { IsoMarks, PageImage, SpotMark, emptyMarks } from '@/lib/db';
+import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, checksFor, isoKey, materialLines } from '@/lib/iso-checks';
+import { Box, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
+import { ensurePage } from '@/lib/prepare';
+import { SpotStatus, isKey, planOf, sheetProgress, statusOf } from '@/lib/progress';
+import { Map3DTarget, PunchItem, TestPackData } from '@/types/qc';
+
+export interface PunchSeed {
+  clauseId?: string;
+  isoDrawing?: string;
+  lineNo?: string;
+  tagNo?: string;
+  sourcePage?: number;
+  discipline?: PunchItem['discipline'];
+  title?: string;
+  description?: string;
+  specRef?: string;
+}
+
+interface Props {
+  pack: TestPackData;
+  sheets: IsoSheet[];
+  sheet: IsoSheet;
+  startSpot?: string;
+  phase: Phase;
+  ctx: PackContext;
+  marks?: IsoMarks;
+  findings: Finding[];
+  inspector: string;
+  hasPdf: boolean;
+  onPhase: (p: Phase) => void;
+  onMarks: (m: IsoMarks) => void;
+  onSheet: (s: IsoSheet) => void;
+  onGo: (iso: string) => void;
+  onPunch: (seed: PunchSeed) => void;
+  onOpenPage: (page: number, query?: string) => void;
+  onMap3d: (t: Map3DTarget) => void;
+  onBack: () => void;
+}
+
+const ORDER = new Map(KEY_KINDS.map((k, i) => [k, i]));
+const MORE: SpotKind[] = ['PIPE', 'SPOOL', 'CONTINUATION', 'REVISION', 'SLOPE', 'NOTE'];
+
+function dist2Box(x: number, y: number, b: Box): number {
+  return Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]));
+}
+
+function dist2Seg(x: number, y: number, a: [number, number], b: [number, number]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+}
+
+/** Vị trí gần điểm chạm nhất: tính cả hộp chữ, điểm thật trên ống và đường dẫn nối giữa hai chỗ đó */
+export function hitTest(spots: IsoSpot[], x: number, y: number, r: number): IsoSpot[] {
+  return spots
+    .map((s) => {
+      const c: [number, number] = [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2];
+      let d = dist2Box(x, y, s.box);
+      if (s.at) d = Math.min(d, Math.hypot(x - s.at[0], y - s.at[1]), dist2Seg(x, y, c, s.at) + r * 0.35);
+      // Cờ đỏ và đoạn ống thường đè lên mối bích: ưu tiên mối bích, van, support
+      const bias = MORE.includes(s.kind) ? r * 0.3 : s.kind === 'LIMIT' ? r * 0.12 : 0;
+      return { s, d: d + bias };
+    })
+    .filter((o) => o.d < r * 1.7)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 5)
+    .map((o) => o.s);
+}
+
+const DISCIPLINE: Partial<Record<SpotKind, PunchItem['discipline']>> = { FLANGE: 'BOLT_FLANGE', SUPPORT: 'SUPPORT', VALVE: 'VALVE_INST', REMOVE: 'VALVE_INST', JOINT: 'GRE_COATING' };
+
+export default function IsoViewer(p: Props) {
+  const { pack, sheet, phase, ctx, marks } = p;
+  const draw = useRef<DrawingHandle>(null);
+  const [image, setImage] = useState<PageImage | null>(null);
+  const [error, setError] = useState('');
+  const [sel, setSel] = useState<string | null>(p.startSpot ?? null);
+  const [bomPt, setBomPt] = useState<number | null>(null);
+  const [nearby, setNearby] = useState<string[]>([]);
+  const [kind, setKind] = useState<SpotKind | null>(null);
+  const [clean, setClean] = useState(false);
+  /** bề ngang bảng kiểm khi đặt bên phải (xoay ngang máy, máy tính bảng); 0 là đặt ở đáy */
+  const [wide, setWide] = useState(0);
+  const { onSheet } = p;
+
+  useEffect(() => {
+    const f = () => setWide(innerWidth >= 640 && innerWidth > innerHeight ? Math.min(420, Math.round(innerWidth * 0.46)) : 0);
+    f();
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+
+  useEffect(() => {
+    let dead = false;
+    ensurePage(pack.id, sheet.page, true)
+      .then((r) => {
+        if (dead) return;
+        if (!r) {
+          setError('Gói này chưa có ảnh bản vẽ. Vào mục Gói và nạp file PDF gốc.');
+          return;
+        }
+        setImage(r.image);
+        if (r.sheet) onSheet(r.sheet);
+      })
+      .catch((e: unknown) => !dead && setError(`Không dựng được bản vẽ: ${e instanceof Error ? e.message : 'lỗi không rõ'}`));
+    return () => {
+      dead = true;
+    };
+  }, [pack.id, sheet.page, onSheet]);
+
+  const plan = useMemo(() => planOf(sheet, phase, ctx), [sheet, phase, ctx]);
+  const mine = marks?.[phase];
+  const status = useCallback((id: string): SpotStatus => statusOf(plan.get(id), mine?.[id]), [plan, mine]);
+  const byId = useMemo(() => new Map(sheet.spots.map((s) => [s.id, s])), [sheet]);
+
+  /** Thứ tự đi kiểm: thứ phải tháo và cờ đỏ trước, rồi tới bích, van, support, mối nối */
+  const walk = useMemo(
+    () =>
+      sheet.spots
+        .filter((s) => (kind ? s.kind === kind : isKey(s)))
+        .sort((a, b) => (ORDER.get(a.kind) ?? 99) - (ORDER.get(b.kind) ?? 99) || a.id.localeCompare(b.id, 'en', { numeric: true })),
+    [sheet, kind]
+  );
+
+  const counts = useMemo(() => {
+    const m = new Map<SpotKind, { n: number; done: number; ng: number }>();
+    for (const s of sheet.spots) {
+      const c = m.get(s.kind) ?? { n: 0, done: 0, ng: 0 };
+      c.n++;
+      const st = status(s.id);
+      if (st === 'DONE') c.done++;
+      if (st === 'NG') c.ng++;
+      m.set(s.kind, c);
+    }
+    return m;
+  }, [sheet, status]);
+
+  const spot = sel ? byId.get(sel) : undefined;
+  const row = bomPt ? sheet.bom.find((r) => r.pt === bomPt) : undefined;
+  const open = Boolean(spot || row);
+
+  const pick = useCallback(
+    (id: string, near: string[] = []) => {
+      setSel(id);
+      setBomPt(null);
+      setNearby(near);
+    },
+    []
+  );
+
+  // Đưa vị trí đang chọn vào giữa phần màn hình còn trống
+  useEffect(() => {
+    if (!spot || !image) return;
+    const b = spot.box;
+    const box: Box = spot.at
+      ? [Math.min(b[0], spot.at[0]), Math.min(b[1], spot.at[1]), Math.max(b[2], spot.at[0]), Math.max(b[3], spot.at[1])]
+      : b;
+    const t = setTimeout(() => draw.current?.focus(box), 60);
+    return () => clearTimeout(t);
+    // Chỉ chạy khi đổi vị trí, không chạy lại khi tick từng mục
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel, image, wide]);
+
+  // Dòng BOM đang mở phải nằm ở phần màn hình không bị bảng che
+  useEffect(() => {
+    const box = row?.box;
+    if (!box) return;
+    const t = setTimeout(() => draw.current?.focus(box, 2), 60);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bomPt, wide]);
+
+  const tap = useCallback(
+    (x: number, y: number, r: number) => {
+      const line = sheet.bom.find((b) => x >= b.box[0] && x <= b.box[2] && y >= b.box[1] && y <= b.box[3]);
+      if (line) {
+        setSel(null);
+        setBomPt(line.pt);
+        return;
+      }
+      const hits = hitTest(kind ? sheet.spots.filter((s) => s.kind === kind) : sheet.spots, x, y, r);
+      if (hits.length) pick(hits[0].id, hits.map((h) => h.id));
+      else {
+        setSel(null);
+        setBomPt(null);
+      }
+    },
+    [sheet, kind, pick]
+  );
+
+  const write = (id: string, change: (m: SpotMark) => SpotMark | null) => {
+    const base = marks ?? emptyMarks(pack.id, sheet.isoDrawing);
+    const cur = base[phase][id] ?? { c: {}, by: p.inspector, at: '' };
+    const next = change({ ...cur, by: p.inspector, at: new Date().toISOString() });
+    const all = { ...base[phase] };
+    if (next && (Object.keys(next.c).length || next.note)) all[id] = next;
+    else delete all[id];
+    p.onMarks({ ...base, [phase]: all });
+  };
+
+  const setVerdict = (id: string, v: Verdict | null) => {
+    if (!spot) return;
+    write(spot.id, (m) => {
+      const c = { ...m.c };
+      if (v) c[id] = v;
+      else delete c[id];
+      return { ...m, c, bulk: false };
+    });
+  };
+
+  const step = (d: 1 | -1, pendingOnly = false) => {
+    if (!walk.length) return;
+    const at = walk.findIndex((s) => s.id === sel);
+    for (let k = 1; k <= walk.length; k++) {
+      const s = walk[(at + d * k + walk.length * 2) % walk.length];
+      const st = status(s.id);
+      if (!pendingOnly || (s.id !== sel && st !== 'DONE' && st !== 'NG')) {
+        pick(s.id);
+        return;
+      }
+    }
+    setSel(null);
+  };
+
+  const passRest = () => {
+    if (!spot) return;
+    const items = plan.get(spot.id) ?? [];
+    if (items.some((i) => !mine?.[spot.id]?.c[i.id]))
+      write(spot.id, (m) => ({ ...m, bulk: false, c: { ...Object.fromEntries(items.map((i) => [i.id, 'OK' as Verdict])), ...m.c } }));
+    step(1, true);
+  };
+
+  const passGroup = () => {
+    if (!kind) return;
+    const left = walk.filter((s) => status(s.id) === 'NONE');
+    if (!left.length) return;
+    if (!window.confirm(`Xác nhận ĐẠT cho ${left.length} ${KIND_LABEL[kind].toLowerCase()} chưa kiểm trên ISO này?\n\nBáo cáo sẽ ghi rõ là "xác nhận theo nhóm".`)) return;
+    const base = marks ?? emptyMarks(pack.id, sheet.isoDrawing);
+    const at = new Date().toISOString();
+    const add = Object.fromEntries(
+      left.map((s) => [s.id, { by: p.inspector, at, bulk: true, c: Object.fromEntries((plan.get(s.id) ?? []).map((i) => [i.id, 'OK' as Verdict])) }])
+    );
+    p.onMarks({ ...base, [phase]: { ...base[phase], ...add } });
+  };
+
+  const punch = () => {
+    if (!spot) return;
+    const items = plan.get(spot.id) ?? [];
+    const bad = items.filter((i) => mine?.[spot.id]?.c[i.id] === 'NG');
+    const mats = materialLines(spot, sheet, ctx);
+    const rules = checksFor(spot, sheet, phase, ctx);
+    const wrong = bad.map((b) => {
+      const m = mats.find((x) => x.id === b.id);
+      if (m) return { what: `${m.letter} ${m.name} không đúng BOM`, need: `${m.letter}: ${m.row.desc} (${m.row.ns}")` };
+      const r = rules.find((x) => x.id === b.id);
+      return { what: `không đạt “${r?.text ?? b.clause}”`, need: [r?.expect, r?.ref].filter(Boolean).join(' – ') };
+    });
+    const clause = (bad[0] ?? items[0])?.clause;
+    p.onPunch({
+      isoDrawing: sheet.isoDrawing,
+      lineNo: sheet.lineNo,
+      tagNo: spot.tag ?? spot.title,
+      sourcePage: sheet.page,
+      discipline: spot.kind === 'JOINT' && !/^(SJ|FJ|FFJ)$/.test(spot.jointType ?? '') ? 'PIPING' : (DISCIPLINE[spot.kind] ?? 'PIPING'),
+      clauseId: clause ? `${phase === 'P02' ? 'P02A' : 'P05A'}-${clause}` : undefined,
+      title: `${spot.tag ?? spot.title}: ${wrong.map((w) => w.what).join('; ') || 'cần khắc phục'}`,
+      description: wrong.map((w) => w.need).filter(Boolean).map((t) => `Yêu cầu ${t}`).join('\n'),
+    });
+  };
+
+  const markers = useMemo<CanvasMarker[]>(
+    () =>
+      sheet.spots
+        .filter((s) => (kind ? s.kind === kind : isKey(s) || s.id === sel))
+        .map((s) => ({ id: s.id, box: s.box, at: s.at, status: status(s.id), round: s.kind === 'JOINT' })),
+    [sheet, kind, sel, status]
+  );
+
+  const highlight = useMemo<Box[]>(() => {
+    if (row) return [row.box, ...sheet.spots.filter((s) => s.refs.includes(row.pt)).map((s) => s.box)];
+    if (!spot) return [];
+    const mate = spot.mate ? byId.get(spot.mate) : undefined;
+    return [...spot.refs, ...(spot.kind === 'FLANGE' ? (mate?.refs ?? []).filter((n) => sheet.bom.find((r) => r.pt === n)?.cat === 'BOLTS') : [])]
+      .map((n) => sheet.bom.find((r) => r.pt === n)?.box)
+      .filter((b): b is Box => Boolean(b));
+  }, [row, spot, sheet, byId]);
+
+  const fitBox = useMemo<Box | undefined>(() => {
+    const bs = sheet.spots.filter((s) => s.kind !== 'REVISION').map((s) => s.box);
+    if (!bs.length) return undefined;
+    return [Math.min(...bs.map((b) => b[0])) - 12, Math.min(...bs.map((b) => b[1])) - 12, Math.max(...bs.map((b) => b[2])) + 12, Math.max(...bs.map((b) => b[3])) + 12];
+  }, [sheet]);
+
+  const bomBox = useMemo<Box | undefined>(() => {
+    const bs = sheet.bom.map((r) => r.box);
+    if (!bs.length) return undefined;
+    return [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))];
+  }, [sheet]);
+
+  const at = p.sheets.findIndex((s) => s.isoDrawing === sheet.isoDrawing);
+  const prog = sheetProgress(sheet, phase, ctx, marks);
+  const kinds = [...KEY_KINDS, ...MORE].filter((k) => counts.has(k));
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-slate-900" data-testid="iso-viewer">
+      <header className="flex items-center gap-1 bg-slate-900 px-1 py-1.5 text-white">
+        <button type="button" onClick={p.onBack} aria-label="Về danh sách ISO" className="flex h-11 w-11 shrink-0 items-center justify-center">
+          <ArrowLeft className="h-6 w-6" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-base leading-tight font-bold tabular-nums">
+            {isoKey(sheet.isoDrawing)} <span className="font-normal text-slate-300">Rev {sheet.rev || '?'}</span>
+          </p>
+          <p className="truncate text-xs text-slate-300">
+            {prog.done}/{prog.total} xong{prog.ng ? ` · ${prog.ng} lỗi` : ''} · {sheet.lineNo}
+          </p>
+        </div>
+        <PhaseSwitch value={phase} onChange={p.onPhase} />
+        <button type="button" disabled={at <= 0} onClick={() => p.onGo(p.sheets[at - 1].isoDrawing)} aria-label="ISO trước" className="flex h-11 w-9 items-center justify-center disabled:opacity-30">
+          <ChevronLeft className="h-6 w-6" />
+        </button>
+        <button type="button" disabled={at >= p.sheets.length - 1} onClick={() => p.onGo(p.sheets[at + 1].isoDrawing)} aria-label="ISO sau" className="flex h-11 w-9 items-center justify-center disabled:opacity-30">
+          <ChevronRight className="h-6 w-6" />
+        </button>
+      </header>
+
+      <div className="flex gap-1.5 overflow-x-auto bg-white px-2 py-1.5" role="group" aria-label="Lọc loại vị trí">
+        {kinds.map((k) => {
+          const c = counts.get(k)!;
+          const on = kind === k;
+          return (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                setKind(on ? null : k);
+                setSel(null);
+                setBomPt(null);
+              }}
+              className={`h-10 shrink-0 rounded-lg border px-2.5 text-sm font-bold tabular-nums ${on ? 'border-sky-900 bg-sky-900 text-white' : c.ng ? 'border-red-700 text-red-800' : c.done === c.n ? 'border-emerald-700 text-emerald-800' : 'border-slate-300 text-slate-800'}`}
+            >
+              {KIND_LABEL[k]} {c.done}/{c.n}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="relative min-h-0 flex-1 bg-slate-300">
+        {image ? (
+          <DrawingCanvas
+            ref={draw}
+            image={image}
+            markers={markers}
+            selectedId={sel}
+            highlight={highlight}
+            fitBox={fitBox}
+            insetBottom={open && !wide ? 0.56 : 0}
+            insetRight={open ? wide : 0}
+            hideMarkers={clean}
+            onTap={tap}
+            label={`Bản vẽ ISO ${sheet.isoDrawing}. Chạm vào mối bích, mối nối, van, support hoặc dòng BOM để mở bảng kiểm.`}
+          />
+        ) : (
+          <p className="absolute inset-x-6 top-1/3 rounded-lg bg-white p-4 text-center text-sm font-bold text-slate-800" role="status">
+            {error || (p.hasPdf ? 'Đang dựng bản vẽ lần đầu…' : 'Đang mở bản vẽ…')}
+          </p>
+        )}
+
+        {image && (
+          <div className="absolute top-2 right-2 flex flex-col gap-1.5" style={{ right: open ? wide + 8 : 8 }}>
+            <ToolButton pinch label="Phóng to" onClick={() => draw.current?.zoomBy(1.7)}>
+              <Plus className="h-5 w-5" />
+            </ToolButton>
+            <ToolButton pinch label="Thu nhỏ" onClick={() => draw.current?.zoomBy(1 / 1.7)}>
+              <Minus className="h-5 w-5" />
+            </ToolButton>
+            <ToolButton label="Xem toàn tuyến" onClick={() => draw.current?.fit()}>
+              <Maximize2 className="h-5 w-5" />
+            </ToolButton>
+            <ToolButton label="Tới bảng vật tư" onClick={() => bomBox && draw.current?.focus(bomBox)}>
+              <TableProperties className="h-5 w-5" />
+            </ToolButton>
+            <ToolButton label={clean ? 'Hiện dấu kiểm' : 'Ẩn dấu kiểm'} onClick={() => setClean((v) => !v)}>
+              {clean ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
+            </ToolButton>
+          </div>
+        )}
+
+        {!open && image && (
+          <div className="absolute inset-x-2 bottom-2 flex gap-2">
+            <button type="button" onClick={() => step(1, true)} className="h-12 flex-1 rounded-lg bg-sky-900 px-3 text-sm font-bold text-white shadow-lg">
+              {kind ? `Kiểm ${KIND_LABEL[kind].toLowerCase()} chưa xong` : prog.done + prog.ng === prog.total ? 'Đã kiểm hết ISO này' : 'Kiểm vị trí chưa xong'}
+            </button>
+            {kind && isKey({ kind } as IsoSpot) && walk.some((s) => status(s.id) === 'NONE') && (
+              <button type="button" onClick={passGroup} className="h-12 rounded-lg border-2 border-emerald-700 bg-white px-3 text-sm font-bold text-emerald-800 shadow-lg">
+                Đạt cả nhóm
+              </button>
+            )}
+          </div>
+        )}
+
+        {open && (
+          <div style={wide ? { width: wide } : undefined} className={wide ? 'absolute inset-y-0 right-0 shadow-xl' : 'absolute inset-x-0 bottom-0 h-[56%] overflow-hidden rounded-t-xl shadow-[0_-6px_20px_rgba(15,23,42,.35)]'}>
+            {spot ? (
+              <SpotPanel
+                sheet={sheet}
+                spot={spot}
+                phase={phase}
+                ctx={ctx}
+                mark={mine?.[spot.id]}
+                status={status(spot.id)}
+                findings={findingsForSpot(p.findings, sheet, spot)}
+                nearby={nearby.map((id) => byId.get(id)).filter((s): s is IsoSpot => Boolean(s))}
+                index={Math.max(0, walk.findIndex((s) => s.id === spot.id))}
+                count={walk.length}
+                supportPage={spot.tag ? pack.supportPages?.[spot.tag] : undefined}
+                canMap3d={navigator.onLine}
+                onVerdict={setVerdict}
+                onNote={(note) => write(spot.id, (m) => ({ ...m, note }))}
+                onPassRest={passRest}
+                onStep={(d) => step(d)}
+                onPick={(id) => pick(id, nearby)}
+                onPunch={punch}
+                onOpenPage={p.onOpenPage}
+                onMap3d={() =>
+                  p.onMap3d(
+                    spot.kind === 'SUPPORT' && spot.tag
+                      ? { kind: 'sup', code: spot.tag, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
+                      : spot.spool
+                        ? { kind: 'spool', code: spot.spool, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
+                        : { kind: 'iso', code: sheet.isoDrawing, isoDrawing: sheet.isoDrawing, lineNo: sheet.lineNo }
+                  )
+                }
+                onClose={() => setSel(null)}
+              />
+            ) : (
+              row && <BomPanel row={row} users={sheet.spots.filter((s) => s.refs.includes(row.pt))} onPick={pick} onClose={() => setBomPt(null)} />
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

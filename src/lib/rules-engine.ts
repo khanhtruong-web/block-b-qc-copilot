@@ -227,7 +227,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       description:
         'Các hạng mục Y-Strainer (SPYS), Restriction Orifice (RO), Deluge Spray Nozzle có khung đỏ "Remove during Hydrotest" hoặc cần nút kín trước khi bơm thử áp.',
       actionRequired:
-        'P02-A (1.05/2.08): Tháo thiết bị & bịt bích mù/plug chịu áp. P05-A (2.03/2.04/2.06): Lắp lại đúng chiều + thay RON MỚI 100%.',
+        'P02-A (2.05/2.08): Tháo thiết bị & bịt bích mù/plug chịu áp. P05-A (2.09/2.10/2.01): Lắp lại đúng chiều + thay RON MỚI 100%.',
       affectedItems: remIsos
         .slice(0, 10)
         .map((i) => `${i.isoDrawing}: ${i.removeItems.map((r) => r.tagOrDesc).join(', ')}`),
@@ -295,6 +295,65 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       actionRequired: 'Bấm trực tiếp số trang để soi Zoom bản vẽ PDF gốc tại khu vực có đám mây trước khi ký duyệt.',
       affectedItems: [...redPids.map((p) => p.pidNo), ...rlmuIsos.slice(0, 6).map((i) => i.isoDrawing)],
       sourcePages: Array.from(new Set([...redPids.map((p) => p.sourcePage), ...rlmuIsos.slice(0, 6).map((i) => i.sourcePage)])),
+    });
+  }
+
+  // Hot Oil system trap (CPPT-56 or fluid HO)
+  const isHotOil =
+    (cover.system || '').includes('56') ||
+    (cover.testPackNo || '').includes('-56-') ||
+    pack.lineList.some((l) => l.fluidCode === 'HO' || l.fluidCode === 'HM');
+  if (isHotOil) {
+    traps.push({
+      id: 'trap-hot-oil',
+      severity: 'CRITICAL',
+      phase: 'BOTH',
+      category: 'Hệ Dầu Nóng Hot Oil (CPPT-56)',
+      title: 'Bắt buộc Hydraulic Bolt Tensioning (>= 3/4") & Hot Oil Flushing (P05-A 1.04)',
+      description:
+        'Theo Spec 50010-00, hệ Hot Oil bắt buộc dùng kích kéo thủy lực (Tensioner) từ size bulong >= 3/4". Tại Re-Instatement P05-A (1.04) không được chọn N/A cho mục Hot Oil Flushing.',
+      actionRequired:
+        'Kiểm tra bảng tensioning lực kéo thủy lực cho tất cả bích >= 3/4" và hồ sơ nghiệm thu Hot Oil Flushing trước khi đóng P05-A.',
+      affectedItems: pack.lineList.slice(0, 8).map((l) => l.lineNo),
+      sourcePages: pack.lineList.slice(0, 4).map((l) => l.sourcePage),
+    });
+  }
+
+  // Pneumatic test trap (AIR / N2)
+  const testMedUpper = (cover.testMedium || '').toUpperCase();
+  if (/\b(AIR|N2|NITROGEN|PNEUMATIC)\b/.test(testMedUpper)) {
+    traps.push({
+      id: 'trap-pneumatic-test',
+      severity: 'CRITICAL',
+      phase: 'P02_A',
+      category: 'Thử Áp Khí Nén (Pneumatic AIR/N2)',
+      title: `CẢNH BÁO AN TOÀN THỬ KHÍ (${cover.testMedium}) — Năng lượng tích trữ cao`,
+      description:
+        'Môi chất thử là khí nén có rủi ro nổ vỡ cao hơn thử thủy lực. Phải cô lập bán kính an toàn, áp dụng cấp tăng áp từng bước và kiểm tra rò rỉ bằng dung dịch xà phòng 100% mối nối.',
+      actionRequired:
+        'Xác nhận P&ID cô lập bằng Double Isolation / Blind chịu áp và biên bản cho phép thử khí (Pneumatic Test Clearance) tại P02-A 2.09.',
+      affectedItems: [cover.testPackNo],
+      sourcePages: [1, 2],
+    });
+  }
+
+  // High-pressure >= 600# or RTJ Flange trap
+  const hpRtjFlanges = flanges.filter(
+    (f) => f.facing === 'RTJ' || /^(600|900|1500|2500)#$/.test(f.rating)
+  );
+  if (hpRtjFlanges.length > 0) {
+    traps.push({
+      id: 'trap-hp-rtj',
+      severity: 'CRITICAL',
+      phase: 'BOTH',
+      category: 'Mặt Bích Áp Cao (>= 600# / RTJ)',
+      title: `${hpRtjFlanges.length} mối bích áp cao / rãnh RTJ cần kiểm soát vòng ron & Tensioner`,
+      description:
+        'Bích áp cao 600#–2500# / RTJ tuyệt đối không dùng lại vòng ron kim loại (Ring Joint) đã nén ở P02-A. Bắt buộc kiểm rãnh sạch, không xước dọc bán kính.',
+      actionRequired:
+        'Đối chiếu bảng Tensioning Atlas Copco (P1/P2 Bar) và chứng nhận thay vòng RTJ mới 100% ở P05-A 2.01.',
+      affectedItems: hpRtjFlanges.slice(0, 8).map((f) => `${f.uniqueTag} (${f.sizeClassType})`),
+      sourcePages: Array.from(new Set(hpRtjFlanges.map((f) => f.sourcePage))).slice(0, 6),
     });
   }
 

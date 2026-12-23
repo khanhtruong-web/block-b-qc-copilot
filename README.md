@@ -1,57 +1,43 @@
-# Block B Piping QC Copilot (P02-A & P05-A Mobile PWA)
+# Block B Piping QC
 
-Ứng dụng Mobile PWA + File HTML Độc Lập hỗ trợ **QC Piping Inspector** kiểm tra **Line Check (`P02-A`)**, **Re-Instatement (`P05-A`)**, **Bolt Torque / Tensioning**, **Pipe Supports**, **GRE A12 Fire Protection (`PSX-111` / `RP-10` / `Flange Cover`)** và soi **Test Pack PDF bằng Gemini AI Online** cho dự án **Vietnam Block B CPP Topside (PQPOC / MPC)**.
+App chạy trên điện thoại cho inspector phía chủ đầu tư đi nghiệm thu **line check (P02-A)** và **reinstatement (P05-A)**. Nạp PDF test pack, bấm vào bất kỳ vị trí nào trên bản vẽ ISO để đối chiếu vật tư BOM và mục kiểm với thực tế.
 
----
+## Dùng ngoài công trường
 
-## Tính năng chính
+1. **Chuẩn bị ở văn phòng.** Mục *Gói* → *Nạp Test Pack PDF*. App đọc hồ sơ rồi dựng sẵn ảnh bản vẽ. Chờ dòng "Bản vẽ đã sẵn sàng dùng khi mất mạng".
+2. **Chia cho đội.** *Chia sẻ cho đội* tạo một file `.qcpack`. Điện thoại khác chọn *Nạp gói .qcpack* là dùng được ngay, không phải đọc lại PDF.
+3. **Đi tuyến.** Mục *ISO* → chọn bản vẽ → chạm mối bích, mối nối, van, support, cờ đỏ hoặc dòng BOM. Chọn P02-A hay P05-A ở góc trên.
+4. **Ghi kết quả.** ✓ đạt, ✕ không đạt, N/A. Có ✕ thì *Lập punch* kèm ảnh.
+5. **Chốt form.** Mục *Checklist* cộng dồn kết quả từ ISO vào từng mục của form. Còn lỗi thì không chốt OK được.
+6. **Xuất.** Mục *Punch* → báo cáo P02-A, P05-A (in hoặc lưu PDF) và Excel.
 
-1. **Nạp Test Pack PDF & AI Online (Gemini Multimodal)**:
-   - Bóc tách tự động trang bìa, **P01-A Spool Index**, **CPPT Line List**, **P&ID**, **ISO Drawings**, **Bolt Tightening Summary (P-05A)** và **Pipe Support Schedule (STD / SPS)** ngay trên điện thoại (IndexedDB Offline).
-   - Khi có mạng: gửi ảnh chụp trang P&ID và ISO gắn cờ lên **Gemini 2.5 Flash/Pro** để đọc nét đánh dấu đỏ (red-line), đám mây thay đổi **PRO-MOC**, ranh giới thử áp và hỏi đáp Senior QC trực tiếp.
-   - Nạp sẵn 2 gói dữ liệu thực tế: `TP-CPPT-80-04-FW-001-V` (Spec `A10`, 148 trang) và `TP-CPPT-82-01-FW-001-V` (Spec `A12`, 43 trang).
-2. **Guided Checksheet `P02-A` (20 mục) & `P05-A` (16 mục)**:
-   - Hai chế độ **Theo Checksheet P02-A / P05-A** và **Đi bộ theo từng ISO**, gắn sẵn **7 Bẫy Junior Inspector** (vật liệu lai GRE + Cu-Ni 90/10, bích FF vs RF, tháo Y-Strainer/RO/Nozzle, Ball Valve 50%, A12 Flange Cover...).
-3. **Tra cứu Lực Siết Bích, Pipe Supports & Cổng Chống Cháy A12**:
-   - Calculator lực siết GRE (`50006-00 p.26`) & Metallic (`50010-00 App. 7` / `ASME PCC-1` / Atlas Copco Tensioner), bảng màu bulong RAL, định mức Kit `PSX-111` (>= 7mm) / `RP-10` (>= 2mm) và nhật ký WFT Gate.
-4. **Kết nối Hệ sinh thái Web Field App**:
-   - **Map 3D Piping**: [https://bb1-3d-piping.vercel.app/](https://bb1-3d-piping.vercel.app/)
-   - **OPS Findings & Action Tracking**: [https://ops-findings-app.vercel.app/?tab=summary](https://ops-findings-app.vercel.app/?tab=summary)
-   - Tự động copy Tag/Line/Test Pack vào clipboard để dán tra cứu tức thì.
-5. **Xuất Hồ Sơ Chuẩn Font `Arial` & Tải File `.html` Độc Lập**:
-   - Xuất **Checksheet PDF P02-A / P05-A**, **Excel `.xlsx` (4 sheets)**, **JSON Backup**.
-   - Nút **Tải File HTML Độc Lập (`.html`)** ngay trên Header & Tab 5, hoặc tải trực tiếp bản dựng sẵn tại [`/block-b-qc-standalone.html`](./public/block-b-qc-standalone.html).
+Hai người cùng kiểm một gói: gửi `.qcpack` cho nhau rồi nạp lại. Mỗi vị trí giữ lần ghi mới nhất.
 
----
+## Dữ liệu
 
-## Cài đặt PWA vào Điện Thoại
+PDF, bản vẽ, kết quả và ảnh punch chỉ nằm trong bộ nhớ của máy (IndexedDB). Không có máy chủ lưu trữ. Phần duy nhất gửi dữ liệu ra ngoài là *Hỏi AI* (Google Gemini) và chỉ chạy khi người dùng bấm.
 
-Ứng dụng đã cấu hình đầy đủ Web App Manifest (`/manifest.json`), bộ icon PNG (`192x192`, `512x512`, `maskable`, `apple-touch-icon.png`) và Service Worker (`/sw.js`) hỗ trợ **Offline Navigation**:
+Hồ sơ dự án có dấu CONFIDENTIAL: không commit PDF hay `.qcpack` vào repo này (`.gitignore` đã chặn).
 
-- **Android (Chrome / Edge / Samsung Internet)**: Mở URL Vercel của app -> Bấm nút **Cài App / PWA** ở góc trên (hoặc dấu `⋮` -> **Cài đặt ứng dụng**).
-- **iPhone / iPad (Safari)**: Mở URL Vercel bằng **Safari** -> Bấm nút **Chia sẻ (Share)** -> Chọn **Thêm vào MH chính (Add to Home Screen)** -> **Thêm (Add)**.
-
----
-
-## Triển khai lên Vercel (`khanh-truong`)
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fkhanhtruong-web%2Fblock-b-qc-copilot&env=GEMINI_API_KEY&project-name=block-b-qc-copilot)
-
-Hoặc deploy thủ công từ Dashboard Vercel ([vercel.com/khanh-truong](https://vercel.com/khanh-truong)):
-1. Chọn **Add New... -> Project** -> Import repository `khanhtruong-web/block-b-qc-copilot`.
-2. **Framework Preset**: Next.js (Root Directory để mặc định `./`).
-3. **(Tùy chọn) Environment Variables**: Thêm `GEMINI_API_KEY` (hoặc để trống và nhập trực tiếp trên từng máy ở Tab 5).
-4. Bấm **Deploy**. Sau khi deploy xong:
-   - App PWA chạy tại đường dẫn chính `/`
-   - Link tải trực tiếp file HTML độc lập chạy tại `/block-b-qc-standalone.html`
-
----
-
-## Chạy Local Development
+## Phát triển
 
 ```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:3000, không có service worker
+npm run build && npm start
+npm run lint && npm run typecheck
 ```
 
-Mở [http://localhost:3000](http://localhost:3000).
+`prebuild` chép worker, font của pdf.js vào `public/pdfjs`. `postbuild` sinh `public/sw.js` với danh sách file của đúng bản build để app chạy offline từ lần mở đầu. Vercel tự deploy khi push lên `main`.
+
+| Phần | File |
+| --- | --- |
+| Đọc PDF, phân loại trang, P-05A, P01-A, P&ID | `src/lib/pdf-parser.ts`, `src/lib/pdf-session.ts` |
+| Bóc callout ISO, nối với BOM và điểm thật trên ống | `src/lib/iso-parser.ts` |
+| Mục kiểm cho từng loại vị trí, kèm điều khoản | `src/lib/iso-checks.ts` |
+| So chéo ISO, P-05A, BOM, P&ID, P01-A, support | `src/lib/cross-check.ts` |
+| Dựng sẵn ảnh bản vẽ chạy nền | `src/lib/prepare.ts` |
+| Nội dung form P02-A, P05-A, bảng lực siết | `src/data/project-standards.ts` |
+| Màn hình ISO | `src/components/iso/` |
+
+Biến môi trường tuỳ chọn: `GEMINI_API_KEY` (có thể nhập trong app thay thế).

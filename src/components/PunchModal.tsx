@@ -1,265 +1,174 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Camera, CheckCircle2, X } from 'lucide-react';
-import { PunchItem } from '@/types/qc';
+import { Camera, Image as ImageIcon, X } from 'lucide-react';
+import { useState } from 'react';
+import type { PunchSeed } from '@/components/iso/IsoViewer';
+import { isoKey } from '@/lib/iso-checks';
+import { PunchItem, TestPackData } from '@/types/qc';
 
-interface PunchModalProps {
-  open: boolean;
+interface Props {
+  pack: TestPackData;
+  inspector: string;
+  seed: PunchSeed;
+  onSave: (p: PunchItem) => void;
   onClose: () => void;
-  packId: string;
-  packNo: string;
-  inspectorName: string;
-  initialData?: {
-    clauseId?: string;
-    isoDrawing?: string;
-    lineNo?: string;
-    tagNo?: string;
-    sourcePage?: number;
-    discipline?: PunchItem['discipline'];
-    title?: string;
-    specRef?: string;
+}
+
+/** Ảnh 12 MP của điện thoại nặng 4–6 MB, thu về khoảng 200 KB vẫn đọc được tem ron, đầu bulong */
+async function shrink(file: File): Promise<string> {
+  const b = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 1280 / Math.max(b.width, b.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(b.width * k);
+  c.height = Math.round(b.height * k);
+  c.getContext('2d')?.drawImage(b, 0, 0, c.width, c.height);
+  b.close();
+  return c.toDataURL('image/jpeg', 0.75);
+}
+
+/** PL-80-04-1223-134512: đọc được, và hai máy không trùng số khi gộp */
+function punchNo(packNo: string): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  const d = new Date();
+  const sub = packNo.match(/\d{2}-\d{2}/)?.[0] ?? packNo.slice(0, 8);
+  return `PL-${sub}-${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+}
+
+const DISCIPLINES: [PunchItem['discipline'], string][] = [
+  ['PIPING', 'Ống, spool, mối nối'],
+  ['BOLT_FLANGE', 'Bích, ron, bulong'],
+  ['SUPPORT', 'Support'],
+  ['GRE_COATING', 'Dán GRE, chống cháy'],
+  ['VALVE_INST', 'Van, thiết bị'],
+];
+
+const field = 'mt-1 h-12 w-full rounded-lg border border-slate-400 bg-white px-3 text-base font-normal';
+
+export default function PunchModal({ pack, inspector, seed, onSave, onClose }: Props) {
+  const [cat, setCat] = useState<'A' | 'B' | 'C'>('A');
+  const [photo, setPhoto] = useState<string>();
+  const [error, setError] = useState('');
+
+  const take = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      setPhoto(await shrink(f));
+      setError('');
+    } catch {
+      setError('Máy không đọc được ảnh này. Chụp lại bằng nút “Chụp ảnh”.');
+    }
   };
-  onSavePunch: (punch: PunchItem) => void;
-}
 
-async function compressImageFile(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 960;
-        const ratio = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * ratio);
-        canvas.height = Math.round(img.height * ratio);
-        const ctx = canvas.getContext('2d');
-        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.72));
-      };
-      img.src = reader.result as string;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-export default function PunchModal({
-  open,
-  onClose,
-  packId,
-  packNo,
-  inspectorName,
-  initialData,
-  onSavePunch,
-}: PunchModalProps) {
-  const [category, setCategory] = useState<'A' | 'B' | 'C'>('A');
-  const [discipline, setDiscipline] = useState<PunchItem['discipline']>(
-    initialData?.discipline || 'PIPING'
-  );
-  const [isoDrawing, setIsoDrawing] = useState(initialData?.isoDrawing || '');
-  const [lineNo, setLineNo] = useState(initialData?.lineNo || '');
-  const [tagNo, setTagNo] = useState(initialData?.tagNo || '');
-  const [title, setTitle] = useState(initialData?.title || '');
-  const [description, setDescription] = useState('');
-  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
-
-  if (!open) return null;
-
-  const handleSave = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const id = `PL-${packNo.slice(-8)}-${Date.now().toString().slice(-4)}`;
-    onSavePunch({
-      id,
-      packId,
-      packNo,
-      clauseId: initialData?.clauseId,
-      isoDrawing: isoDrawing.trim(),
-      lineNo: lineNo.trim(),
-      tagNo: tagNo.trim(),
-      sourcePage: initialData?.sourcePage,
-      category,
-      discipline,
-      title: title.trim() || 'Sai khác thực địa cần khắc phục',
-      description: description.trim() || 'Ghi nhận trong quá trình Line Check / Re-Instatement',
-      specRef: initialData?.specRef,
-      photoDataUrl,
+    const d = new FormData(e.currentTarget);
+    const v = (k: string) => String(d.get(k) ?? '').trim();
+    onSave({
+      id: punchNo(pack.cover.testPackNo),
+      packId: pack.id,
+      packNo: pack.cover.testPackNo,
+      clauseId: seed.clauseId,
+      isoDrawing: v('iso'),
+      lineNo: seed.lineNo ?? '',
+      tagNo: v('tag'),
+      sourcePage: seed.sourcePage,
+      category: cat,
+      discipline: v('discipline') as PunchItem['discipline'],
+      title: v('title'),
+      description: v('description'),
+      specRef: seed.specRef,
+      photoDataUrl: photo,
       status: 'OPEN',
-      createdBy: inspectorName,
+      createdBy: inspector,
       createdAt: new Date().toISOString(),
     });
-    onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 sm:items-center">
-      <form
-        onSubmit={handleSave}
-        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl"
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-          <div>
-            <h3 className="text-base font-bold text-red-700">Ghi nhận Punch List Mới</h3>
-            <p className="text-xs text-slate-600">
-              Gói {packNo} {initialData?.clauseId ? `• Mục ${initialData.clauseId}` : ''}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-700"
-          >
-            <X className="h-5 w-5" />
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/75 sm:items-center" role="dialog" aria-modal="true" aria-label="Lập punch">
+      <form onSubmit={submit} className="max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-t-xl bg-white sm:rounded-xl" data-testid="punch-form">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 pl-4">
+          <h2 className="text-lg font-bold">
+            Lập punch{seed.clauseId ? ` mục ${seed.clauseId.replace('P02A-', 'P02-A ').replace('P05A-', 'P05-A ')}` : ''}
+          </h2>
+          <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-13 w-13 items-center justify-center">
+            <X className="h-6 w-6" />
           </button>
         </div>
-
-        <div className="mt-3 space-y-3">
-          {/* Category */}
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">
-              Phân loại Punch (Category)
+        <div className="space-y-3 px-4 py-3 text-sm font-bold">
+          <label className="block">
+            Sai gì
+            <textarea name="title" required rows={2} defaultValue={seed.title} className="mt-1 w-full rounded-lg border border-slate-400 p-3 text-base font-normal" />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="relative flex h-13 cursor-pointer items-center justify-center gap-2 rounded-lg bg-sky-900 text-white">
+              <Camera className="h-5 w-5" /> Chụp ảnh
+              <input type="file" accept="image/*" capture="environment" onChange={take} className="absolute inset-0 opacity-0" />
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(['A', 'B', 'C'] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategory(cat)}
-                  className={`min-h-[44px] rounded-xl border-2 text-xs font-bold ${
-                    category === cat
-                      ? cat === 'A'
-                        ? 'border-red-600 bg-red-600 text-white'
-                        : 'border-amber-500 bg-amber-500 text-slate-950'
-                      : 'border-slate-300 bg-white text-slate-700'
-                  }`}
-                >
-                  Cat {cat} {cat === 'A' ? '(Chặn ký)' : cat === 'B' ? '(Trước RFSU)' : '(Nhỏ)'}
+            <label className="relative flex h-13 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-400">
+              <ImageIcon className="h-5 w-5" /> Chọn ảnh có sẵn
+              <input type="file" accept="image/*" onChange={take} className="absolute inset-0 opacity-0" data-testid="punch-photo" />
+            </label>
+          </div>
+          {error && <p className="text-red-800">{error}</p>}
+          {photo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photo} alt="Ảnh hiện trường" className="max-h-52 rounded-lg" />
+          )}
+          <fieldset>
+            <legend>Mức punch</legend>
+            <div className="mt-1 grid grid-cols-3 gap-2">
+              {(
+                [
+                  ['A', 'Phải xong trước'],
+                  ['B', 'Xong sau'],
+                  ['C', 'Nhỏ'],
+                ] as const
+              ).map(([c, l]) => (
+                <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={`h-14 rounded-lg border-2 leading-tight ${cat === c ? (c === 'A' ? 'border-red-700 bg-red-700 text-white' : 'border-slate-800 bg-slate-800 text-white') : 'border-slate-300'}`}>
+                  {c}
+                  <span className="block text-xs font-normal">{l}</span>
                 </button>
               ))}
             </div>
-          </div>
-
+          </fieldset>
+          <label className="block">
+            Yêu cầu nhà thầu làm gì
+            <textarea name="description" rows={3} defaultValue={seed.description} className="mt-1 w-full rounded-lg border border-slate-400 p-3 text-base font-normal" />
+          </label>
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Bộ môn</label>
-              <select
-                value={discipline}
-                onChange={(e) => setDiscipline(e.target.value as PunchItem['discipline'])}
-                className="h-11 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-sm font-semibold"
-              >
-                <option value="PIPING">Piping / ISO</option>
-                <option value="BOLT_FLANGE">Flange / Bolt / Ron</option>
-                <option value="SUPPORT">Pipe Support</option>
-                <option value="GRE_COATING">GRE Bonding / A12 FP</option>
-                <option value="VALVE_INST">Valve / Instrument</option>
+            <label className="block">
+              ISO
+              <select name="iso" defaultValue={seed.isoDrawing ?? ''} className={field}>
+                <option value="">Không gắn ISO</option>
+                {pack.isos.map((i) => (
+                  <option key={i.isoDrawing} value={i.isoDrawing}>
+                    {isoKey(i.isoDrawing)}
+                  </option>
+                ))}
               </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Tag / Van / Joint</label>
-              <input
-                type="text"
-                value={tagNo}
-                onChange={(e) => setTagNo(e.target.value)}
-                placeholder="VD: FLJ-01 / VW-80057"
-                className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Bản vẽ ISO</label>
-              <input
-                type="text"
-                value={isoDrawing}
-                onChange={(e) => setIsoDrawing(e.target.value)}
-                placeholder="ISO Drawing No."
-                className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Line No.</label>
-              <input
-                type="text"
-                value={lineNo}
-                onChange={(e) => setLineNo(e.target.value)}
-                placeholder='VD: 10"-FW-80082-A10'
-                className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">Tiêu đề lỗi *</label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="VD: Thiếu long-đền phẳng SS316 trên bích GRE / Chưa bọc Flange Cover"
-              className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm font-semibold"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">
-              Mô tả chi tiết & Yêu cầu khắc phục
             </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Mô tả rõ vị trí, hướng khắc phục theo Spec..."
-              className="w-full rounded-xl border border-slate-300 p-3 text-sm"
-            />
-          </div>
-
-          {/* Mobile Camera Capture */}
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">
-              Ảnh chụp hiện trường (Camera điện thoại)
+            <label className="block">
+              Tag
+              <input name="tag" defaultValue={seed.tagNo} className={field} />
             </label>
-            <label className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-400 bg-slate-50 px-4 py-2 text-sm font-bold text-slate-800">
-              <Camera className="h-5 w-5 text-sky-700" />
-              {photoDataUrl ? 'Chụp / Chọn lại ảnh khác' : 'Mở Camera chụp ảnh Punch List'}
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    const compressed = await compressImageFile(file);
-                    setPhotoDataUrl(compressed);
-                  }
-                }}
-              />
-            </label>
-            {photoDataUrl && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={photoDataUrl}
-                alt="Punch evidence"
-                className="mt-2 max-h-40 w-full rounded-xl border border-slate-300 object-cover"
-              />
-            )}
           </div>
+          <label className="block">
+            Bộ môn
+            <select name="discipline" defaultValue={seed.discipline ?? 'PIPING'} className={field}>
+              {DISCIPLINES.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-
-        <div className="mt-4 flex gap-2 border-t border-slate-200 pt-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[46px] flex-1 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-700"
-          >
-            Hủy
-          </button>
-          <button
-            type="submit"
-            className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-600 text-sm font-bold text-white"
-          >
-            <CheckCircle2 className="h-5 w-5" /> Lưu Punch List
+        <div className="sticky bottom-0 border-t border-slate-200 bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+          <button type="submit" className="h-14 w-full rounded-lg bg-red-700 text-base font-bold text-white">
+            Lưu punch
           </button>
         </div>
       </form>

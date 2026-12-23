@@ -61,15 +61,12 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     sheet: 'P02-A',
     section: 'Preparatory Checks',
     clauseNo: '1.05',
-    officialTextEn:
-      'Confirm that all instruments relief valves, bursting discs and specified control valves have been removed for pressure test.',
-    titleVi: 'Tháo đồng hồ áp, PSV/SPSV, Bursting Disc, RO, Y-Strainer, Control Valve',
+    officialTextEn: 'Ensure that all vents and drains are installed. (Add temporary vents and drains for testing as required).',
+    titleVi: 'Đủ Vent điểm cao & Drain điểm thấp (bổ sung điểm xả tạm nếu cần)',
     howToCheckVi:
-      'Đối chiếu khung đỏ "Remove during Hydrotest" trên ISO và các thẻ thiết bị trên P&ID: xác nhận đã tháo Restriction Orifice (RO), Y-Strainer (SPYS), Deluge Valve / Control Valve / PSV hoặc các đồng hồ PIT/PI/PG nhạy áp nằm trong vùng thử 24–28.5 Barg.',
-    juniorTrapWarningVi:
-      'Các item RO và SPYS thường nằm rải rác giữa hàng chục tờ ISO — kiểm tra theo danh sách "Tháo trước P02-A" được App bóc sẵn.',
-    specReferences: ['Checksheet P02-A 1.05'],
-    evidenceType: 'INSTRUMENTS_REMOVE',
+      'Kiểm tra điểm cao nhất trên tuyến (ví dụ Air Release Valve SPSV-...) có van xả khí để đuổi sạch 100% bọt khí khi bơm nước, và mọi điểm thấp (low point / bleed line) có van xả đáy.',
+    specReferences: ['Checksheet P02-A 1.05', 'P&ID High-Point Vent Notes'],
+    evidenceType: 'VENTS_DRAINS_TEST',
   },
   {
     id: 'P02A-1.06',
@@ -204,12 +201,15 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     sheet: 'P02-A',
     section: 'Inspection Checks',
     clauseNo: '2.05',
-    officialTextEn: 'Ensure that all vents and drains are installed. (Add temporary vents and drains for testing as required).',
-    titleVi: 'Đủ Vent điểm cao & Drain điểm thấp (bổ sung điểm xả tạm nếu cần)',
+    officialTextEn:
+      'Confirm that all instruments relief valves, bursting discs and specified control valves have been removed for pressure test.',
+    titleVi: 'Tháo đồng hồ áp, PSV/SPSV, Bursting Disc, RO, Y-Strainer, Control Valve',
     howToCheckVi:
-      'Kiểm tra điểm cao nhất trên tuyến (ví dụ Air Release Valve SPSV-...) có van xả khí để đuổi sạch 100% bọt khí khi bơm nước, và mọi điểm thấp (low point / bleed line) có van xả đáy.',
-    specReferences: ['Checksheet P02-A 2.05', 'P&ID High-Point Vent Notes'],
-    evidenceType: 'VENTS_DRAINS_TEST',
+      'Đối chiếu khung đỏ "Remove during Hydrotest" trên ISO và các thẻ thiết bị trên P&ID: xác nhận đã tháo Restriction Orifice (RO), Y-Strainer (SPYS), Deluge Valve / Control Valve / PSV hoặc các đồng hồ PIT/PI/PG nhạy áp nằm trong vùng thử 24–28.5 Barg.',
+    juniorTrapWarningVi:
+      'Các item RO và SPYS thường nằm rải rác giữa hàng chục tờ ISO — kiểm tra theo danh sách "Tháo trước P02-A" được App bóc sẵn.',
+    specReferences: ['Checksheet P02-A 2.05'],
+    evidenceType: 'INSTRUMENTS_REMOVE',
   },
   {
     id: 'P02A-2.06',
@@ -332,68 +332,6 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     sheet: 'P05-A',
     section: 'Inspection Checks',
     clauseNo: '2.01',
-    officialTextEn: 'Confirm that Extended spindles and chain wheels for specified valves have been correctly installed.',
-    titleVi: 'Lắp đặt đúng tay van nối dài (Extended Spindles) & Chain Wheels',
-    howToCheckVi:
-      'Kiểm tra sau khi hoàn trả van và tháo giàn giáo thử áp: tay quay nối dài, xích kéo hoạt động trơn tru, không bị cấn va vào đường ống hay kết cấu bên cạnh.',
-    specReferences: ['50009-00 Sec 5.4'],
-    evidenceType: 'EXTENDED_SPINDLES',
-  },
-  {
-    id: 'P05A-2.02',
-    sheet: 'P05-A',
-    section: 'Inspection Checks',
-    clauseNo: '2.02',
-    officialTextEn: 'Confirm that all locking devices and interlocks for specified valves have been correctly installed.',
-    titleVi: 'Lắp đủ khóa van CSO / CSC / LO / LC và trả van về đúng trạng thái P&ID',
-    howToCheckVi:
-      'Đối chiếu từng van trên P&ID: trả toàn bộ Ball Valve từ vị trí mở 50% (lúc thử áp) về đúng trạng thái thiết kế (NC / NO / CSO / CSC / LO / LC) và gắn khóa cơ khí / Car Seal đúng vị trí!',
-    juniorTrapWarningVi:
-      'Lỗi kinh điển: Quên xoay Ball Valve từ Half-Open (45°) về đóng/mở vận hành hoặc quên bấm chì khóa Car Seal (CSO/CSC) sau khi thử áp!',
-    specReferences: ['50009-00 Sec 5.4', 'P&ID Legend'],
-    evidenceType: 'VALVE_LOCKS',
-  },
-  {
-    id: 'P05A-2.03',
-    sheet: 'P05-A',
-    section: 'Inspection Checks',
-    clauseNo: '2.03',
-    officialTextEn: 'Confirm all special items (spring hanger, corrosion probe, …) are installed in accordance the Isometrics, Pipe support drawing and P&ID.',
-    titleVi: 'Hoàn trả đủ thiết bị đặc biệt (SP-items, Spring Hanger, RO, Strainer)',
-    howToCheckVi:
-      'Kiểm tra đã lắp lại toàn bộ Restriction Orifice (RO — đúng chiều mũi tên/lỗ trích), Y-Strainer (SPYS — đúng hướng dòng chảy), thiết bị đặc biệt (SP-items), Air Release Valve (SPSV) theo P&ID và ISO.',
-    specReferences: ['50009-00 Sec 5.3-5.4'],
-    evidenceType: 'SPECIAL_ITEMS',
-  },
-  {
-    id: 'P05A-2.04',
-    sheet: 'P05-A',
-    section: 'Inspection Checks',
-    clauseNo: '2.04',
-    officialTextEn: 'Ensure that the Installation of Piping , Valve , Pipe support , Instruments and Mechanical equipment are installed in accordance to the Isometrics, Pipe support drawing and P&ID.',
-    titleVi: 'Kiểm tra đồng bộ Đường ống, Van, Gối đỡ, Thiết bị đo & Đầu phun Sprinkler',
-    howToCheckVi:
-      'Kiểm tra lắp lại 100% đầu phun Deluge Spray Nozzle (đúng K-factor & góc phun trên bảng P&ID, siết giữ bushing bằng 2 cờ-lê theo 50006-00 Sec 6.6), toàn bộ Pressure Gauge/Transmitter, Van và Gối đỡ (đã siết đủ bu-lông kẹp, đủ khe hở guide, không cấn xước ống).',
-    specReferences: ['50009-00 Sec 5.3-5.4', '50006-00 Sec 6.6'],
-    evidenceType: 'FULL_REINSTALL',
-  },
-  {
-    id: 'P05A-2.05',
-    sheet: 'P05-A',
-    section: 'Inspection Checks',
-    clauseNo: '2.05',
-    officialTextEn: 'Ensure that all pipe penetration collars have been correctly installed.',
-    titleVi: 'Kiểm tra hoàn thiện cổ ống xuyên sàn (Deck Penetration Collars)',
-    howToCheckVi:
-      'Đi kiểm tra từng vị trí DECK PENETRATION ghi trên ISO (ví dụ P-MZ-S-072, P-MD-S-061, P-MD-S-132...): đảm bảo vòng cổ xuyên sàn / seal chống cháy / lót bảo vệ ống GRE tại lỗ xuyên sàn được lắp kín và không cọ sát kim loại trực tiếp vào ống GRE.',
-    specReferences: ['50009-00 Sec 5.4', 'ISO Drawings'],
-    evidenceType: 'PENETRATION_COLLARS',
-  },
-  {
-    id: 'P05A-2.06',
-    sheet: 'P05-A',
-    section: 'Inspection Checks',
-    clauseNo: '2.06',
     officialTextEn: 'Confirm Flange management completion status (all tested and witness joints) are correct and attached.',
     titleVi: 'Hoàn tất Flange Management, thay RON MỚI 100% & đủ chữ ký Tested/Witness',
     howToCheckVi:
@@ -404,10 +342,10 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     evidenceType: 'FLANGE_DB',
   },
   {
-    id: 'P05A-2.07',
+    id: 'P05A-2.02',
     sheet: 'P05-A',
     section: 'Inspection Checks',
-    clauseNo: '2.07',
+    clauseNo: '2.02',
     officialTextEn: 'Ensure that all permanent vents and drains have been correctly installed.',
     titleVi: 'Kiểm tra hoàn thiện toàn bộ Vent & Drain cố định (kèm nút bít/nắp chụp)',
     howToCheckVi:
@@ -416,10 +354,10 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     evidenceType: 'PERM_VENTS_DRAINS',
   },
   {
-    id: 'P05A-2.08',
+    id: 'P05A-2.03',
     sheet: 'P05-A',
     section: 'Inspection Checks',
-    clauseNo: '2.08',
+    clauseNo: '2.03',
     officialTextEn: 'Confirm that all temporary spades, bobbins, vents and drains have been removed, and openings have been closed in accordance with specifications.',
     titleVi: 'Tháo sạch 100% Spade, Bobbin, Bích mù tạm, Vent/Drain tạm (màu Đỏ)',
     howToCheckVi:
@@ -428,10 +366,10 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     evidenceType: 'TEMP_REMOVED',
   },
   {
-    id: 'P05A-2.09',
+    id: 'P05A-2.04',
     sheet: 'P05-A',
     section: 'Inspection Checks',
-    clauseNo: '2.09',
+    clauseNo: '2.04',
     officialTextEn: 'Ensure that Support Gags have been removed where applicable (it may be required to leave some in place to be removed offshore).',
     titleVi: 'Tháo chốt khóa gối đỡ lò xo (Support Gags) trừ mục giữ lại tháo Offshore',
     howToCheckVi:
@@ -440,10 +378,10 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     evidenceType: 'GAGS_REMOVED',
   },
   {
-    id: 'P05A-2.10',
+    id: 'P05A-2.05',
     sheet: 'P05-A',
     section: 'Inspection Checks',
-    clauseNo: '2.10',
+    clauseNo: '2.05',
     officialTextEn: 'Confirm that all process blinds and spades have been correctly installed as indicated on P&ID along with Flange management tags',
     titleVi: 'Lắp đặt đúng Process Blinds / Spades theo P&ID kèm Flange Tag',
     howToCheckVi:
@@ -452,16 +390,78 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     evidenceType: 'PROCESS_BLINDS',
   },
   {
-    id: 'P05A-2.11',
+    id: 'P05A-2.06',
     sheet: 'P05-A',
     section: 'Inspection Checks',
-    clauseNo: '2.11',
+    clauseNo: '2.06',
     officialTextEn: 'Ensure that Spectacle blinds are in the correct position as indicated on P&ID.',
     titleVi: 'Kiểm tra chiều xoay Spectacle Blind (Figure-8) đúng trạng thái vận hành P&ID',
     howToCheckVi:
       'Kiểm tra mọi Spectacle Blind (bích số 8) / Spacer & Spade xem phần "Open" (lỗ thông) hay phần "Closed" (đặc) đang hướng vào tâm ống khớp chính xác trạng thái vận hành bình thường trên P&ID (thường tai lồi chỉ báo ở ngoài giúp nhận diện nhanh).',
     specReferences: ['50009-00 Sec 5.3-5.4'],
     evidenceType: 'SPECTACLE_BLINDS',
+  },
+  {
+    id: 'P05A-2.07',
+    sheet: 'P05-A',
+    section: 'Inspection Checks',
+    clauseNo: '2.07',
+    officialTextEn: 'Confirm that Extended spindles and chain wheels for specified valves have been correctly installed.',
+    titleVi: 'Lắp đặt đúng tay van nối dài (Extended Spindles) & Chain Wheels',
+    howToCheckVi:
+      'Kiểm tra sau khi hoàn trả van và tháo giàn giáo thử áp: tay quay nối dài, xích kéo hoạt động trơn tru, không bị cấn va vào đường ống hay kết cấu bên cạnh.',
+    specReferences: ['50009-00 Sec 5.4'],
+    evidenceType: 'EXTENDED_SPINDLES',
+  },
+  {
+    id: 'P05A-2.08',
+    sheet: 'P05-A',
+    section: 'Inspection Checks',
+    clauseNo: '2.08',
+    officialTextEn: 'Confirm that all locking devices and interlocks for specified valves have been correctly installed.',
+    titleVi: 'Lắp đủ khóa van CSO / CSC / LO / LC và trả van về đúng trạng thái P&ID',
+    howToCheckVi:
+      'Đối chiếu từng van trên P&ID: trả toàn bộ Ball Valve từ vị trí mở 50% (lúc thử áp) về đúng trạng thái thiết kế (NC / NO / CSO / CSC / LO / LC) và gắn khóa cơ khí / Car Seal đúng vị trí!',
+    juniorTrapWarningVi:
+      'Lỗi kinh điển: Quên xoay Ball Valve từ Half-Open (45°) về đóng/mở vận hành hoặc quên bấm chì khóa Car Seal (CSO/CSC) sau khi thử áp!',
+    specReferences: ['50009-00 Sec 5.4', 'P&ID Legend'],
+    evidenceType: 'VALVE_LOCKS',
+  },
+  {
+    id: 'P05A-2.09',
+    sheet: 'P05-A',
+    section: 'Inspection Checks',
+    clauseNo: '2.09',
+    officialTextEn: 'Confirm all special items (spring hanger, corrosion probe, …) are installed in accordance the Isometrics, Pipe support drawing and P&ID.',
+    titleVi: 'Hoàn trả đủ thiết bị đặc biệt (SP-items, Spring Hanger, RO, Strainer)',
+    howToCheckVi:
+      'Kiểm tra đã lắp lại toàn bộ Restriction Orifice (RO — đúng chiều mũi tên/lỗ trích), Y-Strainer (SPYS — đúng hướng dòng chảy), thiết bị đặc biệt (SP-items), Air Release Valve (SPSV) theo P&ID và ISO.',
+    specReferences: ['50009-00 Sec 5.3-5.4'],
+    evidenceType: 'SPECIAL_ITEMS',
+  },
+  {
+    id: 'P05A-2.10',
+    sheet: 'P05-A',
+    section: 'Inspection Checks',
+    clauseNo: '2.10',
+    officialTextEn: 'Ensure that the Installation of Piping , Valve , Pipe support , Instruments and Mechanical equipment are installed in accordance to the Isometrics, Pipe support drawing and P&ID.',
+    titleVi: 'Kiểm tra đồng bộ Đường ống, Van, Gối đỡ, Thiết bị đo & Đầu phun Sprinkler',
+    howToCheckVi:
+      'Kiểm tra lắp lại 100% đầu phun Deluge Spray Nozzle (đúng K-factor & góc phun trên bảng P&ID, siết giữ bushing bằng 2 cờ-lê theo 50006-00 Sec 6.6), toàn bộ Pressure Gauge/Transmitter, Van và Gối đỡ (đã siết đủ bu-lông kẹp, đủ khe hở guide, không cấn xước ống).',
+    specReferences: ['50009-00 Sec 5.3-5.4', '50006-00 Sec 6.6'],
+    evidenceType: 'FULL_REINSTALL',
+  },
+  {
+    id: 'P05A-2.11',
+    sheet: 'P05-A',
+    section: 'Inspection Checks',
+    clauseNo: '2.11',
+    officialTextEn: 'Ensure that all pipe penetration collars have been correctly installed.',
+    titleVi: 'Kiểm tra hoàn thiện cổ ống xuyên sàn (Deck Penetration Collars)',
+    howToCheckVi:
+      'Đi kiểm tra từng vị trí DECK PENETRATION ghi trên ISO (ví dụ P-MZ-S-072, P-MD-S-061, P-MD-S-132...): đảm bảo vòng cổ xuyên sàn / seal chống cháy / lót bảo vệ ống GRE tại lỗ xuyên sàn được lắp kín và không cọ sát kim loại trực tiếp vào ống GRE.',
+    specReferences: ['50009-00 Sec 5.4', 'ISO Drawings'],
+    evidenceType: 'PENETRATION_COLLARS',
   },
 ];
 
