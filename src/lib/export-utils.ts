@@ -198,8 +198,16 @@ export async function exportExcel(d: ReportData): Promise<void> {
 
   add(
     'Photos',
-    d.photos.map((p) => ({ ISO: isoKey(p.iso), 'Vị trí': spotName(d, p.iso, p.spotId), Phase: p.phase === 'P02' ? 'P02-A' : 'P05-A', 'Chữ trên tag': p.text, By: p.by, At: when(p.at) })),
-    [11, 26, 9, 40, 18, 18]
+    d.photos.map((p) => ({
+      ISO: isoKey(p.iso),
+      'Vị trí': spotName(d, p.iso, p.spotId),
+      Phase: p.phase === 'P02' ? 'P02-A' : 'P05-A',
+      'Loại / Punch': p.punchCat ? `Punch Cat ${p.punchCat}${p.punchId ? ` (${p.punchId})` : ''}` : 'Hiện trường',
+      'Ghi chú / Note': p.text,
+      By: p.by,
+      At: when(p.at),
+    })),
+    [11, 26, 9, 24, 44, 18, 18]
   );
 
   if (d.cmp?.bySheet.size)
@@ -304,7 +312,11 @@ export async function openReport(d: ReportData, phase: Phase): Promise<void> {
     if (p.phase !== phase) continue;
     const blob = await getPhotoBlob(p.id);
     // Cửa sổ báo cáo đọc thẳng ảnh trong máy; chỉ khi phải lưu thành file mới nhúng ảnh vào
-    if (blob) shots.push({ url: w ? URL.createObjectURL(blob) : await toDataUrl(blob), name: `${isoKey(p.iso)} ${spotName(d, p.iso, p.spotId)}`, note: `${p.by || 'Chưa ghi tên'}, ${when(p.at)}` });
+    if (blob) {
+      const catTag = p.punchCat ? `[Punch Cat ${p.punchCat}] ` : '';
+      const detail = [catTag + (p.text || ''), `${p.by || 'Chưa ghi tên'}, ${when(p.at)}`].filter(Boolean).join(' · ');
+      shots.push({ url: w ? URL.createObjectURL(blob) : await toDataUrl(blob), name: `${isoKey(p.iso)} ${spotName(d, p.iso, p.spotId)}`, note: detail });
+    }
   }
   const html = reportHtml(d, phase, shots);
   if (w) {

@@ -23,6 +23,9 @@ export interface PunchSeed {
   parts?: RowPart[];
   /** đã biết sai ở đâu */
   picked?: string[];
+  /** ảnh và loại punch điền sẵn khi lập từ Timestamp Camera */
+  category?: 'A' | 'B' | 'C';
+  photoDataUrl?: string;
 }
 
 const DISCIPLINE: Partial<Record<SpotKind, PunchItem['discipline']>> = { FLANGE: 'BOLT_FLANGE', SUPPORT: 'SUPPORT', VALVE: 'VALVE_INST', REMOVE: 'VALVE_INST', JOINT: 'GRE_COATING' };

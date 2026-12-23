@@ -39,10 +39,18 @@ export default function LookupTab(p: Props) {
   const sps = useMemo(() => spsRecords(p.pack), [p.pack]);
   return (
     <div>
-      <div className="sticky top-[calc(60px+env(safe-area-inset-top))] z-20 grid grid-cols-6 border-b border-slate-300 bg-white" role="group" aria-label="Chủ đề tra cứu">
+      <div className="sticky top-[calc(59px+env(safe-area-inset-top))] z-20 grid grid-cols-6 border-b border-slate-200 bg-white/95 shadow-xs backdrop-blur" role="group" aria-label="Chủ đề tra cứu">
         {TABS.map(([id, label, Icon]) => (
-          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`flex h-14 flex-col items-center justify-center gap-0.5 border-b-4 text-xs font-bold ${tab === id ? 'border-sky-900 text-sky-900' : 'border-transparent text-slate-700'}`}>
-            <Icon className="h-5 w-5" aria-hidden /> {label}
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            onClick={() => setTab(id)}
+            className={`flex h-13 flex-col items-center justify-center gap-0.5 border-b-[3px] text-[11px] font-bold transition ${
+              tab === id ? 'border-[#0F1E3A] text-[#0F1E3A]' : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <Icon className="h-4.5 w-4.5" aria-hidden /> {label}
           </button>
         ))}
       </div>

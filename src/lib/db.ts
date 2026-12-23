@@ -268,6 +268,9 @@ export interface PhotoInfo {
   spotId: string;
   phase: Phase;
   text: string;
+  /** Nếu ảnh dùng cho Punch thì lưu luôn mức Punch (Cat A / B / C) và mã PL */
+  punchCat?: 'A' | 'B' | 'C';
+  punchId?: string;
   by: string;
   at: string;
 }
@@ -280,6 +283,20 @@ export async function savePhoto(p: SpotPhoto): Promise<void> {
   await withStore(STORES.PHOTOS, 'readwrite', (s) => s.put(p));
 }
 
+export async function updatePhotoMeta(
+  id: string,
+  patch: { text?: string; punchCat?: 'A' | 'B' | 'C'; punchId?: string }
+): Promise<void> {
+  const row = await withStore<SpotPhoto | undefined>(STORES.PHOTOS, 'readonly', (s) => s.get(id));
+  if (!row) return;
+  await savePhoto({
+    ...row,
+    text: patch.text !== undefined ? patch.text : row.text,
+    punchCat: 'punchCat' in patch ? patch.punchCat : row.punchCat,
+    punchId: 'punchId' in patch ? patch.punchId : row.punchId,
+  });
+}
+
 /** Đọc lần lượt từng ảnh, không giữ ảnh nào trong bộ nhớ */
 export async function listPhotos(packId: string): Promise<PhotoInfo[]> {
   const db = await openDb();
@@ -289,8 +306,8 @@ export async function listPhotos(packId: string): Promise<PhotoInfo[]> {
     req.onsuccess = () => {
       const c = req.result;
       if (!c) return resolve(out.sort((a, b) => a.at.localeCompare(b.at)));
-      const { id, iso, spotId, phase, text, by, at } = c.value as SpotPhoto;
-      out.push({ id, packId, iso, spotId, phase, text, by, at });
+      const { id, iso, spotId, phase, text, punchCat, punchId, by, at } = c.value as SpotPhoto;
+      out.push({ id, packId, iso, spotId, phase, text, punchCat, punchId, by, at });
       c.continue();
     };
     req.onerror = () => reject(req.error);

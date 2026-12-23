@@ -191,7 +191,8 @@ interface PanelProps {
   /** kết quả ghi ở Rev cũ của ISO, chỉ để biết */
   stale?: SpotMark;
   hasPunch: boolean;
-  onPhoto: (f: File) => void;
+  onOpenCamera: () => void;
+  onUpdatePhoto: (id: string, patch: { text?: string; punchCat?: 'A' | 'B' | 'C' }) => void;
   onDeletePhoto: (id: string) => void;
   onBoltProcedure: () => void;
   onStd: (doc: StdDoc, page: number) => void;
@@ -427,7 +428,7 @@ export default function SpotPanel(p: PanelProps) {
             </button>
           )}
           {spot.kind === 'SUPPORT' && <SupportDocs spot={spot} sheet={sheet} ctx={ctx} page={p.supportPage} onStd={p.onStd} onPage={p.onOpenPage} />}
-          {p.photos.length > 0 && <PhotoStrip photos={p.photos} onPhoto={p.onPhoto} onDelete={p.onDeletePhoto} />}
+          {p.photos.length > 0 && <PhotoStrip photos={p.photos} onOpenCamera={p.onOpenCamera} onUpdate={p.onUpdatePhoto} onDelete={p.onDeletePhoto} />}
           <label className="mt-3 block text-sm font-bold text-slate-950" htmlFor="spot-note">
             Ghi chú tại chỗ
           </label>
@@ -453,21 +454,9 @@ export default function SpotPanel(p: PanelProps) {
           <button type="button" onClick={() => p.onFail()} className={`${TOOL} border-red-700 bg-white text-red-900`}>
             <TriangleAlert className="h-4 w-4" aria-hidden /> Lập punch
           </button>
-          <label className={`${TOOL} cursor-pointer border-slate-400 bg-white text-slate-800`}>
-            <Camera className="h-4 w-4" aria-hidden /> Ảnh
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              data-testid="spot-photo"
-              className="absolute inset-0 opacity-0"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) p.onPhoto(f);
-              }}
-            />
-          </label>
+          <button type="button" onClick={p.onOpenCamera} data-testid="spot-photo-btn" className={`${TOOL} border-slate-400 bg-white text-slate-800`}>
+            <Camera className="h-4 w-4" aria-hidden /> Ảnh{p.photos.length > 0 ? ` (${p.photos.length})` : ''}
+          </button>
           <button
             type="button"
             onClick={p.onCompare}

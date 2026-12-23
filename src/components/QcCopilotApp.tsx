@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { BookOpen, Box, ClipboardCheck, FileText, FolderOpen, Route, X } from 'lucide-react';
+import { BookOpen, Box, ClipboardCheck, FileText, FolderOpen, Home, Route, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import PackTab, { PrepState } from '@/components/PackTab';
 import { PHASE_LINE, PhaseSwitch } from '@/components/ui';
@@ -21,7 +21,6 @@ import {
   deletePdf,
   deletePhoto,
   deletePunchItem,
-  deleteStd,
   deleteTestPack,
   getAllA12Records,
   getAllPunchItems,
@@ -50,6 +49,7 @@ import {
   saveSettings,
   saveTestPack,
   stampRev,
+  updatePhotoMeta,
 } from '@/lib/db';
 import { EMPTY_CONTEXT, Phase, isoKey } from '@/lib/iso-checks';
 import type { IsoSheet } from '@/lib/iso-parser';
@@ -62,6 +62,7 @@ import type { PidMap } from '@/lib/pid-map';
 import { ensurePidMaps, pagesToPrepare, preparePack, settled } from '@/lib/prepare';
 import { packProgress, sheetProgress, warmProgress } from '@/lib/progress';
 import { PunchSeed, seedForPair } from '@/lib/punch-seed';
+import type { CapturedPhoto } from '@/components/TimestampCameraModal';
 import { A12CoatingRecord, AppSettings, CheckItemState, CheckStatus, Map3DTarget, PunchItem, TestPackData } from '@/types/qc';
 
 const Wait = () => <p className="px-4 py-10 text-center text-sm text-slate-700">Đang mở…</p>;
@@ -180,6 +181,13 @@ export default function QcCopilotApp() {
   const swap = useCallback((l: Layer) => setLayers((s) => [...s.slice(0, -1), l]), []);
   const back = useCallback(() => history.back(), []);
   const openIso = useCallback((iso: string, spot?: string) => push({ t: 'iso', iso, spot, n: ++serial.current }), [push]);
+  const goHome = useCallback(() => {
+    const n = layers.length;
+    setLayers([]);
+    if (n > 0) history.go(-n);
+    setTab('PACK');
+    window.scrollTo(0, 0);
+  }, [layers.length]);
 
   // Bản vẽ che kín danh sách bên dưới: tick trên ISO không phải dựng lại danh sách, đóng bản vẽ mới cập nhật
   const covered = layers.length > 0;
@@ -621,12 +629,21 @@ export default function QcCopilotApp() {
     if (!active || !sheet || !seed.spotId || !wrong.length) return;
     onMarks(writeMark(marks[sheet.isoDrawing], { packId: active.id, sheet, phase, by: settings.inspectorName }, seed.spotId, withVerdict(wrong, 'NG')));
   };
-  const savePunch = (p: PunchItem, seed: PunchSeed, wrong: string[]) => {
+  const savePunch = (p: PunchItem, seed: PunchSeed, wrong: string[], freshPhoto?: { blob: Blob; note: string }) => {
     markWrong(seed, wrong);
     setPunches((all) => [p, ...all]);
     savePunchItem(p).catch(failSave);
+    // Nếu chụp/tải ảnh mới trong form Punch thì lưu luôn vào đúng vị trí trên ISO kèm loại Punch
+    if (freshPhoto && active && p.isoDrawing) {
+      const targetSpotId =
+        seed.spotId ||
+        sheets.find((s) => s.isoDrawing === p.isoDrawing)?.spots.find((x) => (x.tag ?? x.title) === p.tagNo)?.id ||
+        p.tagNo ||
+        'PUNCH';
+      addPhoto(p.isoDrawing, targetSpotId, freshPhoto.blob, freshPhoto.note || p.title, p.category, p.id).catch(failSave);
+    }
     if (p.clauseId) putChecks({ ...checks, [p.clauseId]: { clauseId: p.clauseId, status: 'PUNCH', notes: checks[p.clauseId]?.notes ?? '', punchId: p.id, updatedAt: p.createdAt } });
-    setToast(`Đã lưu ${p.id}.`);
+    setToast(`Đã lưu ${p.id} (Cat ${p.category}).`);
     back();
   };
   const onSettings = (s: AppSettings) => {
@@ -644,12 +661,25 @@ export default function QcCopilotApp() {
     if (s) openIso(s.isoDrawing, s.spots.find((x) => (x.tag ?? x.title) === p.tagNo)?.id);
     else if (p.sourcePage) push({ t: 'page', page: p.sourcePage });
   };
-  const addPhoto = async (iso: string, spotId: string, blob: Blob, text = '') => {
+  const addPhoto = async (iso: string, spotId: string, blob: Blob, text = '', punchCat?: 'A' | 'B' | 'C', punchId?: string) => {
     if (!active) return;
     const at = new Date().toISOString();
-    const info: PhotoInfo = { id: `${active.id}|${at}`, packId: active.id, iso, spotId, phase, text, by: settings.inspectorName, at };
+    const uid = `${active.id}|${at}|${++serial.current}`;
+    const info: PhotoInfo = { id: uid, packId: active.id, iso, spotId, phase, text, punchCat, punchId, by: settings.inspectorName, at };
     await savePhoto({ ...info, blob });
     setPhotos((all) => [...all, info]);
+  };
+  const addPhotos = (iso: string, spotId: string, shots: CapturedPhoto[]) => {
+    (async () => {
+      for (const s of shots) {
+        await addPhoto(iso, spotId, s.blob, s.note, s.punchCat);
+      }
+      if (shots.length) setToast(`Đã lưu ${shots.length} ảnh vào đúng vị trí trên ISO.`);
+    })().catch(failSave);
+  };
+  const updatePhoto = (id: string, patch: { text?: string; punchCat?: 'A' | 'B' | 'C' }) => {
+    setPhotos((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    updatePhotoMeta(id, patch).catch(failSave);
   };
   const dropPhoto = (id: string) => {
     setPhotos((all) => all.filter((x) => x.id !== id));
@@ -681,14 +711,29 @@ export default function QcCopilotApp() {
   };
 
   return (
-    <div className="min-h-dvh bg-slate-100 pb-[calc(72px+env(safe-area-inset-bottom))] text-slate-950">
-      <header className={`sticky top-0 z-30 border-b-4 bg-slate-900 pt-[env(safe-area-inset-top)] text-white ${active ? PHASE_LINE[phase] : 'border-slate-900'}`}>
-        <div className="mx-auto flex h-14 max-w-3xl items-center gap-2.5 px-3">
+    <div className="min-h-dvh bg-[#F4F6FA] pb-[calc(68px+env(safe-area-inset-bottom))] text-slate-950">
+      <header className={`sticky top-0 z-30 border-b-[3px] bg-[#0B1528] pt-[env(safe-area-inset-top)] text-white shadow-sm ${active ? PHASE_LINE[phase] : 'border-[#0B1528]'}`}>
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-2.5 sm:px-3">
+          <button
+            type="button"
+            onClick={goHome}
+            data-testid="home-btn"
+            aria-label="Về trang chủ"
+            className="flex h-9 shrink-0 items-center gap-1 rounded-xl bg-amber-400 px-2.5 text-xs font-bold text-slate-950 shadow-xs transition hover:bg-amber-300 active:scale-95"
+          >
+            <Home className="h-4 w-4" aria-hidden />
+            <span className="hidden min-[360px]:inline">Home</span>
+          </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.svg" alt="" className="h-9 w-9 shrink-0 rounded-lg shadow-sm" />
+          <img src="/icon.svg" alt="" className="hidden h-8 w-8 shrink-0 rounded-lg shadow-xs sm:block" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-base leading-tight font-bold">{active ? active.cover.testPackNo : 'Block B Piping QC'}</p>
-            <p className="truncate text-xs text-slate-300">{!online ? 'Đang offline, vẫn kiểm được' : !active ? 'Line check và reinstatement' : phase === 'P02' ? 'Line check, trước thử áp' : 'Reinstatement, sau thử áp'}</p>
+            <p className="truncate text-[14px] leading-tight font-bold sm:text-[15px]">{active ? active.cover.testPackNo : 'Block B Piping QC'}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-slate-300">
+              <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${online ? 'bg-emerald-400' : 'bg-amber-400'}`} aria-hidden />
+              <span className="truncate">
+                {!online ? 'Đang offline · vẫn kiểm được' : !active ? 'CPP Topside · Line Check & Reinstatement' : phase === 'P02' ? 'P02-A · Line Check' : 'P05-A · Reinstatement'}
+              </span>
+            </p>
           </div>
           {active && (
             <button
@@ -696,9 +741,9 @@ export default function QcCopilotApp() {
               onClick={() => openMap3d({ kind: 'pack', code: active.cover.testPackNo })}
               data-testid="header-map3d-btn"
               aria-label="Mở Map 3D gói test pack"
-              className="flex h-10 shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-2.5 text-xs font-bold text-white shadow-sm active:opacity-80"
+              className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-sky-400/30 bg-sky-600 px-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-sky-500 active:scale-95"
             >
-              <Box className="h-4 w-4" aria-hidden /> 3D
+              <Box className="h-3.5 w-3.5" aria-hidden /> 3D
             </button>
           )}
           {active && <PhaseSwitch value={phase} onChange={setPhase} />}
@@ -728,18 +773,7 @@ export default function QcCopilotApp() {
             busy={busy}
             message={message}
             findings={findings}
-            std={std}
-            coded={coded}
             pidBad={pidBad}
-            onShareLink={shareLink}
-            onStd={openStd}
-            onDeleteStd={async (id) => {
-              if (!window.confirm('Xoá bản vẽ đã lưu của tài liệu này để nhẹ máy? Bảng tra vẫn giữ, bản vẽ sẽ tải lại khi bấm mở.')) return;
-              closeSession();
-              await deleteStd(id);
-              setStd(await ensureBuiltinStd(await getStd()));
-              setPdfIds(await listPdfIds());
-            }}
             settings={settings}
             onSettings={onSettings}
             onFiles={(f) => {
@@ -850,27 +884,38 @@ export default function QcCopilotApp() {
             }}
             onOpenPunch={openPunch}
             onShare={share}
+            onShareLink={shareLink}
             onInstall={askInstall}
             onMap3d={() => openMap3d({ kind: 'pack', code: active?.cover.testPackNo ?? '' })}
           />
         )}
         {booted && (
-          <footer className="px-3 py-5 text-center text-xs text-slate-600" data-testid="copyright">
-            {COPYRIGHT}
-            <br />
-            Block B Piping QC {APP_VERSION}
+          <footer className="px-3 py-5 text-center text-xs text-slate-500" data-testid="copyright">
+            {COPYRIGHT} · Block B Piping QC {APP_VERSION}
           </footer>
         )}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-300 bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Chức năng">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(15,23,42,0.05)] backdrop-blur" aria-label="Chức năng">
         <div className="mx-auto grid max-w-3xl grid-cols-5">
           {TABS.map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-bold ${tab === id ? 'text-sky-900' : 'text-slate-600'}`}>
-              {tab === id && <span className="absolute inset-x-3 top-0 h-1 rounded-b bg-sky-900" />}
-              <Icon className="h-6 w-6" aria-hidden />
+            <button
+              key={id}
+              type="button"
+              onClick={() => go(id)}
+              aria-current={tab === id ? 'page' : undefined}
+              className={`relative flex h-15 flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition ${
+                tab === id ? 'text-[#0F1E3A]' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab === id && <span className="absolute inset-x-4 top-0 h-[3px] rounded-b-full bg-[#0F1E3A]" />}
+              <Icon className="h-5 w-5" aria-hidden />
               {label}
-              {id === 'REPORT' && openCount > 0 && <span className="absolute top-1.5 left-1/2 ml-2 min-w-5 rounded-full bg-red-700 px-1 text-center text-xs leading-5 text-white tabular-nums">{openCount}</span>}
+              {id === 'REPORT' && openCount > 0 && (
+                <span className="absolute top-1.5 left-1/2 ml-2 min-w-4.5 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4.5 font-bold text-white tabular-nums">
+                  {openCount}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -925,8 +970,10 @@ export default function QcCopilotApp() {
               key={key}
               pack={active}
               inspector={settings.inspectorName}
+              companyName={settings.companyName}
+              phase={phase}
               seed={l.seed}
-              onSave={(p, wrong) => savePunch(p, l.seed, wrong)}
+              onSave={(p, wrong, freshPhoto) => savePunch(p, l.seed, wrong, freshPhoto)}
               onMark={(wrong) => {
                 markWrong(l.seed, wrong);
                 back();
@@ -979,6 +1026,7 @@ export default function QcCopilotApp() {
             findings={findings}
             pairs={cmp?.bySheet.get(sheet.isoDrawing) ?? NO_PAIRS}
             inspector={settings.inspectorName}
+            companyName={settings.companyName}
             hasPdf={hasPdf}
             onPhase={setPhase}
             onMarks={onMarks}
@@ -990,12 +1038,8 @@ export default function QcCopilotApp() {
               if (iso) swap({ t: 'iso', iso, n: ++serial.current });
               else setToast(`Đã kiểm hết mọi ISO của gói ở ${phase === 'P02' ? 'P02-A' : 'P05-A'}.`);
             }}
-            onPhoto={(iso, spot, f) => {
-              import('@/lib/photo')
-                .then(({ shrink }) => shrink(f))
-                .then((b) => addPhoto(iso, spot, b))
-                .catch(failSave);
-            }}
+            onAddPhotos={addPhotos}
+            onUpdatePhoto={updatePhoto}
             onDeletePhoto={dropPhoto}
             onBoltProcedure={(iso, spotId) => push({ t: 'bolt50010', iso, spotId })}
             onStd={openStd}
@@ -1004,6 +1048,7 @@ export default function QcCopilotApp() {
             onCompare={(pair) => push({ t: 'cmp', iso: sheet.isoDrawing, pair })}
             onOpenPage={openPage}
             onMap3d={openMap3d}
+            onHome={goHome}
             onBack={back}
           />
         ) : null;

@@ -47,7 +47,7 @@ export default function StorageManager({ packs, activeId, installed, version, on
   }, 0);
 
   return (
-    <div className="mt-2 border-t border-slate-300" data-testid="storage-manager">
+    <div data-testid="storage-manager">
       <Fold
         title={`Quản lý bộ nhớ & Lưu gọn${stat ? ` (${fmtMb(totalPackBytes)})` : ''}`}
         count={packs.length}

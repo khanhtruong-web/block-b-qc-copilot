@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { Bar, CARD } from '@/components/ui';
 import { P02A_CHECKLIST_ITEMS, P05A_CHECKLIST_ITEMS } from '@/data/project-standards';
 import { IsoMarks } from '@/lib/db';
 import { PackContext, Phase } from '@/lib/iso-checks';
@@ -21,10 +22,10 @@ interface Props {
 
 const TEXT: Record<CheckStatus, string> = { PENDING: 'Chưa chốt', PASS: 'OK', NA: 'N/A', PUNCH: 'Punch' };
 const TONE: Record<CheckStatus, string> = {
-  PENDING: 'bg-slate-200 text-slate-800',
-  PASS: 'bg-emerald-100 text-emerald-900',
+  PENDING: 'border border-slate-200 bg-slate-100 text-slate-600',
+  PASS: 'border border-emerald-200 bg-emerald-50 text-emerald-800',
   NA: 'bg-slate-600 text-white',
-  PUNCH: 'bg-red-100 text-red-900',
+  PUNCH: 'border border-rose-200 bg-rose-50 text-rose-800',
 };
 
 export default function CheckTab({ phase, sheets, ctx, marks, checks, onCheck, onIso, onPunch }: Props) {
@@ -33,21 +34,32 @@ export default function CheckTab({ phase, sheets, ctx, marks, checks, onCheck, o
   const ev = useMemo(() => clauseEvidence(sheets, phase, ctx, marks), [sheets, phase, ctx, marks]);
   const st = (id: string): CheckStatus => checks[id]?.status ?? 'PENDING';
   const settled = items.filter((c) => st(c.id) === 'PASS' || st(c.id) === 'NA').length;
+  const punched = items.filter((c) => st(c.id) === 'PUNCH').length;
 
   return (
-    <div>
-      <div className="bg-white px-3 py-3">
-        <h1 className="text-lg font-bold">{phase === 'P02' ? 'P02-A Pre-Test Check Sheet' : 'P05-A Re-Instatement Certificate'}</h1>
-        <p className="text-sm text-slate-700">
-          ITP {phase === 'P02' ? 'QC-P13' : 'QC-P16'}: nhà thầu giữ điểm H, chủ đầu tư chứng kiến (W). Đã chốt {settled}/{items.length} mục.
+    <div className="space-y-3 px-3 py-3">
+      <div className={`${CARD} border-l-4 p-3.5 ${phase === 'P02' ? 'border-l-amber-500' : 'border-l-emerald-500'}`}>
+        <div className="flex items-baseline justify-between gap-2">
+          <h1 className="text-[16px] font-bold text-slate-950">
+            {phase === 'P02' ? 'P02-A Pre-Test Check Sheet' : 'P05-A Re-Instatement Certificate'}
+          </h1>
+          <span className="shrink-0 text-xs font-bold text-slate-700 tabular-nums">
+            {settled}/{items.length} chốt
+          </span>
+        </div>
+        <p className="mt-0.5 text-xs text-slate-600">
+          ITP {phase === 'P02' ? 'QC-P13' : 'QC-P16'}: nhà thầu giữ điểm H, chủ đầu tư chứng kiến (W).
         </p>
+        <div className="mt-2">
+          <Bar done={settled} ng={punched} total={items.length} label={`Đã chốt ${settled}/${items.length} mục`} />
+        </div>
       </div>
       {(['Preparatory Checks', 'Inspection Checks'] as const).map((sec, i) => (
-        <section key={sec} className="mt-2">
-          <h2 className="px-3 py-1.5 text-sm font-bold text-slate-700">
+        <section key={sec} className={`${CARD} overflow-hidden`}>
+          <h2 className="bg-[#0F1E3A] px-3.5 py-2 text-[11px] font-bold tracking-wider text-slate-100 uppercase">
             {i + 1}. {sec}
           </h2>
-          <ul className="divide-y divide-slate-200 border-y border-slate-300 bg-white">
+          <ul className="divide-y divide-slate-100">
             {items
               .filter((c) => c.section === sec)
               .map((c) => (
@@ -85,50 +97,50 @@ function ClauseRow({ c, status, note, ev, open, onToggle, onCheck, onIso, onPunc
   const left = ev ? ev.total - ev.done - ev.ng : 0;
   return (
     <li>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-2 px-3 py-3 text-left active:bg-slate-100">
-        <span className="w-10 shrink-0 text-base font-bold tabular-nums">{c.clauseNo}</span>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition active:bg-slate-50">
+        <span className="w-9 shrink-0 pt-0.5 text-[13px] font-bold text-[#0F1E3A] tabular-nums">{c.clauseNo}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-base text-slate-950">{c.titleVi}</span>
+          <span className="block text-[14px] leading-snug font-medium text-slate-950">{c.titleVi}</span>
           {ev && (
-            <span className={`block text-sm tabular-nums ${ev.ng ? 'font-bold text-red-800' : 'text-slate-700'}`}>
+            <span className={`mt-0.5 block text-xs tabular-nums ${ev.ng ? 'font-bold text-rose-700' : 'text-slate-500'}`}>
               Trên ISO: {ev.done}/{ev.total} đạt{ev.ng ? `, ${ev.ng} lỗi` : ''}
             </span>
           )}
         </span>
-        <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-bold ${TONE[status]}`}>{TEXT[status]}</span>
+        <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${TONE[status]}`}>{TEXT[status]}</span>
       </button>
       {open && (
-        <div className="space-y-2.5 px-3 pb-4 text-sm">
-          <p className="border-l-4 border-slate-300 pl-2 text-slate-700 italic">{c.officialTextEn}</p>
-          <p>{c.howToCheckVi}</p>
-          {c.juniorTrapWarningVi && <p className="rounded-lg bg-amber-50 p-2.5 font-bold text-amber-950">{c.juniorTrapWarningVi}</p>}
-          <p className="text-xs text-slate-600">{c.specReferences.join(' · ')}</p>
+        <div className="space-y-2.5 border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-xs">
+          <p className="border-l-3 border-slate-300 pl-2.5 text-slate-600 italic">{c.officialTextEn}</p>
+          <p className="text-[13px] leading-relaxed text-slate-800">{c.howToCheckVi}</p>
+          {c.juniorTrapWarningVi && <p className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs font-bold text-amber-950">{c.juniorTrapWarningVi}</p>}
+          <p className="text-[11px] text-slate-500">{c.specReferences.join(' · ')}</p>
           {ev && (ev.firstNg || ev.next) && (
             <div className="flex flex-wrap gap-2">
               {ev.firstNg && (
-                <button type="button" onClick={() => onIso(ev.firstNg!.iso, ev.firstNg!.spotId)} className="h-11 rounded-lg border-2 border-red-700 px-3 font-bold text-red-800">
+                <button type="button" onClick={() => onIso(ev.firstNg!.iso, ev.firstNg!.spotId)} className="h-10 rounded-xl border-2 border-rose-600 bg-white px-3 text-xs font-bold text-rose-700">
                   Xem chỗ lỗi
                 </button>
               )}
               {ev.next && (
-                <button type="button" onClick={() => onIso(ev.next!.iso, ev.next!.spotId)} className="h-11 rounded-lg border border-slate-400 px-3 font-bold text-sky-900">
+                <button type="button" onClick={() => onIso(ev.next!.iso, ev.next!.spotId)} className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-[#0F1E3A]">
                   Tới chỗ chưa kiểm ({left})
                 </button>
               )}
             </div>
           )}
-          <label className="block font-bold">
+          <label className="block text-xs font-bold text-slate-700">
             Ghi chú / PL no.
-            <input defaultValue={note} key={note} onBlur={(e) => e.target.value !== note && onCheck(status, e.target.value)} className="mt-1 h-11 w-full rounded-lg border border-slate-400 px-2 text-base font-normal" />
+            <input defaultValue={note} key={note} onBlur={(e) => e.target.value !== note && onCheck(status, e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal" />
           </label>
-          {ev && ev.ng > 0 && <p className="font-bold text-red-800">Còn {ev.ng} mục lỗi trên ISO nên chưa thể chốt OK. Sửa xong hoặc lập punch.</p>}
+          {ev && ev.ng > 0 && <p className="font-bold text-rose-700">Còn {ev.ng} mục lỗi trên ISO nên chưa thể chốt OK. Sửa xong hoặc lập punch.</p>}
           {ev && ev.ng === 0 && left > 0 && <p className="font-bold text-amber-800">Còn {left} mục chưa kiểm. Nếu vẫn chốt OK, báo cáo sẽ ghi rõ số này.</p>}
           <div className="grid grid-cols-3 gap-2">
             {(
               [
-                ['PASS', 'OK', 'border-emerald-700 bg-emerald-700 text-white', 'border-emerald-700 text-emerald-800'],
-                ['NA', 'N/A', 'border-slate-600 bg-slate-600 text-white', 'border-slate-400 text-slate-800'],
-                ['PUNCH', 'Punch', 'border-red-700 bg-red-700 text-white', 'border-red-700 text-red-800'],
+                ['PASS', 'OK', 'border-emerald-700 bg-emerald-700 text-white', 'border-emerald-600 bg-white text-emerald-800'],
+                ['NA', 'N/A', 'border-slate-600 bg-slate-600 text-white', 'border-slate-300 bg-white text-slate-700'],
+                ['PUNCH', 'Punch', 'border-rose-700 bg-rose-700 text-white', 'border-rose-600 bg-white text-rose-700'],
               ] as const
             ).map(([s, l, on, off]) => (
               <button
@@ -140,7 +152,7 @@ function ClauseRow({ c, status, note, ev, open, onToggle, onCheck, onIso, onPunc
                   onCheck(status === s ? 'PENDING' : s);
                   if (s === 'PUNCH' && status !== s) onPunch();
                 }}
-                className={`h-12 rounded-lg border-2 text-base font-bold disabled:opacity-40 ${status === s ? on : off}`}
+                className={`h-11 rounded-xl border-2 text-sm font-bold disabled:opacity-40 ${status === s ? on : off}`}
               >
                 {l}
               </button>

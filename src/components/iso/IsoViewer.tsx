@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Box as Cube, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Maximize2, Minus, Plus, Search, TableProperties, X } from 'lucide-react';
+import { ArrowLeft, Box as Cube, ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Home, Maximize2, Minus, Plus, Search, TableProperties, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BottomSheet, { HALF, PEEK_PX, Snap } from '@/components/BottomSheet';
 import type { OpenPage } from '@/components/iso/SupportDocs';
@@ -8,6 +8,7 @@ import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/Dra
 import QuickList from '@/components/iso/QuickList';
 import SpotPanel, { BomPanel } from '@/components/iso/SpotPanel';
 import LookupPanel from '@/components/LookupPanel';
+import TimestampCameraModal, { CapturedPhoto } from '@/components/TimestampCameraModal';
 import { PHASE_LINE, PhaseSwitch, ToolButton } from '@/components/ui';
 import { Finding, findingsForSpot } from '@/lib/cross-check';
 import { IsoMarks, PageImage, PhotoInfo, getPdf } from '@/lib/db';
@@ -17,6 +18,7 @@ import { findSupport } from '@/lib/sps';
 import { LookupLink, LookupResult, StdDoc, lookup, packTexts } from '@/lib/lookup';
 import { withVerdict, writeMark } from '@/lib/marks';
 import { tokenAt, unpack } from '@/lib/page-text';
+import { toDataUrl } from '@/lib/photo';
 import { renderRegion } from '@/lib/pdf-session';
 import type { PidPair } from '@/lib/pid-compare';
 import { ensurePage } from '@/lib/prepare';
@@ -39,6 +41,7 @@ interface Props {
   /** kết quả so tờ ISO này với P&ID */
   pairs: PidPair[];
   inspector: string;
+  companyName: string;
   hasPdf: boolean;
   onPhase: (p: Phase) => void;
   onMarks: (m: IsoMarks) => void;
@@ -48,7 +51,8 @@ interface Props {
   punches: PunchItem[];
   /** mở ISO kế tiếp còn vị trí chưa kiểm */
   onNextIso: () => void;
-  onPhoto: (iso: string, spot: string, f: File) => void;
+  onAddPhotos: (iso: string, spot: string, shots: CapturedPhoto[]) => void;
+  onUpdatePhoto: (id: string, patch: { text?: string; punchCat?: 'A' | 'B' | 'C' }) => void;
   onDeletePhoto: (id: string) => void;
   onBoltProcedure: (iso: string, spotId: string) => void;
   onStd: (doc: StdDoc, page: number) => void;
@@ -56,6 +60,7 @@ interface Props {
   onCompare: (pair?: string) => void;
   onOpenPage: OpenPage;
   onMap3d: (t: Map3DTarget) => void;
+  onHome?: () => void;
   onBack: () => void;
 }
 
@@ -104,6 +109,7 @@ export default function IsoViewer(p: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [isoQuery, setIsoQuery] = useState('');
   const [isoFilter, setIsoFilter] = useState<'ALL' | 'LEFT' | 'NG'>('ALL');
+  const [cameraCtx, setCameraCtx] = useState<{ spotId: string; locationLine: string; spot?: IsoSpot } | null>(null);
   const [info, setInfo] = useState<{ result: LookupResult; box: Box } | null>(null);
   /** bề ngang bảng kiểm khi đặt bên phải (xoay ngang máy, máy tính bảng); 0 là đặt ở đáy */
   const [wide, setWide] = useState(0);
@@ -448,7 +454,14 @@ export default function IsoViewer(p: Props) {
         )
       }
       photos={p.photos.filter((x) => x.iso === sheet.isoDrawing && x.spotId === spot.id)}
-      onPhoto={(f) => p.onPhoto(sheet.isoDrawing, spot.id, f)}
+      onOpenCamera={() =>
+        setCameraCtx({
+          spotId: spot.id,
+          spot,
+          locationLine: `ISO ${isoKey(sheet.isoDrawing)} · ${spot.tag ?? spot.title} · ${phase === 'P02' ? 'P02-A' : 'P05-A'}`,
+        })
+      }
+      onUpdatePhoto={p.onUpdatePhoto}
       onDeletePhoto={p.onDeletePhoto}
       onBoltProcedure={() => p.onBoltProcedure(sheet.isoDrawing, spot.id)}
       onStd={p.onStd}
@@ -491,7 +504,13 @@ export default function IsoViewer(p: Props) {
       onCompare={p.onCompare}
       onFinding={onFinding}
       onRest={passAll}
-      onPhoto={(f) => p.onPhoto(sheet.isoDrawing, PRINT, f)}
+      onOpenCamera={() =>
+        setCameraCtx({
+          spotId: PRINT,
+          locationLine: `ISO ${isoKey(sheet.isoDrawing)} · Bản in Rev ${sheet.rev || '?'} · ${phase === 'P02' ? 'P02-A' : 'P05-A'}`,
+        })
+      }
+      onUpdatePhoto={p.onUpdatePhoto}
       onDeletePhoto={p.onDeletePhoto}
       onIso={(d) => p.onGo(p.sheets[no + d].isoDrawing)}
     />
@@ -504,12 +523,26 @@ export default function IsoViewer(p: Props) {
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-900" data-testid="iso-viewer">
-      <header className={`border-b-4 bg-slate-900 pt-[env(safe-area-inset-top)] text-white ${PHASE_LINE[phase]}`}>
-        <div className="flex items-center gap-1 py-1 pr-2">
-          <button type="button" onClick={p.onBack} aria-label="Về danh sách ISO" className="flex h-12 w-11 shrink-0 items-center justify-center">
-            <ArrowLeft className="h-6 w-6" />
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#0B1528]" data-testid="iso-viewer">
+      <header className={`border-b-[3px] bg-[#0B1528] pt-[env(safe-area-inset-top)] text-white ${PHASE_LINE[phase]}`}>
+        <div className="flex items-center gap-1 py-1 pr-2 pl-1">
+          <button type="button" onClick={p.onBack} aria-label="Về danh sách ISO" className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-slate-200 hover:bg-slate-800">
+            <ArrowLeft className="h-5 w-5" />
           </button>
+
+          {p.onHome && (
+            <button
+              type="button"
+              onClick={p.onHome}
+              data-testid="iso-home-btn"
+              aria-label="Về trang chủ"
+              title="Về trang chủ"
+              className="flex h-9 shrink-0 items-center gap-1 rounded-xl bg-amber-400 px-2 text-xs font-bold text-slate-950 shadow-xs transition hover:bg-amber-300 active:scale-95"
+            >
+              <Home className="h-4 w-4" aria-hidden />
+              <span className="hidden sm:inline">Home</span>
+            </button>
+          )}
 
           {p.sheets.length > 1 && (
             <button
@@ -518,9 +551,9 @@ export default function IsoViewer(p: Props) {
               onClick={() => no > 0 && p.onGo(p.sheets[no - 1].isoDrawing)}
               aria-label="ISO trước"
               title="ISO trước"
-              className="flex h-10 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-200 disabled:opacity-30"
+              className="flex h-9 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 text-slate-200 disabled:opacity-30"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft className="h-4.5 w-4.5" />
             </button>
           )}
 
@@ -530,19 +563,19 @@ export default function IsoViewer(p: Props) {
             data-testid="iso-switcher-btn"
             aria-expanded={pickerOpen}
             aria-label="Chọn đổi bản vẽ ISO khác"
-            className="min-w-0 flex-1 rounded-lg px-2 py-1 text-left transition hover:bg-slate-800 active:bg-slate-800"
+            className="min-w-0 flex-1 rounded-xl px-2 py-1 text-left transition hover:bg-slate-800/80 active:bg-slate-800"
           >
-            <p className="flex items-center gap-1.5 truncate text-base leading-tight font-bold tabular-nums sm:text-lg" data-testid="iso-title">
+            <p className="flex items-center gap-1.5 truncate text-[15px] leading-tight font-bold tabular-nums sm:text-base" data-testid="iso-title">
               <span className="truncate">{isoKey(sheet.isoDrawing)}</span>
-              <span className="shrink-0 text-xs font-normal text-slate-300">Rev {sheet.rev || '?'}</span>
+              <span className="shrink-0 text-[11px] font-normal text-slate-300">Rev {sheet.rev || '?'}</span>
               {p.sheets.length > 1 && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
                   {no + 1}/{p.sheets.length}
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                  <ChevronDown className="h-3 w-3" aria-hidden />
                 </span>
               )}
             </p>
-            <p className="truncate text-xs text-slate-300">
+            <p className="truncate text-[11px] text-slate-300">
               {prog.done}/{prog.total} xong{prog.ng ? `, ${prog.ng} lỗi` : ''} · {sheet.lineNo}
             </p>
           </button>
@@ -554,9 +587,9 @@ export default function IsoViewer(p: Props) {
               onClick={() => no >= 0 && no < p.sheets.length - 1 && p.onGo(p.sheets[no + 1].isoDrawing)}
               aria-label="ISO sau"
               title="ISO sau"
-              className="flex h-10 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-200 disabled:opacity-30"
+              className="flex h-9 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 text-slate-200 disabled:opacity-30"
             >
-              <ChevronRight className="h-5 w-5" />
+              <ChevronRight className="h-4.5 w-4.5" />
             </button>
           )}
 
@@ -575,7 +608,7 @@ export default function IsoViewer(p: Props) {
             className="flex max-h-[78dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border-2 border-sky-600 bg-white text-slate-950 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-900 px-3 py-2.5 text-white">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-[#0B1528] px-3.5 py-2.5 text-white">
               <div>
                 <h2 className="text-sm font-bold">Chuyển nhanh bản vẽ ISO ({p.sheets.length} tờ)</h2>
                 <p className="text-xs text-slate-300">Đang xem: {isoKey(sheet.isoDrawing)} ({no + 1}/{p.sheets.length})</p>
@@ -692,7 +725,7 @@ export default function IsoViewer(p: Props) {
 
       {/* Đang mở một vị trí thì nhường chỗ cho bản vẽ */}
       {(wide ? tall : !open) && (
-        <div className="flex gap-1.5 overflow-x-auto bg-white px-2 py-1.5" role="group" aria-label="Lọc loại vị trí">
+        <div className="flex gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-2.5 py-1.5" role="group" aria-label="Lọc loại vị trí">
           {kinds.map((k) => {
             const c = counts.get(k)!;
             const on = kind === k;
@@ -709,7 +742,15 @@ export default function IsoViewer(p: Props) {
                   setInfo(null);
                   setSnap((v) => (v === 'PEEK' ? 'HALF' : v));
                 }}
-                className={`h-11 shrink-0 rounded-lg border px-3 text-sm font-bold tabular-nums ${on ? 'border-sky-900 bg-sky-900 text-white' : c.ng ? 'border-red-700 text-red-800' : c.done === c.n ? 'border-emerald-700 text-emerald-800' : 'border-slate-300 text-slate-800'}`}
+                className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-bold tabular-nums transition ${
+                  on
+                    ? 'border-[#0F1E3A] bg-[#0F1E3A] text-white'
+                    : c.ng
+                      ? 'border-rose-300 bg-rose-50/70 text-rose-800'
+                      : c.done === c.n
+                        ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
+                        : 'border-slate-200 bg-slate-50 text-slate-700'
+                }`}
               >
                 {KIND_LABEL[k]} {c.done}/{c.n}
               </button>
@@ -784,6 +825,46 @@ export default function IsoViewer(p: Props) {
           </BottomSheet>
         )}
       </div>
+
+      {cameraCtx && (
+        <TimestampCameraModal
+          projectLine={`Block B - EPC#1 · ${pack.cover.testPackNo}`}
+          locationLine={cameraCtx.locationLine}
+          teamLine={p.companyName || 'CPP PIPING TEAM'}
+          inspector={p.inspector}
+          allowCreatePunch={Boolean(cameraCtx.spot)}
+          onSave={(shots) => {
+            p.onAddPhotos(sheet.isoDrawing, cameraCtx.spotId, shots);
+            setCameraCtx(null);
+          }}
+          onSaveAndPunch={
+            cameraCtx.spot
+              ? (shots, cat, note) => {
+                  const targetSpot = cameraCtx.spot!;
+                  p.onAddPhotos(sheet.isoDrawing, cameraCtx.spotId, shots);
+                  setCameraCtx(null);
+                  const first = shots[0];
+                  const baseSeed = seedFor(targetSpot, sheet, phase, ctx, markOf(targetSpot.id));
+                  if (first) {
+                    toDataUrl(first.blob)
+                      .then((photoDataUrl) =>
+                        p.onPunch({
+                          ...baseSeed,
+                          category: cat,
+                          photoDataUrl,
+                          title: note ? `${baseSeed.tagNo ?? targetSpot.title}: ${note}` : undefined,
+                        })
+                      )
+                      .catch(() => p.onPunch({ ...baseSeed, category: cat }));
+                  } else {
+                    p.onPunch({ ...baseSeed, category: cat });
+                  }
+                }
+              : undefined
+          }
+          onClose={() => setCameraCtx(null)}
+        />
+      )}
     </div>
   );
 }

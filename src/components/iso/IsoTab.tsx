@@ -2,7 +2,7 @@
 
 import { Box, Search } from 'lucide-react';
 import { memo, useDeferredValue, useMemo, useState } from 'react';
-import { Bar, LazyList } from '@/components/ui';
+import { Bar, CARD, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
 import { IsoMarks } from '@/lib/db';
 import { PackContext, Phase, isoKey } from '@/lib/iso-checks';
@@ -63,77 +63,90 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
   ];
 
   return (
-    <div>
-      <div className="bg-white px-3 pt-3 pb-2">
+    <div className="space-y-3 px-3 py-3">
+      <div className={`${CARD} p-3.5`}>
         <div className="flex items-baseline justify-between gap-2">
-          <h1 className="text-lg font-bold">Đi tuyến theo ISO</h1>
-          <p className="text-sm font-bold text-slate-700 tabular-nums">
-            {all.done}/{all.total} vị trí{all.ng ? ` · ${all.ng} lỗi` : ''}
+          <h1 className="text-[16px] font-bold text-slate-950">Đi tuyến theo ISO</h1>
+          <p className="text-xs font-bold text-slate-600 tabular-nums">
+            <span className="text-slate-950">{all.done}</span>/{all.total} vị trí
+            {all.ng ? <span className="text-rose-600"> · {all.ng} lỗi</span> : ''}
           </p>
         </div>
-        <div className="mt-1.5">
+        <div className="mt-2">
           <Bar {...all} label={`Đã đạt ${all.done} trên ${all.total} vị trí, ${all.ng} lỗi`} />
         </div>
         <div className="mt-3 flex gap-2">
-          <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-400 px-3">
-            <Search className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
+            <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
             <span className="sr-only">Tìm ISO, line, FLJ, van, support</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ISO, line, FLJ, van, support" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm ISO, line, FLJ, van, support..." className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
           </label>
-          <button type="button" onClick={() => onMap3d({ kind: 'pack', code: packNo })} className="flex h-12 shrink-0 items-center gap-1.5 rounded-lg bg-sky-900 px-3 text-sm font-bold text-white">
-            <Box className="h-5 w-5" /> Map 3D
+          <button type="button" onClick={() => onMap3d({ kind: 'pack', code: packNo })} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0F1E3A] px-3 text-xs font-bold text-white shadow-xs">
+            <Box className="h-4 w-4" /> Map 3D
           </button>
         </div>
-        <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3">
+        <div className="-mx-3.5 mt-2.5 flex gap-1.5 overflow-x-auto px-3.5">
           {chips.map(([f, l]) => (
-            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`h-11 shrink-0 rounded-lg border px-3 text-sm font-bold tabular-nums ${filter === f ? 'border-sky-900 bg-sky-900 text-white' : 'border-slate-300 bg-white text-slate-800'}`}>
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-bold tabular-nums transition ${
+                filter === f ? 'border-[#0F1E3A] bg-[#0F1E3A] text-white' : 'border-slate-200 bg-white text-slate-700'
+              }`}
+            >
               {l}
             </button>
           ))}
         </div>
       </div>
-      <LazyList
-        key={`${filter}|${needle}`}
-        className="mt-2 divide-y divide-slate-200 border-y border-slate-300 bg-white"
-        items={shown}
-        render={({ s, p, remove, limit, rev, doc }) => (
-          <li key={s.page} className="flex items-stretch">
-            <button type="button" onClick={() => onOpen(s.isoDrawing)} className="min-w-0 flex-1 px-3 py-2.5 text-left active:bg-slate-100">
-              <span className="flex items-baseline justify-between gap-2">
-                <span className="text-base font-bold tabular-nums">
-                  {isoKey(s.isoDrawing)} <span className="text-sm font-normal text-slate-600">Rev {s.rev || '?'}</span>
+
+      {shown.length > 0 ? (
+        <LazyList
+          key={`${filter}|${needle}`}
+          className={`${CARD} divide-y divide-slate-100 overflow-hidden`}
+          items={shown}
+          render={({ s, p, remove, limit, rev, doc }) => (
+            <li key={s.page} className="flex items-stretch">
+              <button type="button" onClick={() => onOpen(s.isoDrawing)} className="min-w-0 flex-1 px-3.5 py-2.5 text-left transition active:bg-slate-50">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="text-[14px] font-bold text-slate-950 tabular-nums">
+                    {isoKey(s.isoDrawing)} <span className="text-xs font-normal text-slate-500">Rev {s.rev || '?'}</span>
+                  </span>
+                  <span className="text-xs font-bold text-slate-700 tabular-nums">
+                    {p.done}/{p.total}
+                  </span>
                 </span>
-                <span className="text-sm font-bold text-slate-700 tabular-nums">
-                  {p.done}/{p.total}
+                <span className="mt-0.5 block truncate text-xs text-slate-600">{s.lineNo}</span>
+                <span className="mt-1.5 block">
+                  <Bar {...p} label={`${p.done} trên ${p.total} vị trí đạt`} />
                 </span>
-              </span>
-              <span className="block truncate text-sm text-slate-700">{s.lineNo}</span>
-              <span className="mt-1.5 block">
-                <Bar {...p} label={`${p.done} trên ${p.total} vị trí đạt`} />
-              </span>
-              {(p.ng > 0 || remove > 0 || limit > 0 || rev || doc > 0) && (
-                <span className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-bold">
-                  {p.ng > 0 && <span className="rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-red-900">{p.ng} vị trí lỗi</span>}
-                  {remove > 0 && <span className="rounded border border-red-300 bg-red-50 px-1.5 py-0.5 text-red-800">{remove} thứ phải tháo</span>}
-                  {limit > 0 && <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-slate-800">{limit} cờ đỏ</span>}
-                  {doc > 0 && <span className="rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-amber-950">{doc} sai khác hồ sơ</span>}
-                  {rev && <span className="rounded border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-sky-900">Có sửa đổi Rev</span>}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => onMap3d({ kind: 'iso', code: s.isoDrawing, isoDrawing: s.isoDrawing, lineNo: s.lineNo })}
-              aria-label={`Xem 3D ISO ${isoKey(s.isoDrawing)}`}
-              className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 border-l border-slate-200 bg-sky-50/70 text-xs font-bold text-sky-900 active:bg-sky-100"
-            >
-              <Box className="h-4 w-4" aria-hidden />
-              3D
-            </button>
-          </li>
-        )}
-      />
-      {!shown.length && <p className="bg-white px-3 py-8 text-center text-base text-slate-800">Không có ISO nào khớp. Thử xoá ô tìm hoặc chọn “Tất cả”.</p>}
+                {(p.ng > 0 || remove > 0 || limit > 0 || rev || doc > 0) && (
+                  <span className="mt-1.5 flex flex-wrap gap-1 text-[11px] font-bold">
+                    {p.ng > 0 && <span className="rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-rose-800">{p.ng} vị trí lỗi</span>}
+                    {remove > 0 && <span className="rounded-md border border-rose-200 bg-rose-50/70 px-1.5 py-0.5 text-rose-700">{remove} phải tháo</span>}
+                    {limit > 0 && <span className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-slate-700">{limit} cờ đỏ</span>}
+                    {doc > 0 && <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-amber-900">{doc} sai khác hồ sơ</span>}
+                    {rev && <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-sky-900">Có sửa đổi Rev</span>}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => onMap3d({ kind: 'iso', code: s.isoDrawing, isoDrawing: s.isoDrawing, lineNo: s.lineNo })}
+                aria-label={`Xem 3D ISO ${isoKey(s.isoDrawing)}`}
+                className="flex w-13 shrink-0 flex-col items-center justify-center gap-0.5 border-l border-slate-100 bg-sky-50/50 text-[11px] font-bold text-sky-900 active:bg-sky-100"
+              >
+                <Box className="h-4 w-4" aria-hidden />
+                3D
+              </button>
+            </li>
+          )}
+        />
+      ) : (
+        <p className={`${CARD} px-4 py-8 text-center text-sm text-slate-600`}>Không có ISO nào khớp. Thử xoá ô tìm hoặc chọn “Tất cả”.</p>
+      )}
     </div>
   );
 }

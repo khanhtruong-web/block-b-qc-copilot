@@ -39,7 +39,8 @@ interface Props {
   onCompare: (pair?: string) => void;
   onFinding: (f: Finding) => void;
   onRest: () => void;
-  onPhoto: (f: File) => void;
+  onOpenCamera: () => void;
+  onUpdatePhoto: (id: string, patch: { text?: string; punchCat?: 'A' | 'B' | 'C' }) => void;
   onDeletePhoto: (id: string) => void;
   onIso: (d: 1 | -1) => void;
 }
@@ -149,7 +150,7 @@ export default function QuickList(p: Props) {
                 {f.detail && <span className="block break-words">{f.detail}</span>}
               </button>
             ))}
-            <PhotoStrip title="Ảnh bản in đã ký" photos={p.photos} onPhoto={p.onPhoto} onDelete={p.onDeletePhoto} />
+            <PhotoStrip title="Ảnh bản in đã ký" photos={p.photos} onOpenCamera={p.onOpenCamera} onUpdate={p.onUpdatePhoto} onDelete={p.onDeletePhoto} />
           </div>
         )}
       </div>

@@ -1,15 +1,19 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Phase } from '@/lib/iso-checks';
 
-/** Màu của giai đoạn đang kiểm: thấy ngay mình đang ghi vào P02-A hay P05-A */
+/** Màu viền nhấn của giai đoạn đang kiểm */
 export const PHASE_LINE: Record<Phase, string> = { P02: 'border-amber-400', P05: 'border-emerald-400' };
+
+/** Thẻ nền trắng chuẩn toàn app — bo góc mềm, đổ bóng nhẹ như giao diện command center */
+export const CARD = 'rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]';
 
 export function PhaseSwitch({ value, onChange, short }: { value: Phase; onChange: (p: Phase) => void; short?: boolean }) {
   return (
-    <div className="flex shrink-0 rounded-lg border border-slate-500 p-0.5" role="group" aria-label="Giai đoạn kiểm">
+    <div className="flex shrink-0 rounded-xl border border-white/15 bg-white/10 p-0.5" role="group" aria-label="Giai đoạn kiểm">
       {(['P02', 'P05'] as const).map((v) => (
         <button
           key={v}
@@ -17,7 +21,13 @@ export function PhaseSwitch({ value, onChange, short }: { value: Phase; onChange
           aria-pressed={value === v}
           aria-label={v === 'P02' ? 'P02-A, trước thử áp' : 'P05-A, sau thử áp'}
           onClick={() => onChange(v)}
-          className={`h-11 rounded-md px-2.5 text-sm font-bold ${value === v ? (v === 'P02' ? 'bg-amber-400 text-slate-950' : 'bg-emerald-400 text-slate-950') : 'text-slate-200'}`}
+          className={`h-8 rounded-lg px-2.5 text-xs font-bold transition ${
+            value === v
+              ? v === 'P02'
+                ? 'bg-amber-400 text-slate-950 shadow-xs'
+                : 'bg-emerald-400 text-slate-950 shadow-xs'
+              : 'text-slate-200 hover:text-white'
+          }`}
         >
           {short ? v : `${v}-A`}
         </button>
@@ -29,23 +39,34 @@ export function PhaseSwitch({ value, onChange, short }: { value: Phase; onChange
 export function Bar({ done, ng, total, label }: { done: number; ng: number; total: number; label: string }) {
   const pct = (n: number) => (total ? `${(n / total) * 100}%` : '0%');
   return (
-    <div className="flex h-2 overflow-hidden rounded-full bg-slate-200" role="img" aria-label={label}>
-      <span className="bg-emerald-700" style={{ width: pct(done) }} />
-      <span className="bg-red-700" style={{ width: pct(ng) }} />
+    <div className="flex h-2 overflow-hidden rounded-full bg-slate-200/90" role="img" aria-label={label}>
+      <span className="bg-emerald-600 transition-all" style={{ width: pct(done) }} />
+      <span className="bg-rose-600 transition-all" style={{ width: pct(ng) }} />
     </div>
   );
 }
 
-/** Phần bên trong chỉ dựng khi mở ra, nên trang nhiều mục vẫn nhẹ */
+/** Khối gập dạng thẻ sạch sẽ, chỉ dựng nội dung khi mở ra */
 export function Fold({ title, count, children, open }: { title: string; count?: number | string; children: ReactNode; open?: boolean }) {
   const [on, setOn] = useState(Boolean(open));
   return (
-    <details open={on} onToggle={(e) => setOn(e.currentTarget.open)} className="border-b border-slate-300 bg-white">
-      <summary className="flex min-h-13 cursor-pointer items-center justify-between gap-2 px-3 py-2 text-base font-bold text-slate-950">
-        <span>{title}</span>
-        {count !== undefined && <span className="shrink-0 text-sm font-bold text-slate-600 tabular-nums">{count}</span>}
+    <details
+      open={on}
+      onToggle={(e) => setOn(e.currentTarget.open)}
+      className="group overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
+    >
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[14px] font-bold text-slate-900 select-none [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {count !== undefined && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 tabular-nums">
+              {count}
+            </span>
+          )}
+          <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
+        </span>
       </summary>
-      {on && <div className="px-3 pb-3">{children}</div>}
+      {on && <div className="border-t border-slate-100 px-3.5 pt-2.5 pb-3.5">{children}</div>}
     </details>
   );
 }
@@ -66,7 +87,7 @@ export function LazyList<T>({ items, render, step = 40, className }: { items: T[
     <ul className={className}>
       {items.slice(0, n).map(render)}
       {more && (
-        <li ref={end} className="px-3 py-4 text-center text-sm text-slate-700">
+        <li ref={end} className="px-3 py-3 text-center text-xs font-semibold text-slate-500">
           Còn {items.length - n} dòng
         </li>
       )}
@@ -76,10 +97,18 @@ export function LazyList<T>({ items, render, step = 40, className }: { items: T[
 
 export function ToolButton({ label, onClick, children, on }: { label: string; onClick: () => void; children: ReactNode; on?: boolean }) {
   return (
-    <button type="button" aria-label={label} aria-expanded={on} onClick={onClick} className={`flex h-12 w-12 items-center justify-center rounded-xl border shadow-md ${on ? 'border-sky-900 bg-sky-900 text-white' : 'border-slate-300 bg-white text-slate-900'}`}>
+    <button
+      type="button"
+      aria-label={label}
+      aria-expanded={on}
+      onClick={onClick}
+      className={`flex h-11 w-11 items-center justify-center rounded-xl border shadow-sm transition active:scale-95 ${
+        on ? 'border-[#0F1E3A] bg-[#0F1E3A] text-white' : 'border-slate-200 bg-white/95 text-slate-800 hover:bg-slate-50'
+      }`}
+    >
       {children}
     </button>
   );
 }
 
-export const FIELD = 'mt-1 h-12 w-full rounded-lg border border-slate-400 bg-white px-3 text-base font-normal';
+export const FIELD = 'mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100';
