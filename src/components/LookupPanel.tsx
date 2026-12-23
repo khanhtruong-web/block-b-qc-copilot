@@ -17,7 +17,7 @@ export default function LookupPanel({ result: r, onLink, onClose }: Props) {
   const head = bad ? { t: 'Không khớp', c: 'bg-red-100 text-red-900' } : ok && !r.verdicts.some((v) => v.level === 'WARN') ? { t: 'Khớp', c: 'bg-emerald-100 text-emerald-900' } : r.verdicts.some((v) => v.level === 'WARN') ? { t: 'Cần xem lại', c: 'bg-amber-100 text-amber-900' } : null;
   return (
     <div className="flex h-full flex-col bg-white" data-testid="lookup-panel">
-      <div className="flex items-start gap-2 border-b border-slate-200 px-3 pt-2 pb-2">
+      <div data-drag className="flex touch-none items-start gap-2 border-b border-slate-200 px-3 pb-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
             <h2 className="text-lg leading-tight font-bold break-all text-slate-950">{r.title}</h2>

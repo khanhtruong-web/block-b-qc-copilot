@@ -239,6 +239,17 @@ export async function getStd(): Promise<StdLibrary> {
   return { sup: rows.find((r): r is SupportStandard => r.id === 'SUP') ?? null, pms: rows.find((r): r is PipingSpec => r.id === 'PMS') ?? null };
 }
 
+/** Bảng support 00003-00 có sẵn trong app: chép vào máy ở lần mở đầu tiên để dùng khi mất mạng */
+export async function ensureBuiltinStd(): Promise<StdLibrary> {
+  const have = await getStd();
+  if (have.sup) return have;
+  const r = await fetch('/std/sup-00003-00-N01.json');
+  if (!r.ok) return have;
+  const sup = { ...((await r.json()) as SupportStandard), builtin: true };
+  await saveStd(sup);
+  return { ...have, sup };
+}
+
 export async function deleteStd(id: 'SUP' | 'PMS'): Promise<void> {
   await withStore(STORES.STD, 'readwrite', (s) => s.delete(id));
   await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(stdPack(id)));
@@ -247,24 +258,45 @@ export async function deleteStd(id: 'SUP' | 'PMS'): Promise<void> {
 
 /* ---------------- Ảnh hiện trường gắn vào vị trí ---------------- */
 
-export interface SpotPhoto {
+/** Phần mô tả của ảnh. Ảnh nằm trong máy, chỉ đọc khi cần xem: gói vài nghìn ảnh vẫn mở nhanh */
+export interface PhotoInfo {
   id: string;
   packId: string;
   iso: string;
   spotId: string;
   phase: Phase;
-  blob: Blob;
   text: string;
   by: string;
   at: string;
+}
+
+export interface SpotPhoto extends PhotoInfo {
+  blob: Blob;
 }
 
 export async function savePhoto(p: SpotPhoto): Promise<void> {
   await withStore(STORES.PHOTOS, 'readwrite', (s) => s.put(p));
 }
 
-export async function getPhotos(packId: string): Promise<SpotPhoto[]> {
-  return withStore<SpotPhoto[]>(STORES.PHOTOS, 'readonly', (s) => s.index('packId').getAll(packId));
+/** Đọc lần lượt từng ảnh, không giữ ảnh nào trong bộ nhớ */
+export async function listPhotos(packId: string): Promise<PhotoInfo[]> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const out: PhotoInfo[] = [];
+    const req = db.transaction(STORES.PHOTOS, 'readonly').objectStore(STORES.PHOTOS).index('packId').openCursor(packId);
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return resolve(out.sort((a, b) => a.at.localeCompare(b.at)));
+      const { id, iso, spotId, phase, text, by, at } = c.value as SpotPhoto;
+      out.push({ id, packId, iso, spotId, phase, text, by, at });
+      c.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function getPhotoBlob(id: string): Promise<Blob | null> {
+  return (await withStore<SpotPhoto | undefined>(STORES.PHOTOS, 'readonly', (s) => s.get(id)))?.blob ?? null;
 }
 
 export async function deletePhoto(id: string): Promise<void> {
@@ -304,6 +336,12 @@ export interface SpotMark {
   at: string;
   /** true khi xác nhận theo nhóm, không mở từng vị trí */
   bulk?: boolean;
+  /** Rev của ISO lúc kiểm: ISO đổi Rev thì kết quả này không còn tính */
+  rev?: string;
+  /** máy đã ghi */
+  d?: string;
+  /** "máy|giờ" của các lần ghi từ máy khác mà lần này đã xem và thay thế */
+  seen?: string[];
 }
 
 export interface IsoMarks {
@@ -312,6 +350,26 @@ export interface IsoMarks {
   iso: string;
   P02: Record<string, SpotMark>;
   P05: Record<string, SpotMark>;
+}
+
+/** Mã ngắn của máy, để phân biệt hai người cùng kiểm một vị trí */
+export function deviceId(): string {
+  try {
+    const k = 'block_b_qc_device';
+    const have = localStorage.getItem(k);
+    if (have) return have;
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(3)), (n) => n.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(k, id);
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+/** Ghi Rev vào các kết quả chưa có Rev, trước khi thay bản vẽ mới */
+export function stampRev(m: IsoMarks, rev: string): IsoMarks {
+  const phase = (all: IsoMarks['P02']) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.rev === undefined ? { ...v, rev } : v]));
+  return { ...m, P02: phase(m.P02), P05: phase(m.P05) };
 }
 
 export function emptyMarks(packId: string, iso: string): IsoMarks {

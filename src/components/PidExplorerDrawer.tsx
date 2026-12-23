@@ -60,7 +60,7 @@ export default function PidExplorerDrawer({
               <div className="text-sm font-bold leading-tight">
                 CPPT P&amp;ID Markup &amp; Hydrotest Explorer
               </div>
-              <div className="text-[11px] text-slate-300">
+              <div className="text-xs text-slate-300">
                 Đang mở:{' '}
                 <span className="font-bold text-amber-300">{searchToken || 'All P&IDs'}</span>
                 {target?.dwg && target.dwg !== searchToken ? ` • ${target.dwg}` : ''}
@@ -80,7 +80,7 @@ export default function PidExplorerDrawer({
                 key={m.id}
                 type="button"
                 onClick={() => setMode(m.id)}
-                className={`h-9 rounded-lg px-2.5 text-xs font-bold ${
+                className={`h-11 rounded-lg px-2.5 text-xs font-bold ${
                   mode === m.id
                     ? 'bg-emerald-500 text-slate-950'
                     : 'bg-slate-800 text-slate-200'
@@ -98,7 +98,7 @@ export default function PidExplorerDrawer({
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2500);
                 }}
-                className="flex h-9 items-center gap-1 rounded-lg bg-slate-800 px-2.5 text-xs font-bold text-white"
+                className="flex h-11 items-center gap-1 rounded-lg bg-slate-800 px-2.5 text-xs font-bold text-white"
               >
                 {copied ? (
                   <Check className="h-4 w-4 text-emerald-400" />
@@ -113,7 +113,7 @@ export default function PidExplorerDrawer({
               href={iframeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex h-9 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-bold text-white"
+              className="flex h-11 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-bold text-white"
             >
               <ExternalLink className="h-4 w-4" /> Tab mới
             </a>
@@ -121,7 +121,7 @@ export default function PidExplorerDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-9 items-center gap-1 rounded-lg bg-red-600 px-2.5 text-xs font-bold text-white"
+              className="flex h-11 items-center gap-1 rounded-lg bg-red-600 px-2.5 text-xs font-bold text-white"
             >
               <X className="h-4 w-4" /> Đóng
             </button>

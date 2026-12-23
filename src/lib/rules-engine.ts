@@ -1,9 +1,4 @@
-import { tensionRow } from '@/data/bolting';
-import {
-  A12_FIRE_KIT_TABLE,
-  GRE_TORQUE_TABLE,
-  METALLIC_TORQUE_TABLE,
-} from '@/data/project-standards';
+import { A12_FIRE_KIT_TABLE } from '@/data/project-standards';
 import {
   ChecksheetClauseDefinition,
   JuniorTrapAlert,
@@ -25,131 +20,14 @@ export function parseSizeToNumber(sizeStr: string): number {
   return Number(s) || 0;
 }
 
-export interface TorqueRecommendation {
-  method: 'HAND_TORQUE' | 'HYDRAULIC_TORQUE_OR_TENSION' | 'HYDRAULIC_TENSIONING_REQUIRED';
-  methodLabelVi: string;
-  isGre: boolean;
-  initialTorqueNm: number | null;
-  incrementNm: number | null;
-  recommendedTorqueNm: number | null;
-  maxTorqueNm: number | null;
-  tensionerPass1Bar: number | null;
-  tensionerPass2Bar: number | null;
-  tensionerPiston: string | null;
-  boltSize: string;
-  numBolts: number | null;
-  lubricantRuleVi: string;
-  washerAndAlignmentVi: string;
-  sourceRef: string;
-}
-
-export function getTorqueRecommendation(params: {
-  sizeInch: string;
-  rating: string;
-  isGre: boolean;
-  isHotOil?: boolean;
-  tempC?: number;
-}): TorqueRecommendation {
-  const szNum = parseSizeToNumber(params.sizeInch);
-  const ratingNorm = (params.rating || '150#').includes('#')
-    ? (params.rating as '150#' | '300#' | '600#' | '900#' | '1500#' | '2500#')
-    : (`${params.rating}#` as '150#' | '300#' | '600#' | '900#' | '1500#' | '2500#');
-
-  const tempC = params.tempC ?? 74;
-  const lubricantRuleVi =
-    tempC <= 230
-      ? 'Bulong phủ PTFE/Fluorocarbon (<= 230°C): SIẾT KHÔ (Without Lubricant).'
-      : 'Nhiệt độ > 230°C: Dùng phủ Ceramic + mỡ chống kẹt (Anti-seize).';
-
-  if (params.isGre) {
-    const greRow =
-      GRE_TORQUE_TABLE.find((r) => szNum >= r.minIn && szNum <= r.maxIn) ||
-      GRE_TORQUE_TABLE[GRE_TORQUE_TABLE.length - 1];
-    const metallicMatch = METALLIC_TORQUE_TABLE.find(
-      (m) => m.rating === '150#' && Math.abs(parseSizeToNumber(m.flangeSize) - szNum) < 0.15
-    );
-    return {
-      method: 'HAND_TORQUE',
-      methodLabelVi: 'Cờ-lê lực tay (Hand Torque — Bích GRE cấm dùng súng/tensioner quá tải)',
-      isGre: true,
-      initialTorqueNm: greRow.initialNm,
-      incrementNm: greRow.incrementNm,
-      recommendedTorqueNm: greRow.recommendedNm,
-      maxTorqueNm: greRow.maxNm,
-      tensionerPass1Bar: null,
-      tensionerPass2Bar: null,
-      tensionerPiston: null,
-      boltSize: metallicMatch?.boltSize || 'Theo BOM ISO',
-      numBolts: metallicMatch?.numBolts || null,
-      lubricantRuleVi,
-      washerAndAlignmentVi:
-        'BẮT BUỘC: Long-đền phẳng SS316 dưới cả đầu bulong & đai ốc; dùng ron Full Face 3.2mm (trừ vị trí spec Flat Ring); lỗ bulong nằm straddle (đối xứng trục). Tuyệt đối không siết quá Max Torque (' +
-        greRow.maxNm +
-        ' Nm)!',
-      sourceRef: 'PQ-CPC0-CNS-PCD-MPC-50006-00 p.26 & 50010-00 p.45',
-    };
-  }
-
-  // Không mượn số của rating khác: thà báo không có trong bảng
-  const mRow = METALLIC_TORQUE_TABLE.find((m) => m.rating === ratingNorm && Math.abs(parseSizeToNumber(m.flangeSize) - szNum) < 0.15);
-
-  const boltDec = mRow?.boltSizeDecimal ?? (szNum >= 14 ? 1.0 : szNum >= 6 ? 0.75 : 0.625);
-  const tensRow = tensionRow(ratingNorm, szNum);
-
-  let method: TorqueRecommendation['method'] = 'HAND_TORQUE';
-  let methodLabelVi = 'Cờ-lê lực tay (Hand Torque — Bulong < 3/4")';
-
-  if (params.isHotOil && boltDec >= 0.75) {
-    method = 'HYDRAULIC_TENSIONING_REQUIRED';
-    methodLabelVi = 'BẮT BUỘC Hydraulic Bolt Tensioning (Hệ Hot Oil với bulong >= 3/4")';
-  } else if (boltDec >= 1.0) {
-    method = 'HYDRAULIC_TENSIONING_REQUIRED';
-    methodLabelVi = 'BẮT BUỘC Hydraulic Bolt Tensioning (Bulong >= 1" — Atlas Copco 50% ratio)';
-  } else if (boltDec >= 0.75) {
-    method = 'HYDRAULIC_TORQUE_OR_TENSION';
-    methodLabelVi = 'Manual / Hydraulic Torque Wrench hoặc Pneumatic J-Gun (30% -> 60% -> 100%)';
-  }
-
-  return {
-    method,
-    methodLabelVi,
-    isGre: false,
-    initialTorqueNm: mRow ? Math.round(mRow.targetTorqueNm * 0.3) : null,
-    incrementNm: mRow ? Math.round(mRow.targetTorqueNm * 0.3) : null,
-    recommendedTorqueNm: mRow?.targetTorqueNm ?? null,
-    maxTorqueNm: null,
-    tensionerPass1Bar: tensRow?.p1 ?? null,
-    tensionerPass2Bar: tensRow?.p2 ?? null,
-    tensionerPiston: tensRow?.tool ?? null,
-    boltSize: mRow?.boltSize || 'Cỡ này không có trong bảng 50010-00',
-    numBolts: mRow?.numBolts ?? null,
-    lubricantRuleVi,
-    washerAndAlignmentVi:
-      'Siết tuần tự 30% -> 60% -> 100% theo sơ đồ sao ASME PCC-1 (Appendix 1) + 2 vòng rà lại 100%. Nhô ren >= 6mm (hoặc >= 1xD cho Tensioner). Lỗ bulong straddle.',
-    sourceRef: 'PQ-CPC0-CNS-PCD-MPC-50010-00 App. 7 & App. 12',
-  };
-}
-
-export function computeAsmePcc1Torque(nutFactorK: number, boltDiaMm: number, targetLoadKn: number): number {
-  // ASME PCC-1-2022 Appendix K: T (Nm) = K * D(mm) * F(N) / 1000 = K * D(mm) * F(kN)
-  return Math.round(nutFactorK * boltDiaMm * targetLoadKn * 10) / 10;
-}
-
 export function calculateA12Kits(
   sizeInch: string,
   series: '2000M' | '2420',
   coatingType: 'PSX-111' | 'RP-10',
   jointCount: number
 ): { perJoint: number | null; rawTotal: number; roundedUp: number; unitLabel: string } {
-  const row = A12_FIRE_KIT_TABLE[sizeInch] || A12_FIRE_KIT_TABLE['2"'];
-  const perJoint =
-    coatingType === 'PSX-111'
-      ? series === '2000M'
-        ? row.psx111_2000m_3oz
-        : row.psx111_2420_3oz
-      : series === '2000M'
-        ? row.rp10_2000m_6oz
-        : row.rp10_2420_6oz;
+  const row = A12_FIRE_KIT_TABLE[sizeInch];
+  const perJoint = !row ? null : coatingType === 'PSX-111' ? (series === '2000M' ? row.psx111_2000m_3oz : row.psx111_2420_3oz) : series === '2000M' ? row.rp10_2000m_6oz : row.rp10_2420_6oz;
   if (perJoint === null) {
     return { perJoint: null, rawTotal: 0, roundedUp: 0, unitLabel: coatingType === 'PSX-111' ? 'Bộ 3 oz' : 'Bộ 6 oz' };
   }
@@ -304,11 +182,9 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       severity: 'CRITICAL',
       phase: 'BOTH',
       category: 'Hệ Dầu Nóng Hot Oil (CPPT-56)',
-      title: 'Bắt buộc Hydraulic Bolt Tensioning (>= 3/4") & Hot Oil Flushing (P05-A 1.04)',
-      description:
-        'Theo Spec 50010-00, hệ Hot Oil bắt buộc dùng kích kéo thủy lực (Tensioner) từ size bulong >= 3/4". Tại Re-Instatement P05-A (1.04) không được chọn N/A cho mục Hot Oil Flushing.',
-      actionRequired:
-        'Kiểm tra bảng tensioning lực kéo thủy lực cho tất cả bích >= 3/4" và hồ sơ nghiệm thu Hot Oil Flushing trước khi đóng P05-A.',
+      title: 'Hệ Hot Oil: mục P05-A 1.04 phải có hồ sơ, không chọn N/A',
+      description: 'P05-A 1.04 yêu cầu xác nhận Hot Oil Flushing và Chemical Cleaning đã xong. Gói này thuộc hệ Hot Oil nên mục đó áp dụng.',
+      actionRequired: 'Xem hồ sơ nghiệm thu flushing và chemical cleaning trước khi đóng P05-A. Bulong từ 1" siết bằng tensioner theo 50010-00 Table 1.',
       affectedItems: pack.lineList.slice(0, 8).map((l) => l.lineNo),
       sourcePages: pack.lineList.slice(0, 4).map((l) => l.sourcePage),
     });

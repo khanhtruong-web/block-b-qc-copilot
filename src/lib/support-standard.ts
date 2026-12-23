@@ -2,7 +2,7 @@
  * Loại support theo tài liệu chuẩn PQ-CPC0-PIP-STD-MPC-00003-00 (Pipe Support Standard).
  *  - Giải mã mã hàng trong BOM ISO: "10-FGR-CL150-HD-280-CS", "8-R03-2000M-FP-100-N-CS-D", "16-GU33-2-75-3"…
  *  - Quy tắc lắp của từng họ support, diễn giải từ bản vẽ chuẩn.
- *  - Bóc mục lục và bảng kích thước từ chính file PDF người dùng nạp; app không chứa sẵn bản vẽ nào.
+ *  - Bóc mục lục và bảng kích thước từ file PDF. Bản N01 đã bóc sẵn ở public/std; bản vẽ gốc thì người dùng tự nạp.
  */
 import type { Tok } from '@/lib/iso-parser';
 
@@ -160,6 +160,8 @@ export interface SupportStandard {
   /** mã → tiêu đề và các trang bản vẽ */
   index: Record<string, { title: string; pages: number[] }>;
   dims: Record<string, DimTable>;
+  /** bảng có sẵn trong app, chưa kèm PDF bản vẽ */
+  builtin?: boolean;
 }
 
 const CODE_RE = /\b((?:VA|GU|CL|SH|SP|PL|BR|LG)-\d{1,2}|(?:A0[123]|G0[257]|R03)-(?:2000M(?:-FP)?|2420)|(?:FA|FGR|FG|FR)-CL150-HD)(?![\w])/g;

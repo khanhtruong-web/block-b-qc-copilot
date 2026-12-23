@@ -2,17 +2,25 @@
 
 import { ImagePlus, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { SpotPhoto } from '@/lib/db';
+import { PhotoInfo, getPhotoBlob } from '@/lib/db';
 
-function Shot({ photo, onOpen }: { photo: SpotPhoto; onOpen: (url: string) => void }) {
+function Shot({ photo, onOpen }: { photo: PhotoInfo; onOpen: (url: string) => void }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
-    const u = URL.createObjectURL(photo.blob);
-    // Địa chỉ blob chỉ tạo được ở trình duyệt, sau khi gắn vào trang
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [photo.blob]);
+    let dead = false;
+    let made = '';
+    getPhotoBlob(photo.id)
+      .then((b) => {
+        if (dead || !b) return;
+        made = URL.createObjectURL(b);
+        setUrl(made);
+      })
+      .catch(() => undefined);
+    return () => {
+      dead = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [photo.id]);
   return (
     <button type="button" onClick={() => onOpen(url)} aria-label={`Xem ảnh chụp lúc ${new Date(photo.at).toLocaleString('vi-VN')}`} className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-400 bg-slate-200">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -22,8 +30,8 @@ function Shot({ photo, onOpen }: { photo: SpotPhoto; onOpen: (url: string) => vo
 }
 
 /** Ảnh hiện trường gắn vào vị trí đang mở */
-export default function PhotoStrip({ photos, onPhoto, onDelete }: { photos: SpotPhoto[]; onPhoto: (f: File) => void; onDelete: (id: string) => void }) {
-  const [open, setOpen] = useState<{ photo: SpotPhoto; url: string } | null>(null);
+export default function PhotoStrip({ photos, onPhoto, onDelete }: { photos: PhotoInfo[]; onPhoto: (f: File) => void; onDelete: (id: string) => void }) {
+  const [open, setOpen] = useState<{ photo: PhotoInfo; url: string } | null>(null);
   return (
     <section className="mt-3">
       <h3 className="text-sm font-bold text-slate-950">Ảnh hiện trường{photos.length ? ` (${photos.length})` : ''}</h3>

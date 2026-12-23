@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import BottomSheet, { HALF, PEEK_PX, Snap } from '@/components/BottomSheet';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
 import { ToolButton } from '@/components/ui';
 import LookupPanel from '@/components/LookupPanel';
@@ -44,6 +45,7 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
   const [error, setError] = useState<{ page: number; text: string } | null>(null);
   const [found, setFound] = useState<{ key: string; boxes: Box[] }>({ key: '', boxes: [] });
   const [info, setInfo] = useState<{ page: number; result: LookupResult; box: Box } | null>(null);
+  const [snap, setSnap] = useState<Snap>('HALF');
   const entry = pack.pageIndex.find((x) => x.pageNumber === page);
   const pid = pack.pids.find((x) => x.sourcePage === page);
   const image = loaded?.page === page ? loaded.image : null;
@@ -100,6 +102,7 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
     const toks = unpack(p);
     const hit = tokenAt(toks, x, y, r);
     setInfo(hit && { page, box: hit.box, result: lookup({ pack, sheets, ctx, texts }, page, toks, hit.tok) });
+    setSnap((v) => (v === 'PEEK' ? 'HALF' : v));
     if (hit) setTimeout(() => draw.current?.focus(hit.box, 1.6), 60);
   };
 
@@ -111,11 +114,11 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-slate-900" data-testid="page-viewer">
-      <header className="flex items-center gap-1 px-1 py-1.5 text-white">
-        <button type="button" onClick={onClose} aria-label="Đóng trang" className="flex h-11 w-11 shrink-0 items-center justify-center">
+      <header className="flex items-center gap-1 px-1 pt-[calc(6px+env(safe-area-inset-top))] pb-1.5 text-white">
+        <button type="button" onClick={onClose} aria-label="Đóng trang" className="flex h-12 w-12 shrink-0 items-center justify-center">
           <X className="h-6 w-6" />
         </button>
-        <select value={page} onChange={(e) => onPage(Number(e.target.value))} aria-label="Chọn trang" className="h-11 min-w-0 flex-1 rounded-lg border border-slate-500 bg-slate-800 px-2 text-sm font-bold">
+        <select value={page} onChange={(e) => onPage(Number(e.target.value))} aria-label="Chọn trang" className="h-12 min-w-0 flex-1 rounded-lg border border-slate-500 bg-slate-800 px-2 text-sm font-bold">
           {GROUPS.map((g) => {
             const list = pack.pageIndex.filter((x) => g.cats.includes(x.category));
             return list.length ? (
@@ -129,10 +132,10 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
             ) : null;
           })}
         </select>
-        <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Trang trước" className="flex h-11 w-10 items-center justify-center disabled:opacity-30">
+        <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Trang trước" className="flex h-12 w-11 items-center justify-center disabled:opacity-30">
           <ChevronLeft className="h-6 w-6" />
         </button>
-        <button type="button" disabled={page >= pack.totalPages} onClick={() => onPage(page + 1)} aria-label="Trang sau" className="flex h-11 w-10 items-center justify-center disabled:opacity-30">
+        <button type="button" disabled={page >= pack.totalPages} onClick={() => onPage(page + 1)} aria-label="Trang sau" className="flex h-12 w-11 items-center justify-center disabled:opacity-30">
           <ChevronRight className="h-6 w-6" />
         </button>
       </header>
@@ -143,7 +146,7 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
             image={image}
             markers={markers}
             highlight={shown ? [shown.box] : found.key === key ? found.boxes : []}
-            insetBottom={shown ? 0.56 : 0}
+            insetBottom={shown ? (snap === 'PEEK' ? PEEK_PX : HALF) : 0}
             onTap={(x, y, r) => {
               ask(x, y, r).catch(() => undefined);
             }}
@@ -154,26 +157,26 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
             {error?.page === page ? error.text : 'Đang mở trang…'}
           </p>
         )}
-        <div className="absolute top-2 right-2 flex flex-col gap-1.5">
-            <ToolButton pinch label="Phóng to" onClick={() => draw.current?.zoomBy(1.7)}>
-              <Plus className="h-5 w-5" />
+        <div className="absolute right-2 flex flex-col gap-2" style={{ bottom: shown ? `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` : 'calc(12px + env(safe-area-inset-bottom))' }}>
+            <ToolButton label="Phóng to" onClick={() => draw.current?.zoomBy(1.7)}>
+              <Plus className="h-6 w-6" />
             </ToolButton>
-            <ToolButton pinch label="Thu nhỏ" onClick={() => draw.current?.zoomBy(1 / 1.7)}>
-              <Minus className="h-5 w-5" />
+            <ToolButton label="Thu nhỏ" onClick={() => draw.current?.zoomBy(1 / 1.7)}>
+              <Minus className="h-6 w-6" />
             </ToolButton>
             <ToolButton label="Xem cả trang" onClick={() => draw.current?.fit()}>
-              <Maximize2 className="h-5 w-5" />
+              <Maximize2 className="h-6 w-6" />
             </ToolButton>
         </div>
         {pid && !shown && (
-          <button type="button" onClick={() => onPidFlow({ tp: pack.cover.testPackNo, dwg: pid.pidNo, mode: 'both' })} className="absolute bottom-3 left-3 h-11 rounded-lg bg-sky-900 px-3 text-sm font-bold text-white shadow-lg">
+          <button type="button" onClick={() => onPidFlow({ tp: pack.cover.testPackNo, dwg: pid.pidNo, mode: 'both' })} className="absolute bottom-[calc(12px+env(safe-area-inset-bottom))] left-3 h-12 rounded-xl bg-sky-900 px-3 text-sm font-bold text-white shadow-lg">
             Mở P&amp;ID Explorer (cần mạng)
           </button>
         )}
         {shown && (
-          <div className="absolute inset-x-0 bottom-0 h-[56%] overflow-hidden rounded-t-xl shadow-[0_-6px_20px_rgba(15,23,42,.35)]">
+          <BottomSheet snap={snap} onSnap={setSnap} onClose={() => setInfo(null)}>
             <LookupPanel result={shown.result} onLink={follow} onClose={() => setInfo(null)} />
-          </div>
+          </BottomSheet>
         )}
       </div>
     </div>

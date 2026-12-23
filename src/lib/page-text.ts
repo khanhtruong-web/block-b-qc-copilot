@@ -3,7 +3,7 @@ import type { Box, Tok } from '@/lib/iso-parser';
 import { tokBox } from '@/lib/iso-parser';
 
 /** Tăng khi bộ đọc PDF bóc thêm dữ liệu: gói lưu bằng bản cũ sẽ tự đọc lại nếu còn PDF */
-export const PARSER_VERSION = 2;
+export const PARSER_VERSION = 3;
 
 export interface PageTokens {
   page: number;

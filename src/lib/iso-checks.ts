@@ -4,13 +4,14 @@
  *  - các mục phải kiểm ở P02-A (trước thử áp) hoặc P05-A (re-instatement)
  * Số mục theo form ITR P02-A / P05-A Rev 00; viện dẫn theo quy trình 50006, 50009, 50010.
  */
-import { cuniTorque, kitTorque, tensionRow } from '@/data/bolting';
+import { VALVE_POINTS, ValveType, bodyBolt, needsGear } from '@/data/valve-standard';
 import { Band, bandOf, boltColour, serviceOfLine } from '@/data/colour-codes';
-import { GRE_TORQUE_TABLE, METALLIC_TORQUE_TABLE, GreTorqueRow, MetallicTorqueRow } from '@/data/project-standards';
+import { METALLIC_TORQUE_TABLE, MetallicTorqueRow } from '@/data/project-standards';
 import { BomRow, IsoSheet, IsoSpot, LOCK_TEXT, SpotKind, lockStateOf } from '@/lib/iso-parser';
 import type { StdLibrary } from '@/lib/db';
 import { VALVE_CODE_RE, explainValveCode, gasketType, valveTypeOfTag } from '@/lib/piping-class';
 import { SupportItem, decodeSupport, familyOf } from '@/lib/support-standard';
+import { TorqueAnswer, torqueFor, torqueLine } from '@/lib/torque';
 import { FlangeJointRecord, LineListItem, PipeSupportRecord } from '@/types/qc';
 
 export type Phase = 'P02' | 'P05';
@@ -102,12 +103,10 @@ export function isGreRow(r?: BomRow): boolean {
   return /FIBREGLASS|FIBERGLASS|FILAMENT WOUND|BONDSTRAND|EPOXY/i.test(r?.desc ?? '') && r?.cat !== 'SUPPORTS';
 }
 
-export function greTorque(size: number): GreTorqueRow | undefined {
-  return GRE_TORQUE_TABLE.find((r) => size >= Math.max(1, r.minIn) && size <= r.maxIn);
-}
+const STD_FLANGE = new Map(METALLIC_TORQUE_TABLE.map((r) => [`${r.rating}${inch(r.flangeSize)}`, r]));
 
 export function stdFlange(size: number, rating = '150#'): MetallicTorqueRow | undefined {
-  return METALLIC_TORQUE_TABLE.find((r) => r.rating === rating && Math.abs(inch(r.flangeSize) - size) < 0.05);
+  return STD_FLANGE.get(`${rating}${size}`);
 }
 
 const rowOf = (sheet: IsoSheet, pt: number) => sheet.bom.find((r) => r.pt === pt);
@@ -130,7 +129,7 @@ export interface FlangeFacts {
   gre: boolean;
   boltsHere: number | null;
   std?: MetallicTorqueRow;
-  torque?: GreTorqueRow;
+  torque: TorqueAnswer;
   record?: FlangeJointRecord;
   cuni: boolean;
   /** mô tả bulong dùng tại mối này */
@@ -138,7 +137,18 @@ export interface FlangeFacts {
   gasket?: BomRow;
 }
 
+const factCache = new WeakMap<PackContext, WeakMap<IsoSpot, FlangeFacts>>();
+
+/** Một mối bích được hỏi nhiều lần (bảng kiểm, tiến độ, đối chiếu, báo cáo) nên nhớ kết quả lần đầu */
 export function flangeFacts(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): FlangeFacts {
+  let mine = factCache.get(ctx);
+  if (!mine) factCache.set(ctx, (mine = new WeakMap()));
+  let f = mine.get(spot);
+  if (!f) mine.set(spot, (f = readFlange(spot, sheet, ctx)));
+  return f;
+}
+
+function readFlange(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): FlangeFacts {
   const { own, borrowed } = flangeRefs(spot, sheet);
   const f = own.find((r) => r.cat === 'FLANGES');
   const g = own.find((r) => r.cat === 'GASKETS');
@@ -154,6 +164,17 @@ export function flangeFacts(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): F
   const users = b ? sheet.spots.filter((s) => s.kind === 'FLANGE' && s.refs.includes(b.pt)).length : 0;
   const total = b ? Number(b.qty) : NaN;
   const boltsHere = users && Number.isFinite(total) ? total / users : null;
+  // Callout chỉ có G/B: xét bích cùng cỡ trong BOM (ví dụ bích mù Cu-Ni ghép vào van)
+  const cuni = !gre && (f ? /CUNI|C7060/i.test(f.desc) : sameSize.length > 0 && sameSize.every((r) => /CUNI|C7060/i.test(r.desc)));
+  const kind = gasketType(g?.desc ?? '');
+  const torque = torqueFor({
+    kind: gre ? 'GRE' : cuni ? 'CUNI' : 'STEEL',
+    size,
+    rating: rating || '150#',
+    gasket: kind === 'KIT' ? 'KIT' : kind === 'SPW' || kind === 'RTJ' ? 'METAL' : kind ? 'RUBBER' : '',
+    stainless: /B8[MT]/i.test(b?.desc ?? ''),
+    boltDia: b?.ns,
+  });
   return {
     size,
     sizeText: src?.ns ? `${src.ns}"` : '',
@@ -162,9 +183,9 @@ export function flangeFacts(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): F
     gre,
     boltsHere,
     std: stdFlange(size, rating || '150#'),
-    torque: gre ? greTorque(size) : undefined,
+    torque,
     record: findFlangeRecord(spot, sheet, ctx),
-    cuni: /CUNI|C7060/i.test(f?.desc ?? ''),
+    cuni,
     bolt: b,
     gasket: g,
   };
@@ -172,20 +193,7 @@ export function flangeFacts(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): F
 
 /** Lực siết phải đạt, viết gọn cho inspector */
 export function torqueText(f: FlangeFacts): string {
-  if (f.torque) return `${f.torque.recommendedNm} Nm (tối đa ${f.torque.maxNm} Nm); bước ${f.torque.initialNm} → +${f.torque.incrementNm} Nm`;
-  if (f.gre) return 'Bảng GRE 50006-00 không có cỡ này – theo khuyến cáo nhà sản xuất';
-  if (f.cuni && gasketType(f.gasket?.desc ?? '') !== 'SPW') {
-    const nm = f.std ? cuniTorque(f.std.boltSizeDecimal) : undefined;
-    if (nm) return `${nm} Nm cho Cu-Ni với gasket neoprene (EEMUA 234); nếu phía kia là bích GRE thì theo lực của GRE`;
-  }
-  const rating = f.rating || '150#';
-  if (gasketType(f.gasket?.desc ?? '') === 'KIT') {
-    const k = kitTorque(rating, f.size);
-    return k ? `${k.nm} Nm cho gasket cách điện (50010-00 tr. 47)` : 'Gasket cách điện: theo số của nhà sản xuất gasket';
-  }
-  if (!f.std) return 'Theo Flange Database đã duyệt';
-  const t = f.std.boltSizeDecimal >= 1 ? tensionRow(rating, f.size) : undefined;
-  return `${f.std.targetTorqueNm} Nm${t ? `, hoặc tensioner ${t.tool}: P1 ${t.p1} bar, P2 ${t.p2} bar` : ''} (50010-00 App. ${t ? '7, 12' : '7'}, gasket SPW/RTJ)`;
+  return `${torqueLine(f.torque)} – ${f.torque.ref}`;
 }
 
 /** Các mã hàng support tại một vị trí */
@@ -202,9 +210,20 @@ export function isoKey(iso: string): string {
 
 export function findFlangeRecord(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): FlangeJointRecord | undefined {
   if (!spot.tag) return undefined;
-  const key = `${isoKey(sheet.isoDrawing)}-${spot.tag}`;
-  return ctx.flanges.find((f) => f.uniqueTag === key) ?? ctx.flanges.find((f) => f.isoDrawing === sheet.isoDrawing && f.jointTagNumber === spot.tag);
+  let by = flangeIndex.get(ctx.flanges);
+  if (!by) {
+    flangeIndex.set(ctx.flanges, (by = new Map()));
+    // Ghi ngược từ cuối lên để dòng đầu tiên trong bảng P-05A được ưu tiên
+    for (let i = ctx.flanges.length - 1; i >= 0; i--) {
+      const f = ctx.flanges[i];
+      by.set(`${f.isoDrawing}|${f.jointTagNumber}`, f);
+      by.set(f.uniqueTag, f);
+    }
+  }
+  return by.get(`${isoKey(sheet.isoDrawing)}-${spot.tag}`) ?? by.get(`${sheet.isoDrawing}|${spot.tag}`);
 }
+
+const flangeIndex = new WeakMap<FlangeJointRecord[], Map<string, FlangeJointRecord>>();
 
 /* ------------------------------------------------------------------ */
 /* Vật tư                                                               */
@@ -361,6 +380,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
     case 'JOINT': {
       const t = spot.jointType ?? '';
       const bond = /^(SJ|FJ|FFJ)$/.test(t);
+      const fire = serviceOfLine(sheet.lineNo)?.code === 'FW';
       if (t === 'SP')
         return p02
           ? [{ id: 'weld', clause: '1.04', text: 'Mối hàn support hoàn tất, đạt ngoại quan', ref: 'ISO – SUPPORT WELD' }]
@@ -369,7 +389,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
         return bond
           ? [
               { id: 'visual', clause: '1.02', text: 'Mối dán kín keo quanh chu vi, không nứt, không hở, thẳng tâm', ref: `${P006} §5` },
-              { id: 'trace', clause: '1.02', text: `Hồ sơ mối dán số ${spot.tag}: bonder có chứng chỉ, keo còn hạn, đủ nhiệt độ và thời gian đóng rắn`, ref: 'Material & Bonding Traceability Report' },
+              { id: 'trace', clause: '1.02', text: `Hồ sơ mối dán số ${spot.tag}: bonder có chứng chỉ, keo còn hạn, đủ nhiệt độ và thời gian đóng rắn`, expect: fire ? 'Line chữa cháy: mối dán PSX-60 phải gia nhiệt cưỡng bức, để khô tự nhiên là không đạt' : undefined, ref: fire ? 'Bonding Traceability Report; 50006-00 tr. 33' : 'Material & Bonding Traceability Report', critical: fire },
             ]
           : [
               { id: 'visual', clause: '1.02', text: 'Mối hàn hoàn tất, đạt ngoại quan', ref: `ISO – ${spot.lines[0] ?? t}` },
@@ -444,6 +464,20 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
         ref: '00001-00 §5.0, 00002-00 App. 2',
         critical: true,
       };
+      const size = inch(main?.ns ?? '');
+      const rating = Number(desc.match(/\b(150|300|600|900|1500|2500)#/)?.[1] ?? 0);
+      const points = VALVE_POINTS[kind as ValveType] ?? [];
+      const bolts = main && bodyBolt(desc.match(/BODY:\s*([^;,]+)/)?.[1] ?? '', /-\d+N/.test(code ?? ''));
+      const parts = [
+        needsGear(kind, size, rating) ? 'có hộp số, chỉ báo vị trí và chỗ khoá' : '',
+        ...points.filter((x) => !/dòng|nằm ngang/.test(x.text)).map((x) => x.text.charAt(0).toLowerCase() + x.text.slice(1)),
+        bolts ? `bulong thân van ${bolts}` : '',
+      ].filter(Boolean);
+      const build: SpotCheck[] = parts.length
+        ? [{ id: 'vbuild', clause: p02 ? '1.01' : '2.10', text: 'Cấu tạo van đúng Valve Specification', expect: parts.join('; '), ref: `00001-00 §${[...(needsGear(kind, size, rating) ? ['7.6q'] : []), ...points.map((x) => x.ref), ...(bolts ? ['8.6'] : [])].join(', ')}` }]
+        : [];
+      const oneWay = /^(VC|VGL|VN)$/.test(kind);
+      const flow = oneWay ? `Mũi tên trên thân trùng chiều dòng trên ISO${kind === 'VC' ? '. Ống nằm ngang; ống đứng chỉ được khi dòng đi lên' : ''}` : undefined;
       const lock = lockStateOf(spot);
       const pid = spot.tag ? ctx.pidLocks.get(spot.tag.replace(/^CPPT-/, '')) : undefined;
       const state = pid?.state || lock;
@@ -460,7 +494,9 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
         else list.push({ id: 'pos', clause: '1.01', text: 'Van để đúng trạng thái trong test pack đã duyệt', expect: 'Form P02-A không quy định riêng cho loại van này' });
         list.push(
           typeCheck,
-          { id: 'tag', clause: '1.01', text: `Đúng tag${spot.tag ? ` ${spot.tag}` : ''}, đúng vị trí, đúng chiều dòng chảy`, expect: vendor ? 'Không có trong BOM ISO – đối chiếu P&ID / datasheet' : undefined },
+          ...build,
+          { id: 'tag', clause: '1.01', text: `Đúng tag${spot.tag ? ` ${spot.tag}` : ''}, đúng vị trí, đúng chiều dòng chảy`, expect: vendor ? 'Không có trong BOM ISO – đối chiếu P&ID / datasheet' : flow, ref: oneWay ? '00001-00 §7.1g, 7.12, 7.13' : undefined, critical: oneWay },
+          ...(vendor ? [] : [{ id: 'plate', clause: '1.01', text: `Thẻ SS316 buộc vào thân van, không buộc vào tay van${code ? `, dập mã ${code}` : ''}`, expect: 'Đủ mã van, số PO, item và ngày chế tạo; chữ cao từ 6 mm', ref: '00001-00 §11.0' }]),
           { id: 'spindle', clause: '1.11', text: 'Đúng hướng tay van, thao tác được, có chain wheel / extended spindle nếu yêu cầu', expect: spindle || undefined }
         );
         return list;
@@ -475,8 +511,9 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
           critical: /^(CSO|CSC|LO|LC)$/.test(state),
         },
         typeCheck,
+        ...build,
         { id: 'spindle', clause: '2.07', text: 'Tay van / chain wheel / extended spindle lắp đúng', expect: spindle || undefined, ref: `${P009} §5.4` },
-        { id: 'flow', clause: '2.10', text: 'Lắp lại đúng chiều mũi tên dòng chảy, đúng tag', ref: `${P009} §5.4` }
+        { id: 'flow', clause: '2.10', text: 'Lắp lại đúng chiều mũi tên dòng chảy, đúng tag', expect: flow, ref: `${P009} §5.4`, critical: oneWay }
       );
       return list;
     }

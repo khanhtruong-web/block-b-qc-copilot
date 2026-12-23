@@ -1,13 +1,13 @@
 import { boltColour } from '@/data/colour-codes';
 import { P02A_CHECKLIST_ITEMS, P05A_CHECKLIST_ITEMS } from '@/data/project-standards';
 import { Finding } from '@/lib/cross-check';
-import { IsoMarks, SpotPhoto } from '@/lib/db';
+import { IsoMarks, PhotoInfo, getPhotoBlob } from '@/lib/db';
 import { KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey, materialLines, supportItems } from '@/lib/iso-checks';
 import { toDataUrl } from '@/lib/photo';
 import { specGroups } from '@/lib/spec-check';
 import { familyOf } from '@/lib/support-standard';
 import { IsoSheet } from '@/lib/iso-parser';
-import { ClauseEvidence, clauseEvidence, planOf, sheetProgress, statusOf } from '@/lib/progress';
+import { ClauseEvidence, clauseEvidence, liveMark, planOf, sheetProgress, statusOf } from '@/lib/progress';
 import { AppSettings, CheckItemState, PunchItem, TestPackData } from '@/types/qc';
 
 export interface ReportData {
@@ -19,7 +19,7 @@ export interface ReportData {
   punches: PunchItem[];
   findings: Finding[];
   settings: AppSettings;
-  photos: SpotPhoto[];
+  photos: PhotoInfo[];
 }
 
 const VERDICT: Record<Verdict, string> = { OK: 'OK', NG: 'NOT OK', NA: 'N/A' };
@@ -110,11 +110,11 @@ export async function exportExcel(d: ReportData): Promise<void> {
         for (const l of lines) {
           const v = mk.c[l.id];
           if (!v) continue;
-          rows.push({ ISO: isoKey(sh.isoDrawing), Rev: sh.rev, Type: KIND_LABEL[s.kind], Tag: s.tag ?? s.title, Clause: l.clause, Check: l.text, Requirement: l.expect, Result: VERDICT[v], Method: mk.bulk ? 'Theo nhóm' : 'Từng vị trí', Note: mk.note ?? '', By: mk.by, At: when(mk.at) });
+          rows.push({ ISO: isoKey(sh.isoDrawing), 'Rev ISO': sh.rev, 'Rev lúc kiểm': mk.rev ?? sh.rev, 'Còn hiệu lực': liveMark(mk, sh) ? 'Có' : 'Không, ISO đã đổi Rev', Type: KIND_LABEL[s.kind], Tag: s.tag ?? s.title, Clause: l.clause, Check: l.text, Requirement: l.expect, Result: VERDICT[v], Method: mk.bulk ? 'Theo nhóm' : 'Từng vị trí', Note: mk.note ?? '', By: mk.by, At: when(mk.at) });
         }
       }
     }
-    add(phase === 'P02' ? 'ISO P02-A' : 'ISO P05-A', rows, [11, 6, 12, 20, 8, 70, 40, 9, 12, 30, 18, 18]);
+    add(phase === 'P02' ? 'ISO P02-A' : 'ISO P05-A', rows, [11, 8, 12, 22, 12, 20, 8, 70, 40, 9, 12, 30, 18, 18]);
   }
 
   add(
@@ -125,7 +125,7 @@ export async function exportExcel(d: ReportData): Promise<void> {
         .map((s) => {
           const f = flangeFacts(s, sh, d.ctx);
           const hue = f.bolt && boltColour(f.bolt.desc);
-          const st = (ph: Phase) => statusOf(planOf(sh, ph, d.ctx).get(s.id), d.marks[sh.isoDrawing]?.[ph]?.[s.id]);
+          const st = (ph: Phase) => statusOf(planOf(sh, ph, d.ctx).get(s.id), liveMark(d.marks[sh.isoDrawing]?.[ph]?.[s.id], sh));
           return {
             'Unique tag': `${isoKey(sh.isoDrawing)}-${s.tag}`,
             Callout: s.lines[0] ?? '',
@@ -134,8 +134,9 @@ export async function exportExcel(d: ReportData): Promise<void> {
             Facing: f.facing,
             Material: f.gre ? 'GRE' : 'Metallic',
             'Bolts/joint': f.boltsHere ?? '',
-            'Torque Nm': f.torque?.recommendedNm ?? f.std?.targetTorqueNm ?? '',
-            'Max Nm': f.torque?.maxNm ?? '',
+            'Torque Nm': f.torque.nm ?? 'Theo hãng',
+            'Max Nm': f.torque.max ?? '',
+            'Torque ref': f.torque.ref,
             'Bolt material': f.bolt?.desc ?? '',
             'Bolt colour': hue ? `${hue.en} RAL ${hue.ral}` : '',
             'P-05A': f.record?.sizeClassType ?? 'Không có',
@@ -144,7 +145,7 @@ export async function exportExcel(d: ReportData): Promise<void> {
           };
         })
     ),
-    [18, 16, 9, 8, 7, 9, 11, 10, 8, 44, 18, 14, 9, 9]
+    [18, 16, 9, 8, 7, 9, 11, 10, 8, 30, 44, 18, 14, 9, 9]
   );
 
   const weld = { WELD: 'Phải hàn đế', FREE: 'Không hàn đế', BOLT: 'Bắt bulong', PIPE: 'Hàn vào ống', NONE: 'Tấm lót' } as const;
@@ -156,7 +157,7 @@ export async function exportExcel(d: ReportData): Promise<void> {
         .map((s) => {
           const items = supportItems(s, sh).flatMap(({ item }) => (item ? [item] : []));
           const rec = s.tag ? d.ctx.supports.get(s.tag) : undefined;
-          const st = (ph: Phase) => WORD[statusOf(planOf(sh, ph, d.ctx).get(s.id), d.marks[sh.isoDrawing]?.[ph]?.[s.id])];
+          const st = (ph: Phase) => WORD[statusOf(planOf(sh, ph, d.ctx).get(s.id), liveMark(d.marks[sh.isoDrawing]?.[ph]?.[s.id], sh))];
           const bad = specGroups(s, sh, d.ctx).flatMap((g) => g.list.filter((v) => v.level === 'NG' || v.level === 'WARN').map((v) => v.text));
           return {
             ISO: isoKey(sh.isoDrawing),
@@ -209,7 +210,7 @@ export function reportHtml(d: ReportData, phase: Phase, shots: { url: string; na
   const isoRows = d.sheets
     .map((s) => {
       const p = sheetProgress(s, phase, d.ctx, d.marks[s.isoDrawing]);
-      const bulk = Object.values(d.marks[s.isoDrawing]?.[phase] ?? {}).filter((m) => m.bulk).length;
+      const bulk = Object.values(d.marks[s.isoDrawing]?.[phase] ?? {}).filter((m) => m.bulk && liveMark(m, s)).length;
       return `<tr><td class="nw">${esc(isoKey(s.isoDrawing))}</td><td>${esc(s.rev)}</td><td class="nw">${esc(s.lineNo)}</td><td class="c">${p.done}/${p.total}</td><td class="c">${p.ng || ''}</td><td class="c">${bulk || ''}</td></tr>`;
     })
     .join('');
@@ -238,9 +239,13 @@ ${shots.length ? `<h2>Ảnh hiện trường (${shots.length})</h2><div class="s
 export async function openReport(d: ReportData, phase: Phase): Promise<void> {
   // Mở cửa sổ ngay trong thao tác bấm, nếu chờ đọc ảnh xong thì trình duyệt sẽ chặn
   const w = window.open('', '_blank');
-  const shots = await Promise.all(
-    d.photos.filter((p) => p.phase === phase).map(async (p) => ({ url: await toDataUrl(p.blob), name: `${isoKey(p.iso)} ${spotName(d, p.iso, p.spotId)}`, note: `${p.by || 'Chưa ghi tên'}, ${when(p.at)}` }))
-  );
+  const shots: { url: string; name: string; note: string }[] = [];
+  for (const p of d.photos) {
+    if (p.phase !== phase) continue;
+    const blob = await getPhotoBlob(p.id);
+    // Cửa sổ báo cáo đọc thẳng ảnh trong máy; chỉ khi phải lưu thành file mới nhúng ảnh vào
+    if (blob) shots.push({ url: w ? URL.createObjectURL(blob) : await toDataUrl(blob), name: `${isoKey(p.iso)} ${spotName(d, p.iso, p.spotId)}`, note: `${p.by || 'Chưa ghi tên'}, ${when(p.at)}` });
+  }
   const html = reportHtml(d, phase, shots);
   if (w) {
     w.document.write(html);

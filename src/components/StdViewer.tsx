@@ -30,7 +30,7 @@ export default function StdViewer({ std, doc, page, onPage, onClose }: Props) {
   useEffect(() => {
     let dead = false;
     ensurePage(stdPack(doc), page, false)
-      .then((r) => !dead && setState(r ? { page, image: r.image } : { page, error: 'Trang này chưa dựng trên máy. Nạp lại file PDF của tài liệu chuẩn để mở mọi trang.' }))
+      .then((r) => !dead && setState(r ? { page, image: r.image } : { page, error: 'Bản vẽ gốc chưa có trên máy này. Vào mục Gói, nạp file PDF của tài liệu chuẩn, hoặc nhận file .qcpack từ người đã nạp.' }))
       .catch((e: unknown) => !dead && setState({ page, error: e instanceof Error ? e.message : 'Không mở được trang' }));
     return () => {
       dead = true;
@@ -40,11 +40,11 @@ export default function StdViewer({ std, doc, page, onPage, onClose }: Props) {
   const image = state?.page === page ? state.image : undefined;
   return (
     <div className="fixed inset-0 z-[65] flex flex-col bg-slate-900" data-testid="std-viewer">
-      <header className="flex items-center gap-1 px-1 py-1.5 text-white">
-        <button type="button" onClick={onClose} aria-label="Đóng tài liệu chuẩn" className="flex h-11 w-11 shrink-0 items-center justify-center">
+      <header className="flex items-center gap-1 px-1 pt-[calc(6px+env(safe-area-inset-top))] pb-1.5 text-white">
+        <button type="button" onClick={onClose} aria-label="Đóng tài liệu chuẩn" className="flex h-12 w-12 shrink-0 items-center justify-center">
           <X className="h-6 w-6" />
         </button>
-        <select value={at?.page ?? ''} onChange={(e) => onPage(Number(e.target.value))} aria-label="Chọn bản vẽ chuẩn" className="h-11 min-w-0 flex-1 rounded-lg border border-slate-500 bg-slate-800 px-2 text-sm font-bold">
+        <select value={at?.page ?? ''} onChange={(e) => onPage(Number(e.target.value))} aria-label="Chọn bản vẽ chuẩn" className="h-12 min-w-0 flex-1 rounded-lg border border-slate-500 bg-slate-800 px-2 text-sm font-bold">
           {!at && <option value="">Trang {page}</option>}
           {chapters.map((c) => (
             <option key={c.label} value={c.page}>
@@ -52,11 +52,11 @@ export default function StdViewer({ std, doc, page, onPage, onClose }: Props) {
             </option>
           ))}
         </select>
-        <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Trang trước" className="flex h-11 w-10 items-center justify-center disabled:opacity-30">
+        <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Trang trước" className="flex h-12 w-11 items-center justify-center disabled:opacity-30">
           <ChevronLeft className="h-6 w-6" />
         </button>
         <span className="text-xs tabular-nums">{page}</span>
-        <button type="button" disabled={page >= total} onClick={() => onPage(page + 1)} aria-label="Trang sau" className="flex h-11 w-10 items-center justify-center disabled:opacity-30">
+        <button type="button" disabled={page >= total} onClick={() => onPage(page + 1)} aria-label="Trang sau" className="flex h-12 w-11 items-center justify-center disabled:opacity-30">
           <ChevronRight className="h-6 w-6" />
         </button>
       </header>
@@ -68,15 +68,15 @@ export default function StdViewer({ std, doc, page, onPage, onClose }: Props) {
             {state?.page === page && state.error ? state.error : 'Đang dựng bản vẽ chuẩn…'}
           </p>
         )}
-        <div className="absolute top-2 right-2 flex flex-col gap-1.5">
-          <ToolButton pinch label="Phóng to" onClick={() => draw.current?.zoomBy(1.7)}>
-            <Plus className="h-5 w-5" />
+        <div className="absolute right-2 bottom-[calc(12px+env(safe-area-inset-bottom))] flex flex-col gap-2">
+          <ToolButton label="Phóng to" onClick={() => draw.current?.zoomBy(1.7)}>
+            <Plus className="h-6 w-6" />
           </ToolButton>
-          <ToolButton pinch label="Thu nhỏ" onClick={() => draw.current?.zoomBy(1 / 1.7)}>
-            <Minus className="h-5 w-5" />
+          <ToolButton label="Thu nhỏ" onClick={() => draw.current?.zoomBy(1 / 1.7)}>
+            <Minus className="h-6 w-6" />
           </ToolButton>
           <ToolButton label="Xem cả trang" onClick={() => draw.current?.fit()}>
-            <Maximize2 className="h-5 w-5" />
+            <Maximize2 className="h-6 w-6" />
           </ToolButton>
         </div>
       </div>

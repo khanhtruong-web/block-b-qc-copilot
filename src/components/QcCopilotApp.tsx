@@ -1,35 +1,36 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { BookOpen, ClipboardCheck, FolderOpen, Route, TriangleAlert, X } from 'lucide-react';
+import { BookOpen, ClipboardCheck, FileText, FolderOpen, Route, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PackTab, { PrepState } from '@/components/PackTab';
 import type { ScanTarget } from '@/components/ScanPanel';
 import type { PunchSeed } from '@/components/iso/IsoViewer';
-import { PhaseSwitch } from '@/components/ui';
-import { Finding, buildContext, crossCheck } from '@/lib/cross-check';
+import { PHASE_LINE, PhaseSwitch } from '@/components/ui';
+import { Finding, buildContext, crossCheck, warmChecks } from '@/lib/cross-check';
 import {
   DEFAULT_SETTINGS,
   IsoMarks,
   NO_STD,
-  SpotPhoto,
+  PhotoInfo,
   StdLibrary,
   deletePdf,
   deletePhoto,
   deletePunchItem,
   deleteStd,
   deleteTestPack,
+  ensureBuiltinStd,
   getAllA12Records,
   getAllPunchItems,
   getAllTestPacks,
   getCheckStates,
   getMarks,
   getPdf,
-  getPhotos,
   getSheets,
   getStd,
   listImagePages,
   listPdfIds,
+  listPhotos,
   loadSettings,
   replaceSheets,
   replaceTexts,
@@ -41,6 +42,7 @@ import {
   savePunchItem,
   saveSettings,
   saveTestPack,
+  stampRev,
 } from '@/lib/db';
 import { EMPTY_CONTEXT, Phase, isoKey } from '@/lib/iso-checks';
 import type { IsoSheet } from '@/lib/iso-parser';
@@ -48,12 +50,13 @@ import type { StdDoc } from '@/lib/lookup';
 import { PARSER_VERSION } from '@/lib/page-text';
 import { closeSession } from '@/lib/pdf-session';
 import { pagesToPrepare, preparePack, settled } from '@/lib/prepare';
+import { packProgress, sheetProgress, warmProgress } from '@/lib/progress';
 import { A12CoatingRecord, AppSettings, CheckItemState, CheckStatus, Map3DTarget, PidExplorerTarget, PunchItem, TestPackData } from '@/types/qc';
 
 const Wait = () => <p className="px-4 py-10 text-center text-sm text-slate-700">Đang mở…</p>;
 const IsoTab = dynamic(() => import('@/components/iso/IsoTab'), { loading: Wait });
 const CheckTab = dynamic(() => import('@/components/CheckTab'), { loading: Wait });
-const LookupTab = dynamic(() => import('@/components/BoltsSupportsTab'), { loading: Wait });
+const LookupTab = dynamic(() => import('@/components/LookupTab'), { loading: Wait });
 const ReportTab = dynamic(() => import('@/components/ReportTab'), { loading: Wait });
 const IsoViewer = dynamic(() => import('@/components/iso/IsoViewer'));
 const PageViewer = dynamic(() => import('@/components/PageViewer'));
@@ -89,7 +92,7 @@ const TABS: { id: Tab; label: string; icon: typeof Route }[] = [
   { id: 'ISO', label: 'ISO', icon: Route },
   { id: 'CHECK', label: 'Checklist', icon: ClipboardCheck },
   { id: 'LOOKUP', label: 'Tra cứu', icon: BookOpen },
-  { id: 'REPORT', label: 'Punch', icon: TriangleAlert },
+  { id: 'REPORT', label: 'Báo cáo', icon: FileText },
 ];
 
 const UI_KEY = 'block_b_qc_ui_v2';
@@ -131,8 +134,7 @@ export default function QcCopilotApp() {
   const [punches, setPunches] = useState<PunchItem[]>([]);
   const [a12, setA12] = useState<A12CoatingRecord[]>([]);
   const [std, setStd] = useState<StdLibrary>(NO_STD);
-  const [photos, setPhotos] = useState<SpotPhoto[]>([]);
-  const [expired, setExpired] = useState(false);
+  const [photos, setPhotos] = useState<PhotoInfo[]>([]);
 
   const [busy, setBusy] = useState<{ pct: number; text: string } | null>(null);
   const [message, setMessage] = useState('');
@@ -142,7 +144,7 @@ export default function QcCopilotApp() {
   const reparsed = useRef(new Set<string>());
 
   const ctx = useMemo(() => (active ? buildContext(active, std) : EMPTY_CONTEXT), [active, std]);
-  const findings = useMemo(() => (active && sheets.length ? crossCheck(active, sheets, ctx) : []), [active, sheets, ctx]);
+  const [findings, setFindings] = useState<Finding[]>([]);
   const mine = useMemo(() => punches.filter((p) => p.packId === active?.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [punches, active]);
   const report = useMemo(
     () => (active ? { pack: active, sheets, ctx, marks, checks, punches: mine, findings, settings, photos } : null),
@@ -150,22 +152,48 @@ export default function QcCopilotApp() {
   );
 
   /* ---------- Lớp phủ ---------- */
-  const push = (l: Layer) => {
-    history.pushState({ qc: layers.length + 1 }, '');
+  const push = useCallback((l: Layer) => {
+    history.pushState({ qc: ((history.state as { qc?: number } | null)?.qc ?? 0) + 1 }, '');
     setLayers((s) => [...s, l]);
-  };
-  const swap = (l: Layer) => setLayers((s) => [...s.slice(0, -1), l]);
+  }, []);
+  const swap = useCallback((l: Layer) => setLayers((s) => [...s.slice(0, -1), l]), []);
   const back = useCallback(() => history.back(), []);
-  const openIso = (iso: string, spot?: string) => push({ t: 'iso', iso, spot, n: ++serial.current });
+  const openIso = useCallback((iso: string, spot?: string) => push({ t: 'iso', iso, spot, n: ++serial.current }), [push]);
+  const openScan = useCallback(() => push({ t: 'scan' }), [push]);
+
+  // Bản vẽ che kín danh sách bên dưới: tick trên ISO không phải dựng lại danh sách, đóng bản vẽ mới cập nhật
+  const covered = layers.length > 0;
+  const [calm, setCalm] = useState(marks);
+  if (!covered && calm !== marks) setCalm(marks);
+  const [progress, setProgress] = useState<ReturnType<typeof packProgress> | null>(null);
+
+  // Tính tiến độ và đối chiếu hồ sơ sau khi màn hình đã hiện, mỗi lát 12 ms: gói vài trăm ISO không làm app đứng
+  useEffect(() => {
+    let gone = false;
+    const dead = () => gone;
+    (async () => {
+      await new Promise((r) => setTimeout(r));
+      if (!active || !(await warmProgress(sheets, phase, ctx, calm, dead))) return;
+      setProgress(packProgress(sheets, phase, ctx, calm));
+      if (!(await warmChecks(active, sheets, ctx, dead))) return;
+      setFindings(crossCheck(active, sheets, ctx));
+      await warmProgress(sheets, phase === 'P02' ? 'P05' : 'P02', ctx, calm, dead);
+    })().catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [active, sheets, phase, ctx, calm]);
 
   /* ---------- Gói ---------- */
   const activate = useCallback(async (pack: TestPackData) => {
-    const [s, m, c, ph] = await Promise.all([getSheets(pack.id), getMarks(pack.id), getCheckStates(pack.id), getPhotos(pack.id)]);
+    const [s, m, c, ph] = await Promise.all([getSheets(pack.id), getMarks(pack.id), getCheckStates(pack.id), listPhotos(pack.id)]);
     setPrep(null);
+    setProgress(null);
+    setFindings([]);
     setSheets(s);
     setMarks(m);
     setChecks(c);
-    setPhotos(ph.sort((a, b) => a.at.localeCompare(b.at)));
+    setPhotos(ph);
     setActive(pack);
     writeUi({ packId: pack.id });
     return s.length;
@@ -200,6 +228,9 @@ export default function QcCopilotApp() {
             }
             const old = (await getAllTestPacks()).find((p) => p.id === pack.id);
             const before = old ? new Map((await getSheets(pack.id)).map((s) => [s.isoDrawing, s.rev])) : null;
+            const revOf = new Map(found.map((s) => [s.isoDrawing, s.rev]));
+            // Kết quả đã tick thuộc về Rev cũ: ghi Rev đó vào trước khi thay bản vẽ
+            if (before) for (const m of Object.values(await getMarks(pack.id))) if (before.has(m.iso) && before.get(m.iso) !== revOf.get(m.iso)) await saveMarks(stampRev(m, before.get(m.iso)!));
             const next = old?.aiAnalysis ? { ...pack, aiAnalysis: old.aiAnalysis } : pack;
             closeSession();
             setBusy({ pct: Math.round(((i + 0.96) / files.length) * 100), text: 'Đang lưu vào máy' });
@@ -235,29 +266,40 @@ export default function QcCopilotApp() {
       reparsed.current.add(pack.id);
       const blob = await getPdf(pack.id);
       if (blob) await importPdfs([new File([blob], pack.fileName || `${pack.cover.testPackNo}.pdf`)]);
-      else setMessage(`Gói này do bản app cũ lưu, ${n ? 'chưa có đủ dữ liệu để đối chiếu line list và tra chữ' : 'chưa có dữ liệu để bấm trên ISO'}. Hãy nạp lại file PDF, các mục đã tick vẫn giữ.`);
+      else if (!n || (pack.v ?? 0) < 2) setMessage(`Gói này do bản app cũ lưu, ${n ? 'chưa có đủ dữ liệu để đối chiếu line list và tra chữ' : 'chưa có dữ liệu để bấm trên ISO'}. Hãy nạp lại file PDF, các mục đã tick vẫn giữ.`);
     },
     [activate, importPdfs]
   );
 
   const importPackage = async (file: File) => {
-    setBusy({ pct: 30, text: file.name });
+    setBusy({ pct: 5, text: file.name });
     setMessage('');
     try {
       const io = await import('@/lib/pack-file');
       await settled();
-      const pack = file.name.toLowerCase().endsWith('.json') ? await io.importLegacyBackup(await file.text()) : await io.importPackFile(file);
-      if (!pack) throw new Error('File không có dữ liệu gói test pack');
+      const step = (pct: number) => setBusy({ pct, text: `Đang chép bản vẽ vào máy: ${file.name}` });
+      const got = file.name.toLowerCase().endsWith('.json') ? { pack: await io.importLegacyBackup(await file.text()), note: '' } : await io.importPackFile(file, step);
+      if (!got.pack) throw new Error('File không có dữ liệu gói test pack');
       setPacks(await getAllTestPacks());
       setPunches(await getAllPunchItems());
       setStd(await getStd());
-      await select(pack);
-      setToast(`Đã nạp gói ${pack.cover.testPackNo}.`);
+      await select(got.pack);
+      if (got.note) setMessage(got.note);
+      setToast(`Đã nạp gói ${got.pack.cover.testPackNo}.`);
     } catch (e) {
       setMessage(`Không nạp được ${file.name}: ${errorText(e)}`);
     } finally {
       setBusy(null);
     }
+  };
+
+  const importFiles = async (files: File[]) => {
+    const isPack = (f: File) => /\.(qcpack|json)$/i.test(f.name);
+    const other = files.filter((f) => !isPack(f) && !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf');
+    for (const f of files.filter(isPack)) await importPackage(f);
+    const pdfs = files.filter((f) => !isPack(f) && !other.includes(f));
+    if (pdfs.length) await importPdfs(pdfs);
+    if (other.length) setMessage(`Không đọc được ${other.map((f) => f.name).join(', ')}. App nhận file PDF, .qcpack và .json.`);
   };
 
   const share = async () => {
@@ -319,6 +361,7 @@ export default function QcCopilotApp() {
       if (location.search) history.replaceState({ qc: 0 }, '', '/');
       const [p, pl, r, ids, lib] = await Promise.all([getAllTestPacks(), getAllPunchItems(), getAllA12Records(), listPdfIds(), getStd()]);
       setStd(lib);
+      if (!lib.sup) ensureBuiltinStd().then(setStd).catch(() => undefined);
       setPacks(p);
       setPunches(pl);
       setA12(r);
@@ -420,14 +463,6 @@ export default function QcCopilotApp() {
     return () => ac.abort();
   }, [packReady, active, std]);
 
-  // Hết phiên đăng nhập Vercel thì app vẫn chạy từ máy nhưng không nhận bản mới: báo cho người dùng biết
-  useEffect(() => {
-    if (process.env.NODE_ENV !== 'production' || !online) return;
-    fetch('/sw.js', { method: 'HEAD', redirect: 'manual', cache: 'no-store' })
-      .then((r) => setExpired(r.type === 'opaqueredirect' || r.status === 401 || r.status === 403))
-      .catch(() => undefined);
-  }, [online]);
-
   // Giữ màn hình sáng khi đang đọc PDF hoặc dựng bản vẽ
   const working = importing || Boolean(hasPdf && prep && !prep.error && prep.done < prep.total);
   useEffect(() => {
@@ -497,13 +532,22 @@ export default function QcCopilotApp() {
   const addPhoto = async (iso: string, spotId: string, blob: Blob, text = '') => {
     if (!active) return;
     const at = new Date().toISOString();
-    const photo: SpotPhoto = { id: `${active.id}|${at}`, packId: active.id, iso, spotId, phase, blob, text, by: settings.inspectorName, at };
-    await savePhoto(photo);
-    setPhotos((all) => [...all, photo]);
+    const info: PhotoInfo = { id: `${active.id}|${at}`, packId: active.id, iso, spotId, phase, text, by: settings.inspectorName, at };
+    await savePhoto({ ...info, blob });
+    setPhotos((all) => [...all, info]);
   };
   const dropPhoto = (id: string) => {
     setPhotos((all) => all.filter((x) => x.id !== id));
     deletePhoto(id).catch(failSave);
+  };
+  /** ISO còn vị trí chưa kiểm, tính từ tờ đang mở trở đi rồi vòng lại đầu */
+  const nextIso = (from?: string) => {
+    const at = sheets.findIndex((s) => s.isoDrawing === from);
+    const order = [...sheets.slice(at + 1), ...sheets.slice(0, at + 1)];
+    return order.find((s) => {
+      const x = sheetProgress(s, phase, ctx, marks[s.isoDrawing]);
+      return x.done + x.ng < x.total;
+    })?.isoDrawing;
   };
   const openStd = (doc: StdDoc, page: number) => push({ t: 'std', doc, page });
   const openMap3d = (target: Map3DTarget) => push({ t: 'map3d', target });
@@ -516,11 +560,11 @@ export default function QcCopilotApp() {
 
   return (
     <div className="min-h-dvh bg-slate-100 pb-[calc(72px+env(safe-area-inset-bottom))] text-slate-950">
-      <header className="sticky top-0 z-30 bg-slate-900 pt-[env(safe-area-inset-top)] text-white">
+      <header className={`sticky top-0 z-30 border-b-4 bg-slate-900 pt-[env(safe-area-inset-top)] text-white ${active ? PHASE_LINE[phase] : 'border-slate-900'}`}>
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-base leading-tight font-bold">{active ? active.cover.testPackNo : 'Block B Piping QC'}</p>
-            <p className="truncate text-xs text-slate-300">{online ? 'Line check và reinstatement' : 'Đang offline, vẫn kiểm được'}</p>
+            <p className="truncate text-xs text-slate-300">{!online ? 'Đang offline, vẫn kiểm được' : !active ? 'Line check và reinstatement' : phase === 'P02' ? 'Line check, trước thử áp' : 'Reinstatement, sau thử áp'}</p>
           </div>
           {active && <PhaseSwitch value={phase} onChange={setPhase} />}
         </div>
@@ -529,14 +573,6 @@ export default function QcCopilotApp() {
       {update && (
         <button type="button" onClick={() => update.postMessage('SKIP_WAITING')} className="block h-12 w-full bg-amber-300 px-3 text-sm font-bold text-slate-950">
           Có bản app mới. Bấm để cập nhật
-        </button>
-      )}
-
-      {expired && !update && (
-        // Phải tải lại qua mạng để tới trang đăng nhập Vercel, không dùng điều hướng trong app
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-        <button type="button" onClick={() => location.assign('/?login')} className="flex min-h-11 w-full items-center justify-center bg-amber-100 px-3 py-1.5 text-center text-sm font-bold text-amber-950">
-          Phiên đăng nhập đã hết. App vẫn dùng được, bấm để đăng nhập lại và nhận bản mới.
         </button>
       )}
 
@@ -555,16 +591,23 @@ export default function QcCopilotApp() {
             std={std}
             onStd={openStd}
             onDeleteStd={async (id) => {
-              if (!window.confirm('Xoá tài liệu chuẩn này khỏi máy? Muốn đối chiếu lại phải nạp lại file PDF.')) return;
+              if (!window.confirm('Xoá file PDF và bản vẽ của tài liệu chuẩn này khỏi máy? Muốn xem lại phải nạp lại file PDF.')) return;
               closeSession();
               await deleteStd(id);
-              setStd(await getStd());
+              setStd(id === 'SUP' ? await ensureBuiltinStd() : await getStd());
               setPdfIds(await listPdfIds());
             }}
             settings={settings}
             onSettings={onSettings}
-            onPdf={importPdfs}
-            onPackFile={importPackage}
+            onFiles={(f) => {
+              importFiles(f).catch((e: unknown) => setMessage(errorText(e)));
+            }}
+            phase={phase}
+            progress={progress}
+            onContinue={() => {
+              const iso = nextIso();
+              if (iso) openIso(iso);
+            }}
             onSelect={(id) => {
               const p = packs.find((x) => x.id === id);
               if (p && p.id !== active?.id) select(p).catch((e: unknown) => setMessage(errorText(e)));
@@ -595,13 +638,13 @@ export default function QcCopilotApp() {
             </button>
           </div>
         )}
-        {active && tab === 'ISO' && <IsoTab sheets={sheets} phase={phase} ctx={ctx} marks={marks} findings={findings} onOpen={(iso) => openIso(iso)} onScan={() => push({ t: 'scan' })} />}
+        {active && tab === 'ISO' && <IsoTab sheets={sheets} phase={phase} ctx={ctx} marks={calm} findings={findings} onOpen={openIso} onScan={openScan} />}
         {active && tab === 'CHECK' && (
           <CheckTab
             phase={phase}
             sheets={sheets}
             ctx={ctx}
-            marks={marks}
+            marks={calm}
             checks={checks}
             onCheck={onCheck}
             onIso={openIso}
@@ -609,19 +652,17 @@ export default function QcCopilotApp() {
           />
         )}
         {booted && tab === 'LOOKUP' && (
-          <div className="p-3">
-            <LookupTab
-              pack={active}
-              a12Records={a12.filter((r) => r.packId === active?.id)}
-              onSaveA12Record={(r) => {
-                setA12((all) => [r, ...all]);
-                saveA12Record(r).catch(failSave);
-              }}
-              onOpenOpsFindings={(code) => push({ t: 'ops', code })}
-              std={std}
-              onStd={openStd}
-            />
-          </div>
+          <LookupTab
+            pack={active}
+            a12Records={a12.filter((r) => r.packId === active?.id)}
+            onSaveA12Record={(r) => {
+              setA12((all) => [r, ...all]);
+              saveA12Record(r).catch(failSave);
+            }}
+            onOpenOpsFindings={(code) => push({ t: 'ops', code })}
+            std={std}
+            onStd={openStd}
+          />
         )}
         {booted && tab === 'REPORT' && (
           <ReportTab
@@ -631,7 +672,8 @@ export default function QcCopilotApp() {
             onSettings={onSettings}
             onAddPunch={() => push({ t: 'punch', seed: {} })}
             onTogglePunch={(p) => {
-              const next: PunchItem = { ...p, status: p.status === 'OPEN' ? 'CLOSED' : 'OPEN', closedAt: p.status === 'OPEN' ? new Date().toISOString() : undefined };
+              const at = new Date().toISOString();
+              const next: PunchItem = { ...p, status: p.status === 'OPEN' ? 'CLOSED' : 'OPEN', closedAt: p.status === 'OPEN' ? at : undefined, updatedAt: at };
               setPunches((all) => all.map((x) => (x.id === p.id ? next : x)));
               savePunchItem(next).catch(failSave);
               if (next.status === 'CLOSED') setToast('Đã đóng punch. Nhớ mở lại vị trí trên ISO và đổi dấu X thành ✓ sau khi kiểm lại.');
@@ -722,6 +764,12 @@ export default function QcCopilotApp() {
             onMarks={onMarks}
             onSheet={patchSheet}
             photos={photos}
+            punches={mine}
+            onNextIso={() => {
+              const iso = nextIso(sheet.isoDrawing);
+              if (iso) swap({ t: 'iso', iso, n: ++serial.current });
+              else setToast(`Đã kiểm hết mọi ISO của gói ở ${phase === 'P02' ? 'P02-A' : 'P05-A'}.`);
+            }}
             onPhoto={(iso, spot, f) => {
               import('@/lib/photo')
                 .then(({ shrink }) => shrink(f))

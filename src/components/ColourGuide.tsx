@@ -22,7 +22,7 @@ export default function ColourGuide({ lines }: { lines: string[] }) {
     <div className="space-y-3" data-testid="colour-guide">
       <section className="rounded-xl border border-slate-300 bg-white p-3">
         <h3 className="text-base font-bold">Màu bulong nói lên mác vật liệu</h3>
-        <p className="text-sm text-slate-700">50001-00, Table 11-3. Nhìn màu trước khi siết: sai màu là sai mác, lực siết trong bảng không còn đúng.</p>
+        <p className="text-sm text-slate-700">50001-00, Table 11-3. Nhìn màu trước khi siết: sai mác thì lực siết trong bảng không còn đúng. Hãng có thể dùng dải màu riêng nếu COMPANY đã chấp thuận, nên màu lạ thì đọc dấu đóng rồi mới kết luận.</p>
         <ul className="mt-2 divide-y divide-slate-200">
           {BOLT_COLOURS.map((b) => (
             <li key={b.ral} className="flex items-center gap-3 py-2 text-sm">

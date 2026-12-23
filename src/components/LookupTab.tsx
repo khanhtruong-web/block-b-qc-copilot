@@ -1,0 +1,57 @@
+'use client';
+
+import { CircleGauge, Compass, Flame, Palette, Wrench } from 'lucide-react';
+import { useState } from 'react';
+import ColourGuide from '@/components/ColourGuide';
+import GreGuide from '@/components/GreGuide';
+import SupportGuide from '@/components/SupportGuide';
+import TorqueGuide from '@/components/TorqueGuide';
+import ValveGuide from '@/components/ValveGuide';
+import type { StdLibrary } from '@/lib/db';
+import type { StdDoc } from '@/lib/lookup';
+import type { A12CoatingRecord, TestPackData } from '@/types/qc';
+
+const TABS = [
+  ['BOLT', 'Lực siết', Wrench],
+  ['SUP', 'Support', Compass],
+  ['VALVE', 'Van', CircleGauge],
+  ['COLOUR', 'Màu', Palette],
+  ['GRE', 'GRE', Flame],
+] as const;
+
+interface Props {
+  pack: TestPackData | null;
+  a12Records: A12CoatingRecord[];
+  onSaveA12Record: (r: A12CoatingRecord) => void;
+  onOpenOpsFindings: (code: string) => void;
+  std: StdLibrary;
+  onStd: (doc: StdDoc, page: number) => void;
+}
+
+export default function LookupTab(p: Props) {
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>('BOLT');
+  return (
+    <div>
+      <div className="sticky top-[calc(60px+env(safe-area-inset-top))] z-20 grid grid-cols-5 border-b border-slate-300 bg-white" role="group" aria-label="Chủ đề tra cứu">
+        {TABS.map(([id, label, Icon]) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`flex h-14 flex-col items-center justify-center gap-0.5 border-b-4 text-xs font-bold ${tab === id ? 'border-sky-900 text-sky-900' : 'border-transparent text-slate-700'}`}>
+            <Icon className="h-5 w-5" aria-hidden /> {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'BOLT' && <TorqueGuide />}
+      {tab === 'SUP' && (
+        <div className="p-3">
+          <SupportGuide std={p.std.sup} onStd={p.onStd} onOps={() => p.onOpenOpsFindings(p.pack?.cover.testPackNo || '')} />
+        </div>
+      )}
+      {tab === 'VALVE' && <ValveGuide />}
+      {tab === 'COLOUR' && (
+        <div className="p-3">
+          <ColourGuide lines={p.pack?.lineList.map((l) => l.lineNo) ?? []} />
+        </div>
+      )}
+      {tab === 'GRE' && <GreGuide pack={p.pack} records={p.a12Records} onSave={p.onSaveA12Record} />}
+    </div>
+  );
+}

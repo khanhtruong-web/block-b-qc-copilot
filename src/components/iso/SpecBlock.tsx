@@ -100,6 +100,44 @@ function Item({ item, ctx, onStd }: { item: SupportItem; ctx: PackContext; onStd
   );
 }
 
+/** Ba điều phải biết ngay về support: loại, hàn hay không hàn, chiều cao */
+export function SupportFacts({ spot, sheet, ctx, onStd }: { spot: IsoSpot; sheet: IsoSheet; ctx: PackContext; onStd: (doc: StdDoc, page: number) => void }) {
+  const items = supportItems(spot, sheet).flatMap(({ item }) => (item ? [item] : []));
+  const rec = spot.tag ? ctx.supports.get(spot.tag) : undefined;
+  if (!items.length && !rec) return null;
+  return (
+    <ul className="mt-2 space-y-2" data-testid="support-facts">
+      {items.map((item) => {
+        const fam = familyOf(item);
+        const page = ctx.std.sup?.index[item.std]?.pages[0];
+        return (
+          <li key={item.raw} className="flex items-center gap-2 rounded-lg border-2 border-slate-800 p-2.5">
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-bold break-all">{item.raw}</p>
+              {fam && <p>{fam.name}</p>}
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                {fam && <span className={`rounded px-2 py-0.5 text-sm font-bold ${WELD_LABEL[fam.weld].c}`}>{WELD_LABEL[fam.weld].t}</span>}
+                {item.h && <span className="font-bold">H {item.h} mm</span>}
+                {item.gap && <span className="font-bold">khe {item.gap}</span>}
+              </p>
+            </div>
+            {page && (
+              <button type="button" onClick={() => onStd('SUP', page)} className="h-14 w-20 shrink-0 rounded-lg border border-slate-400 text-xs leading-tight font-bold text-sky-900">
+                Bản vẽ chuẩn {item.std}
+              </button>
+            )}
+          </li>
+        );
+      })}
+      {rec && rec.memberSizes.length > 0 && (
+        <li className="text-sm">
+          Khung <b>{rec.supportCode}</b>: {rec.memberSizes.join(' · ')}
+        </li>
+      )}
+    </ul>
+  );
+}
+
 /** Loại support theo tài liệu chuẩn, kèm khung thép trong Support schedule */
 export function SupportCard({ spot, sheet, ctx, onStd }: { spot: IsoSpot; sheet: IsoSheet; ctx: PackContext; onStd: (doc: StdDoc, page: number) => void }) {
   const items = supportItems(spot, sheet);
@@ -109,9 +147,8 @@ export function SupportCard({ spot, sheet, ctx, onStd }: { spot: IsoSpot; sheet:
   const page = frame ? ctx.std.sup?.index[frame]?.pages[0] : undefined;
   if (!items.length && !f) return null;
   return (
-    <section className="mt-3" data-testid="support-card">
-      <h3 className="text-sm font-bold text-slate-950">Loại support</h3>
-      <div className="mt-1 rounded-lg border border-slate-300 p-3">
+    <section data-testid="support-card">
+      <div>
         {items.map(({ row, item }) => (item ? <Item key={row.pt} item={item} ctx={ctx} onStd={onStd} /> : <p key={row.pt} className="text-sm">{row.desc}</p>))}
         {!ctx.std.sup && <p className="mt-2 text-sm text-amber-900">Chưa có bản vẽ chuẩn trên máy. Vào mục Gói, phần “Tài liệu chuẩn”, nạp file Pipe Support Standard 00003-00 một lần.</p>}
         {f && rec && (
@@ -189,7 +226,7 @@ export function BoltColourRow({ colour }: { colour: BoltColour }) {
         <p className="font-bold">
           Bulong phải màu {colour.vi.toLowerCase()} – {colour.en}, RAL {colour.ral}
         </p>
-        <p className="text-slate-700">{colour.grade}. Màu khác nghĩa là sai mác bulong.</p>
+        <p className="text-slate-700">{colour.grade}. Màu khác: đọc dấu đóng và hỏi nhà thầu, vì hoặc sai mác, hoặc là màu riêng của hãng đã được COMPANY chấp thuận.</p>
       </div>
     </div>
   );

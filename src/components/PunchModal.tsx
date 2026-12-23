@@ -4,6 +4,7 @@ import { Camera, Image as ImageIcon, X } from 'lucide-react';
 import { useState } from 'react';
 import type { PunchSeed } from '@/components/iso/IsoViewer';
 import { isoKey } from '@/lib/iso-checks';
+import { deviceId } from '@/lib/db';
 import { shrink, toDataUrl } from '@/lib/photo';
 import { PunchItem, TestPackData } from '@/types/qc';
 
@@ -20,7 +21,7 @@ function punchNo(packNo: string): string {
   const two = (n: number) => String(n).padStart(2, '0');
   const d = new Date();
   const sub = packNo.match(/\d{2}-\d{2}/)?.[0] ?? packNo.slice(0, 8);
-  return `PL-${sub}-${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+  return `PL-${sub}-${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}${deviceId().slice(0, 2).toUpperCase()}`;
 }
 
 const DISCIPLINES: [PunchItem['discipline'], string][] = [

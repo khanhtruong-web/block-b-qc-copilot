@@ -1,6 +1,5 @@
 import { IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
 import { parseLineList } from '@/lib/line-list';
-import { getCpptSystemDesc } from '@/lib/map3d-utils';
 import { PARSER_VERSION, PageTokens, packTokens } from '@/lib/page-text';
 import { PageText, PositionedItem, openPdf, readPageText } from '@/lib/pdf-session';
 import { runTrapEngine } from '@/lib/rules-engine';
@@ -582,18 +581,58 @@ export async function parseTestPackPdf(
       page.cleanup();
       if (i % 4 === 0 || i === doc.numPages) onProgress?.(Math.round((i / doc.numPages) * 88), `Đọc trang ${i}/${doc.numPages}`);
     }
-    return parsePages(pages, fileName, onProgress);
+    return await parsePages(pages, fileName, onProgress);
   } finally {
     await doc.loadingTask.destroy();
   }
 }
 
-/** Phần thuần tính toán, không đụng tới DOM – test được bằng Node */
-export function parsePages(
+export interface FormHeader {
+  tag: string;
+  tagDesc: string;
+  system: string;
+  systemDesc: string;
+  subSystem: string;
+  subSystemDesc: string;
+  medium: string;
+  pressure: string;
+}
+
+/** Khung INFORMATION đầu form P01-A, P02-A: đọc theo vị trí ô, vì ô Description có thể xuống nhiều dòng */
+export function readFormHeader(items: PositionedItem[]): FormHeader | null {
+  const at = (re: RegExp) => items.find((i) => re.test(i.str.trim()));
+  const names = [/^Tag number$/i, /^System$/i, /^Sub System$/i, /^Test Medium$/i, /^Item$/i];
+  const rows = names.map(at);
+  const desc = at(/^Description$/i);
+  if (!rows[0] || !rows[1] || !rows[2] || !desc) return null;
+  const cell = (n: number): [string, string] => {
+    const row = rows[n];
+    if (!row) return ['', ''];
+    const above = rows.slice(0, n).reverse().find(Boolean);
+    const below = rows.slice(n + 1).find(Boolean);
+    const top = above ? (above.y + row.y) / 2 : row.y + 12;
+    const bottom = below ? (below.y + row.y) / 2 : row.y - 12;
+    const inRow = items
+      .filter((i) => i !== row && i.y < top && i.y > bottom && !/^(Description|Pressure \(Barg\))$/i.test(i.str.trim()))
+      .sort((a, b) => (Math.abs(a.y - b.y) > 3 ? b.y - a.y : a.x - b.x));
+    const join = (list: PositionedItem[]) => norm(list.map((i) => i.str).join(' '));
+    return [join(inRow.filter((i) => i.x > row.x + 10 && i.x < desc.x)), join(inRow.filter((i) => i.x > desc.x + 10))];
+  };
+  const [tag, tagDesc] = cell(0);
+  const [system, systemDesc] = cell(1);
+  const [subSystem, subSystemDesc] = cell(2);
+  const [medium, pressure] = cell(3);
+  return { tag, tagDesc, system, systemDesc, subSystem, subSystemDesc, medium, pressure };
+}
+
+const pause = () => new Promise<void>((r) => setTimeout(r));
+
+/** Phần thuần tính toán, không đụng tới DOM – test được bằng Node. Cứ 40 ms nhường luồng chính một lần để app không đứng */
+export async function parsePages(
   pages: PageText[],
   fileName: string,
   onProgress?: (pct: number, status: string) => void
-): ParsedPack {
+): Promise<ParsedPack> {
   const totalPages = pages.length;
   const pageIndex: PageIndexEntry[] = [];
   const p01Pages: { pno: number; items: PositionedItem[]; text: string }[] = [];
@@ -607,10 +646,16 @@ export function parsePages(
   const isos: IsoDrawingSummary[] = [];
 
   let p02Text = '';
-  let p02Lines: string[] = [];
+  let header: FormHeader | null = null;
   let coverText = '';
+  let tick = performance.now();
 
   for (const pt of pages) {
+    if (performance.now() - tick > 40) {
+      onProgress?.(88 + Math.round((pt.page / totalPages) * 8), `Bóc dữ liệu trang ${pt.page}/${totalPages}`);
+      await pause();
+      tick = performance.now();
+    }
     const i = pt.page;
     const lines = itemsToLines(pt.items);
     const rawText = lines.join('\n');
@@ -619,7 +664,7 @@ export function parsePages(
     if (i === 1) coverText = norm(rawText);
     if (cat === 'P02_A' && !p02Text) {
       p02Text = norm(rawText);
-      p02Lines = lines;
+      header = readFormHeader(pt.items);
     }
     let sheet: IsoSheet | null = null;
     if (cat === 'P01_A') p01Pages.push({ pno: i, items: pt.items, text: rawText });
@@ -659,7 +704,9 @@ export function parsePages(
     });
   }
 
-  onProgress?.(90, 'Đang đối chiếu chéo P&ID, ISO, Support & Bẫy Junior...');
+  onProgress?.(97, 'Đang đối chiếu ISO, P&ID, line list và support');
+  await pause();
+  header ??= p01Pages.length ? readFormHeader(p01Pages[0].items) : null;
 
   const spools = parseP01aPages(p01Pages);
   const flanges = parseBoltPages(boltPages);
@@ -669,7 +716,7 @@ export function parsePages(
   const pids = parsePidPages(pidPages);
   const supports = parseSupportPages(spsPages, stdPages);
 
-  const tpMatch = (coverText + ' ' + p02Text + ' ' + fileName).match(/TP-[A-Z0-9-]+/);
+  const tpMatch = `${header?.tag ?? ''} ${coverText} ${p02Text} ${fileName}`.match(/TP-[A-Z0-9]+-[A-Z0-9-]+/);
   const testPackNo = tpMatch ? tpMatch[0] : fileName.replace(/\.pdf$/i, '');
   const canonicalId = testPackNo.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
 
@@ -683,21 +730,10 @@ export function parsePages(
   }
 
   const isGreSpec = specs.some((s) => /^(?:A10|A12|FRP|GRE)/i.test(s));
-  const mediumMatch = (p02Text + ' ' + coverText).match(/\b(WATER|NITROGEN|N2|AIR|DIESEL|SERVICE)\b/i);
-  const testMedium = mediumMatch ? mediumMatch[1].toUpperCase() : 'WATER';
-
-  const pressMatch =
-    p02Text.match(/Pressure\s*\(Barg\)\s*(\d+(?:\.\d+)?)/i) ||
-    p02Text.match(/Test\s*Pressure\s*[:=]?\s*(\d+(?:\.\d+)?)/i) ||
-    p02Text.match(/(?:WATER|AIR|N2|NITROGEN|DIESEL|SERVICE)\s+(\d+(?:\.\d+)?)/i) ||
-    coverText.match(/(\d+(?:\.\d+)?)\s*Barg/i);
-  const testPressureBarg = pressMatch
-    ? Number(pressMatch[1])
-    : specs.includes('A12')
-      ? 24.0
-      : specs.includes('A10')
-        ? 28.5
-        : lineList[0]?.testPressureBarg ?? null;
+  // Chỉ lấy số có ghi trong hồ sơ. Không đọc được thì để trống, không điền số mặc định theo spec
+  const testMedium = header?.medium.toUpperCase() || lineList.find((l) => l.testMedium)?.testMedium || '';
+  const written = Number(header?.pressure.match(/\d+(?:\.\d+)?/)?.[0]);
+  const testPressureBarg = written > 0 ? written : (lineList.find((l) => l.testPressureBarg)?.testPressureBarg ?? null);
 
   const isoByLine = new Map(isos.map((iso) => [iso.lineNo, iso]));
   for (const sp of spools) {
@@ -716,22 +752,8 @@ export function parsePages(
   }
 
   const tpParts = testPackNo.match(/^TP-([A-Z0-9]+)-(\d{2})-(\d{2})-/i);
-  const sysMatch = p02Text.match(/System\s+(CPP[A-Z0-9]-\d+)/i);
-  const subMatch = p02Text.match(/Sub\s*System\s+(CPP[A-Z0-9]-\d+-\d+)/i);
-  const systemCode =
-    sysMatch?.[1]?.toUpperCase() ||
-    (tpParts ? `${tpParts[1].toUpperCase()}-${tpParts[2]}` : 'CPPT-80');
-  const subSystemCode =
-    subMatch?.[1]?.toUpperCase() ||
-    (tpParts ? `${tpParts[1].toUpperCase()}-${tpParts[2]}-${tpParts[3]}` : `${systemCode}-01`);
-
-  const subDescLine = p02Lines.find((ln) => /^Sub\s+System\s+/i.test(ln));
-  const subDescMatch = subDescLine?.match(/Description\s+(.+)$/i);
-  const p01SubDescMatch = p01Pages[0]?.text.match(/Sub\s+System\s+CPP[A-Z0-9-]+\s+Description\s+([^\n]+)/i);
-  const cleanSubDesc =
-    subDescMatch?.[1]?.trim() ||
-    p01SubDescMatch?.[1]?.trim() ||
-    `${getCpptSystemDesc(systemCode)} (${subSystemCode})`;
+  const systemCode = (header?.system || (tpParts ? `${tpParts[1]}-${tpParts[2]}` : '')).toUpperCase();
+  const subSystemCode = (header?.subSystem || (tpParts ? `${tpParts[1]}-${tpParts[2]}-${tpParts[3]}` : '')).toUpperCase();
 
   const pack: TestPackData = {
     v: PARSER_VERSION,
@@ -743,10 +765,10 @@ export function parsePages(
     cover: {
       testPackNo,
       system: systemCode,
-      systemDesc: getCpptSystemDesc(systemCode),
+      systemDesc: header?.systemDesc ?? '',
       subSystem: subSystemCode,
-      subSystemDesc: cleanSubDesc,
-      description: `Hydrotest ${testPackNo}`,
+      subSystemDesc: header?.subSystemDesc ?? '',
+      description: header?.tagDesc ?? '',
       testMedium,
       testPressureBarg,
       designPressureBarg: Math.max(0, ...lineList.map((l) => l.designPressureBarg ?? 0)) || null,

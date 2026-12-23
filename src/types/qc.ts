@@ -327,6 +327,8 @@ export interface PunchItem {
   createdBy: string;
   createdAt: string;
   closedAt?: string;
+  /** lần đổi trạng thái gần nhất */
+  updatedAt?: string;
 }
 
 export interface A12CoatingRecord {

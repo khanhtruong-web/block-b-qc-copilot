@@ -47,7 +47,7 @@ export default function ReportTab(p: Props) {
               [false, `Tất cả ${punches.length}`],
             ] as const
           ).map(([v, l]) => (
-            <button key={l} type="button" aria-pressed={onlyOpen === v} onClick={() => setOnlyOpen(v)} className={`h-10 rounded-lg border px-3 text-sm font-bold ${onlyOpen === v ? 'border-sky-900 bg-sky-900 text-white' : 'border-slate-300'}`}>
+            <button key={l} type="button" aria-pressed={onlyOpen === v} onClick={() => setOnlyOpen(v)} className={`h-11 rounded-lg border px-3 text-sm font-bold ${onlyOpen === v ? 'border-sky-900 bg-sky-900 text-white' : 'border-slate-300'}`}>
               {l}
             </button>
           ))}

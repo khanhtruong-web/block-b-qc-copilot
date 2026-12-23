@@ -46,7 +46,7 @@ export default function OpsFindingsDrawer({
               <div className="text-sm font-bold leading-tight">
                 OPS Findings &amp; Action Tracking
               </div>
-              <div className="text-[11px] text-slate-300">
+              <div className="text-xs text-slate-300">
                 {targetCode ? (
                   <>
                     Mã tra cứu:{' '}
@@ -63,7 +63,7 @@ export default function OpsFindingsDrawer({
             <button
               type="button"
               onClick={() => setViewMode('summary')}
-              className={`h-9 rounded-lg px-2.5 text-xs font-bold ${
+              className={`h-11 rounded-lg px-2.5 text-xs font-bold ${
                 viewMode === 'summary'
                   ? 'bg-amber-400 text-slate-950'
                   : 'bg-slate-800 text-slate-200'
@@ -74,7 +74,7 @@ export default function OpsFindingsDrawer({
             <button
               type="button"
               onClick={() => setViewMode('home')}
-              className={`h-9 rounded-lg px-2.5 text-xs font-bold ${
+              className={`h-11 rounded-lg px-2.5 text-xs font-bold ${
                 viewMode === 'home'
                   ? 'bg-amber-400 text-slate-950'
                   : 'bg-slate-800 text-slate-200'
@@ -90,7 +90,7 @@ export default function OpsFindingsDrawer({
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2500);
                 }}
-                className="flex h-9 items-center gap-1 rounded-lg bg-slate-800 px-2.5 text-xs font-bold text-white"
+                className="flex h-11 items-center gap-1 rounded-lg bg-slate-800 px-2.5 text-xs font-bold text-white"
               >
                 {copied ? (
                   <Check className="h-4 w-4 text-emerald-400" />
@@ -104,14 +104,14 @@ export default function OpsFindingsDrawer({
               href={iframeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex h-9 items-center gap-1 rounded-lg bg-amber-500 px-2.5 text-xs font-bold text-slate-950"
+              className="flex h-11 items-center gap-1 rounded-lg bg-amber-500 px-2.5 text-xs font-bold text-slate-950"
             >
               <ExternalLink className="h-4 w-4" /> Tab mới
             </a>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-9 items-center gap-1 rounded-lg bg-red-600 px-2.5 text-xs font-bold text-white"
+              className="flex h-11 items-center gap-1 rounded-lg bg-red-600 px-2.5 text-xs font-bold text-white"
             >
               <X className="h-4 w-4" /> Đóng
             </button>

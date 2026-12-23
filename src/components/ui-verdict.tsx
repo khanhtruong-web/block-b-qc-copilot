@@ -28,7 +28,7 @@ export function VerdictList({ list, onPage }: { list: SpecVerdict[]; onPage?: (p
                 {v.detail && <p className="text-xs break-words opacity-80">{v.detail}</p>}
               </div>
               {v.page && onPage && (
-                <button type="button" onClick={() => onPage(v.page!)} className="h-9 shrink-0 px-1 text-xs font-bold text-sky-900 underline">
+                <button type="button" onClick={() => onPage(v.page!)} className="h-11 shrink-0 px-2 text-xs font-bold text-sky-900 underline">
                   Tr.{v.page}
                 </button>
               )}

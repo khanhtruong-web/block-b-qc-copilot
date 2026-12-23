@@ -169,14 +169,14 @@ export default function Map3DDrawer({
             <Box className="h-5 w-5 shrink-0 text-sky-400" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded bg-sky-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                <span className="rounded bg-sky-500 px-1.5 py-0.5 text-xs font-bold text-slate-950">
                   {KIND_LABELS[effectiveTarget.kind]}
                 </span>
                 <span className="truncate text-xs font-bold text-amber-300">
                   {effectiveTarget.label || effectiveTarget.code || packNo}
                 </span>
               </div>
-              <div className="truncate text-[11px] text-emerald-300">
+              <div className="truncate text-xs text-emerald-300">
                 {focusedStatus || 'Đang nạp model 3D Block B & định vị mục tiêu...'}
               </div>
             </div>
@@ -190,7 +190,7 @@ export default function Map3DDrawer({
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2500);
               }}
-              className="flex h-9 items-center gap-1 rounded-lg bg-slate-800 px-2.5 text-xs font-bold text-white"
+              className="flex h-11 items-center gap-1 rounded-lg bg-slate-800 px-2.5 text-xs font-bold text-white"
             >
               {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
               {copied ? 'Đã copy' : 'Copy mã'}
@@ -199,7 +199,7 @@ export default function Map3DDrawer({
               href={fullScreenBridgeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex h-9 items-center gap-1 rounded-lg bg-sky-600 px-2.5 text-xs font-bold text-white"
+              className="flex h-11 items-center gap-1 rounded-lg bg-sky-600 px-2.5 text-xs font-bold text-white"
             >
               <Maximize2 className="h-3.5 w-3.5" /> Full 3D
             </a>
@@ -207,14 +207,14 @@ export default function Map3DDrawer({
               href={externalOriginalUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden h-9 items-center gap-1 rounded-lg bg-slate-700 px-2.5 text-xs font-bold text-white sm:inline-flex"
+              className="hidden h-11 items-center gap-1 rounded-lg bg-slate-700 px-2.5 text-xs font-bold text-white sm:inline-flex"
             >
               <ExternalLink className="h-3.5 w-3.5" /> Web 3D Gốc
             </a>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-9 items-center gap-1 rounded-lg bg-red-600 px-2.5 text-xs font-bold text-white"
+              className="flex h-11 items-center gap-1 rounded-lg bg-red-600 px-2.5 text-xs font-bold text-white"
             >
               <X className="h-4 w-4" /> Đóng
             </button>
@@ -228,7 +228,7 @@ export default function Map3DDrawer({
             <button
               type="button"
               onClick={() => switchFocusTarget({ kind: 'pack', code: packNo })}
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              className={`shrink-0 min-h-11 rounded-lg px-3 py-1 text-sm font-bold ${
                 effectiveTarget.kind === 'pack'
                   ? 'bg-slate-900 text-amber-300'
                   : 'border border-sky-300 bg-white text-sky-900'
@@ -248,7 +248,7 @@ export default function Map3DDrawer({
                     lineNo: relatedIsoAndSpools.iso!.lineNo,
                   })
                 }
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                className={`shrink-0 min-h-11 rounded-lg px-3 py-1 text-sm font-bold ${
                   effectiveTarget.kind === 'iso'
                     ? 'bg-sky-700 text-white'
                     : 'border border-sky-300 bg-white text-sky-900'
@@ -271,7 +271,7 @@ export default function Map3DDrawer({
                   })
                 }
                 title={sp.spoolNo}
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                className={`shrink-0 min-h-11 rounded-lg px-3 py-1 text-sm font-bold ${
                   effectiveTarget.kind === 'spool' && effectiveTarget.code === sp.spoolNo
                     ? 'bg-amber-500 text-slate-950'
                     : 'border border-slate-300 bg-white text-slate-800'

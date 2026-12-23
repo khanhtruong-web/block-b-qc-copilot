@@ -88,18 +88,43 @@ export function torqueTable(rating: string): TorqueRow[] {
   return [...rows(TORQUE[k]).filter((r) => Number(r[0]) < 26 || !TORQUE[`${k}B`]), ...rows(TORQUE[`${k}B`])].map((r) => ({ size: Number(r[0]), bolts: Number(r[1]), dia: r[2], mpa: Number(r[3]), kn: Number(r[4]), nm: Number(r[5]) }));
 }
 
-/** Cu-Ni EEMUA 234, gasket neoprene FF: theo đường kính bulong */
-const CUNI: [number, number][] = [
-  [0.5, 45],
-  [0.625, 88],
-  [0.75, 156],
-  [0.875, 248],
-  [1, 370],
-  [1.125, 540],
-  [1.25, 755],
-  [1.5, 1341],
-];
+/** Cu-Ni EEMUA 234, bulong B8M/B8T CL.2, gasket neoprene FF, không bôi trơn: cỡ bích | đường kính bulong | Nm */
+const CUNI =
+  '0.5|1/2|45;0.75|1/2|45;1|1/2|45;1.5|1/2|45;2|5/8|88;3|5/8|88;4|5/8|88;6|3/4|156;8|3/4|156;10|7/8|248;12|7/8|248;14|1|370;16|1|370;18|1 1/8|540;20|1 1/8|540;24|1 1/4|755;26|1 1/4|755;28|1 1/4|755;30|1 1/4|755;32|1 1/2|1341;34|1 1/2|1341';
 
-export function cuniTorque(boltDia: number): number | undefined {
-  return CUNI.find(([d]) => near(d, boltDia))?.[1];
+export function cuniTorque(size: number): { dia: string; nm: number } | undefined {
+  const r = rows(CUNI).find((x) => near(Number(x[0]), size));
+  return r && { dia: r[1], nm: Number(r[2]) };
 }
+
+/** Bulong B8M / B8T CL.2 LỚN HƠN 1" (50010-00 tr. 44 và 57): đường kính | lực kN | Nm | đầu CTST | P1 bar | P2 bar */
+const STAINLESS =
+  '1 1/8|137.1|641|2|681|568;1 1/4|170.5|846|2|872|727;1 3/8|168.0|940|2|787|656;1 5/8|296.0|1927|3|789|657;1 7/8|402.7|2990|3|1074|895;2|462.2|3643|3|1218|1015;2 1/4|565.7|4977|4|956|796;2 1/2|706.4|6863|4|1196|997';
+
+export interface StainlessRow {
+  dia: string;
+  kn: number;
+  nm: number;
+  tool: string;
+  p1: number;
+  p2: number;
+}
+
+export const STAINLESS_ROWS: StainlessRow[] = rows(STAINLESS).map((r) => ({ dia: r[0], kn: Number(r[1]), nm: Number(r[2]), tool: `CTST-0${r[3]}`, p1: Number(r[4]), p2: Number(r[5]) }));
+
+/** Gasket cao su dưới 75 Shore A trên bích RF (bảng Inntot trong GRE NOTE, bulong có bôi trơn, ma sát 0.16): cỡ | 150# | 300# */
+const RUBBER =
+  '0.5|2|2;0.75|3|4;1|5|6;1.25|7|9;1.5|9|14;2|19|9;2.5|22|13;3|32|19;3.5|18|21;4|23|27;5|34|34;6|43|28;8|58|45;10|55|47;12|73|70;14|90|61;16|87|87;18|132|98;20|116|107;24|166|166';
+
+export function rubberTorque(rating: string, size: number): number | undefined {
+  const col = rating === '150#' ? 1 : rating === '300#' ? 2 : 0;
+  const r = col ? rows(RUBBER).find((x) => near(Number(x[0]), size)) : undefined;
+  return r && Number(r[col]);
+}
+
+export const decimal = (d: string): number =>
+  d
+    .replace(/"/g, '')
+    .trim()
+    .split(/\s+/)
+    .reduce((v, p) => v + (p.includes('/') ? Number(p.split('/')[0]) / Number(p.split('/')[1]) : Number(p)), 0);

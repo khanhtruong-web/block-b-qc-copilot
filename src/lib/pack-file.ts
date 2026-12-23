@@ -13,11 +13,12 @@ import {
   getCheckStates,
   getImage,
   getMarks,
-  getPhotos,
+  getPhotoBlob,
   getSheets,
   getStd,
   getTexts,
   listImagePages,
+  listPhotos,
   replaceSheets,
   replaceTexts,
   saveCheckStates,
@@ -27,7 +28,9 @@ import {
   savePunchItem,
   saveStd,
   saveTestPack,
+  stampRev,
   stdPack,
+  getAllTestPacks,
 } from '@/lib/db';
 import { IsoSheet } from '@/lib/iso-parser';
 import { PageTokens } from '@/lib/page-text';
@@ -59,7 +62,7 @@ export async function buildPackFile(pack: TestPackData, by: string): Promise<Blo
     getMarks(pack.id),
     getTexts(pack.id),
     getStd(),
-    getPhotos(pack.id),
+    listPhotos(pack.id),
   ]);
   const library: PageImage[] = [];
   for (const id of ['SUP', 'PMS'] as const)
@@ -68,6 +71,11 @@ export async function buildPackFile(pack: TestPackData, by: string): Promise<Blo
       if (img) library.push(img);
     }
   const imgs = (await Promise.all(pages.map((p) => getImage(pack.id, p)))).filter((x): x is PageImage => Boolean(x));
+  const shots: SpotPhoto[] = [];
+  for (const p of photos) {
+    const blob = await getPhotoBlob(p.id);
+    if (blob) shots.push({ ...p, blob });
+  }
   const header: Header = {
     exportedAt: new Date().toISOString(),
     by,
@@ -79,58 +87,139 @@ export async function buildPackFile(pack: TestPackData, by: string): Promise<Blo
     marks: Object.values(marks),
     texts,
     std,
-    photos: photos.map(({ blob, ...p }) => ({ ...p, type: blob.type, size: blob.size })),
+    photos: shots.map(({ blob, ...p }) => ({ ...p, type: blob.type, size: blob.size })),
   };
   const json = new TextEncoder().encode(JSON.stringify(header));
   const len = new Uint8Array(4);
   new DataView(len.buffer).setUint32(0, json.length);
-  return new Blob([MAGIC, len, json, ...imgs.map((i) => i.blob), ...library.map((i) => i.blob), ...photos.map((p) => p.blob)], { type: 'application/octet-stream' });
+  return new Blob([MAGIC, len, json, ...imgs.map((i) => i.blob), ...library.map((i) => i.blob), ...shots.map((p) => p.blob)], { type: 'application/octet-stream' });
 }
 
-const newer = (a: SpotMark | undefined, b: SpotMark | undefined): SpotMark => (!a ? b! : !b ? a : a.at >= b.at ? a : b);
+const RANK: Record<string, number> = { NG: 3, OK: 2, NA: 1 };
 
-/** Gộp kết quả của hai người cùng kiểm một gói: mỗi vị trí giữ lần ghi mới nhất */
+/** b đã xem kết quả a rồi mới ghi đè, hoặc cùng một máy ghi sau */
+const replaces = (b: SpotMark, a: SpotMark): boolean => {
+  if (b.at < a.at) return false;
+  if ((a.d ?? '') === (b.d ?? '')) return true;
+  return (b.seen ?? []).some((x) => {
+    const [d, at] = x.split('|');
+    return d === (a.d ?? '') && at >= a.at;
+  });
+};
+
+/**
+ * Hai người cùng kiểm một vị trí mà không biết kết quả của nhau: giữ cả hai.
+ * Mục nào có người báo lỗi thì giữ là lỗi, để không ai vô tình xoá lỗi của người kia.
+ */
+export function mergeMark(a: SpotMark | undefined, b: SpotMark | undefined): SpotMark {
+  if (!a) return b!;
+  if (!b) return a;
+  if (replaces(b, a)) return b;
+  if (replaces(a, b)) return a;
+  const [old, last] = a.at < b.at ? [a, b] : [b, a];
+  // Khác Rev thì không trộn: kết quả ở bản vẽ cũ không nói gì về bản vẽ mới
+  if (old.rev !== last.rev) return last;
+  const c = { ...old.c };
+  for (const [k, v] of Object.entries(last.c)) if (!c[k] || RANK[v] >= RANK[c[k]]) c[k] = v;
+  const join = (x?: string, y?: string, by = ' + ') => [...new Set([x, y].filter(Boolean))].join(by);
+  return {
+    ...last,
+    c,
+    by: join(old.by, last.by),
+    note: join(old.note, last.note, '\n') || undefined,
+    bulk: Boolean(old.bulk && last.bulk),
+    d: last.d,
+    seen: [...new Set([...(old.seen ?? []), ...(last.seen ?? []), `${old.d ?? ''}|${old.at}`])].slice(-20),
+  };
+}
+
 export function mergeMarks(mine: IsoMarks | undefined, theirs: IsoMarks): IsoMarks {
   if (!mine) return theirs;
   const phase = (a: IsoMarks['P02'], b: IsoMarks['P02']) =>
-    Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, newer(a[k], b[k])]));
+    Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, mergeMark(a[k], b[k])]));
   return { ...mine, P02: phase(mine.P02, theirs.P02), P05: phase(mine.P05, theirs.P05) };
 }
 
-export async function importPackFile(file: Blob): Promise<TestPackData> {
+const revOrder = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
+
+/** Bản vẽ nào được giữ khi gói nhận về khác gói đang có */
+export function pickDrawings(mine: { v?: number; parsedAt: string; sheets: IsoSheet[] } | null, theirs: { v?: number; parsedAt: string; sheets: IsoSheet[] }): { use: 'MINE' | 'THEIRS' | 'SAME'; differ: string[] } {
+  if (!mine || !mine.sheets.length) return { use: 'THEIRS', differ: [] };
+  const have = new Map(mine.sheets.map((s) => [s.isoDrawing, s]));
+  const differ = theirs.sheets.filter((s) => have.has(s.isoDrawing) && have.get(s.isoDrawing)!.rev !== s.rev);
+  const newer = differ.filter((s) => revOrder(s.rev, have.get(s.isoDrawing)!.rev) > 0).length;
+  const names = differ.map((s) => s.isoDrawing);
+  if (newer) return { use: newer * 2 >= differ.length ? 'THEIRS' : 'MINE', differ: names };
+  if (differ.length) return { use: 'MINE', differ: names };
+  const same = mine.sheets.length === theirs.sheets.length && theirs.sheets.every((s) => have.get(s.isoDrawing)?.page === s.page);
+  if (!same) return { use: theirs.sheets.length >= mine.sheets.length ? 'THEIRS' : 'MINE', differ: [] };
+  return { use: (theirs.v ?? 0) > (mine.v ?? 0) ? 'THEIRS' : 'SAME', differ: [] };
+}
+
+const touched = (p: PunchItem) => p.updatedAt ?? p.closedAt ?? p.createdAt;
+
+export interface ImportResult {
+  pack: TestPackData;
+  /** điều người nhận cần biết */
+  note: string;
+}
+
+export async function importPackFile(file: Blob, onStep: (pct: number) => void = () => undefined): Promise<ImportResult> {
   const head = new Uint8Array(await file.slice(0, 9).arrayBuffer());
   if (new TextDecoder().decode(head.slice(0, 5)) !== MAGIC) throw new Error('File không phải gói công trường .qcpack');
   const size = new DataView(head.buffer).getUint32(5);
   const h = JSON.parse(await file.slice(9, 9 + size).text()) as Header;
   const id = h.pack.id;
 
-  await saveTestPack(h.pack);
-  await replaceSheets(id, h.sheets);
-  if (h.texts) await replaceTexts(id, h.texts);
+  const old = (await getAllTestPacks()).find((p) => p.id === id);
+  const oldSheets = old ? await getSheets(id) : [];
+  const oldMarks = await getMarks(id);
+  const { use, differ } = pickDrawings(old ? { ...old, sheets: oldSheets } : null, { ...h.pack, sheets: h.sheets });
+  const short = differ.map((x) => x.replace(/^.*-MPC-/, '').replace(/-SD-\d+$/, '')).join(', ');
+  const note = !differ.length ? '' : use === 'MINE' ? `Gói nhận về dùng ISO Rev cũ hơn (${short}). App giữ bản vẽ mới đang có trên máy.` : `ISO đã đổi Rev, cần kiểm lại: ${short}.`;
+
+  if (use === 'THEIRS') {
+    await saveTestPack(h.pack);
+    await replaceSheets(id, h.sheets);
+    if (h.texts) await replaceTexts(id, h.texts);
+  }
   if (h.std) {
     const have = await getStd();
-    if (h.std.sup && !have.sup) await saveStd(h.std.sup);
+    if (h.std.sup && (!have.sup || (have.sup.builtin && !h.std.sup.builtin))) await saveStd(h.std.sup);
     if (h.std.pms && !have.pms) await saveStd(h.std.pms);
   }
+  const skip = new Set(use === 'THEIRS' ? [] : await listImagePages(id));
   let at = 9 + size;
-  for (const i of h.images) {
+  for (const [n, i] of h.images.entries()) {
+    const wanted = i.doc || (use !== 'MINE' && !skip.has(i.page));
     // Đọc hẳn vào bộ nhớ rồi mới lưu: Blob cắt từ file gốc sẽ hỏng nếu người dùng xoá file sau khi nạp
-    const blob = new Blob([await file.slice(at, at + i.size).arrayBuffer()], { type: i.type });
-    await saveImage({ packId: i.doc ?? id, page: i.page, w: i.w, h: i.h, blob });
+    if (wanted) await saveImage({ packId: i.doc ?? id, page: i.page, w: i.w, h: i.h, blob: new Blob([await file.slice(at, at + i.size).arrayBuffer()], { type: i.type }) });
     at += i.size;
+    if (n % 5 === 0) onStep(Math.round(10 + (n / h.images.length) * 80));
   }
   for (const { type, size: bytes, ...p } of h.photos ?? []) {
     await savePhoto({ ...p, blob: new Blob([await file.slice(at, at + bytes).arrayBuffer()], { type }) });
     at += bytes;
   }
-  const mine = await getMarks(id);
-  for (const m of h.marks) await saveMarks(mergeMarks(mine[m.iso], m));
+  const revOf = (all: IsoSheet[]) => new Map(all.map((s) => [s.isoDrawing, s.rev]));
+  const mineRev = revOf(oldSheets);
+  const theirRev = revOf(h.sheets);
+  const theirs = new Map(h.marks.map((m) => [m.iso, stampRev(m, theirRev.get(m.iso) ?? '')]));
+  for (const iso of new Set([...Object.keys(oldMarks), ...theirs.keys()])) {
+    const a = oldMarks[iso] && stampRev(oldMarks[iso], mineRev.get(iso) ?? '');
+    const b = theirs.get(iso);
+    await saveMarks(b ? mergeMarks(a, b) : a);
+  }
   const checks = await getCheckStates(id);
   const merged = { ...h.checks };
   for (const [k, v] of Object.entries(checks)) if (!merged[k] || merged[k].updatedAt < v.updatedAt) merged[k] = v;
   await saveCheckStates(id, merged);
-  for (const p of h.punches) await savePunchItem(p);
-  return h.pack;
+  const mine = new Map((await getAllPunchItems()).map((p) => [p.id, p]));
+  for (const p of h.punches) {
+    const x = mine.get(p.id);
+    if (!x || touched(x) < touched(p)) await savePunchItem(p);
+  }
+  return { pack: use === 'THEIRS' ? h.pack : old!, note };
 }
 
 /** File JSON backup của bản app cũ */

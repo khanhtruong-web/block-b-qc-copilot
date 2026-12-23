@@ -14,14 +14,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const headerKey = req.headers.get('x-gemini-api-key')?.trim();
-    const apiKey = headerKey || process.env.GEMINI_API_KEY?.trim();
+    const apiKey = headerKey;
 
     if (!apiKey) {
       return NextResponse.json(
         {
           error: 'MISSING_API_KEY',
           message:
-            'Chưa có Gemini API Key. Vào tab Cài đặt (hoặc cấu hình GEMINI_API_KEY trên Vercel/.env.local) để bật AI Online đọc nét vẽ P&ID & ISO.',
+            'Chưa có Gemini API key. Vào Báo cáo, phần Cài đặt nâng cao để nhập key của bạn.',
         },
         { status: 401 }
       );

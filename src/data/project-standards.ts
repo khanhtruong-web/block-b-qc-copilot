@@ -1,4 +1,4 @@
-import { TORQUE_RATINGS, torqueTable } from '@/data/bolting';
+import { TORQUE_RATINGS, decimal, torqueTable } from '@/data/bolting';
 import { ChecksheetClauseDefinition } from '@/types/qc';
 
 export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
@@ -246,7 +246,7 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Check that all sprinkler heads, rosettes and nozzles have been removed and connections plugged appropriatly',
     titleVi: 'Tháo toàn bộ Đầu phun Sprinkler / Deluge Nozzle và nút kín ren',
     howToCheckVi:
-      'Rà 100% các nhánh phun Deluge (đặc biệt gói 82-01 có tới hàng chục đầu phun K-factor 17.3 / 25.9 / 43.2) hoặc nhánh Hydrant/Monitor: phải tháo rời Spray Nozzle trước thử áp và nút kín đầu ren 1/2" NPTF bằng nút bít áp lực đạt chuẩn.',
+      'Rà 100% các nhánh phun Deluge hoặc nhánh Hydrant/Monitor: phải tháo rời Spray Nozzle trước thử áp và nút kín đầu ren 1/2" NPTF bằng nút bít áp lực đạt chuẩn.',
     specReferences: ['Checksheet P02-A 2.08'],
     evidenceType: 'NOZZLES_PLUGGED',
   },
@@ -460,7 +460,7 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Ensure that all pipe penetration collars have been correctly installed.',
     titleVi: 'Kiểm tra hoàn thiện cổ ống xuyên sàn (Deck Penetration Collars)',
     howToCheckVi:
-      'Đi kiểm tra từng vị trí DECK PENETRATION ghi trên ISO (ví dụ P-MZ-S-072, P-MD-S-061, P-MD-S-132...): đảm bảo vòng cổ xuyên sàn / seal chống cháy / lót bảo vệ ống GRE tại lỗ xuyên sàn được lắp kín và không cọ sát kim loại trực tiếp vào ống GRE.',
+      'Đi kiểm tra từng vị trí DECK PENETRATION ghi trên ISO: đảm bảo vòng cổ xuyên sàn / seal chống cháy / lót bảo vệ ống GRE tại lỗ xuyên sàn được lắp kín và không cọ sát kim loại trực tiếp vào ống GRE.',
     specReferences: ['50009-00 Sec 5.4', 'ISO Drawings'],
     evidenceType: 'PENETRATION_COLLARS',
   },
@@ -499,8 +499,6 @@ export interface MetallicTorqueRow {
   targetTorqueNm: number;
 }
 
-const toDec = (d: string) => d.split(' ').reduce((v, p) => v + (p.includes('/') ? Number(p.split('/')[0]) / Number(p.split('/')[1]) : Number(p)), 0);
-
 /** PQ-CPC0-CNS-PCD-MPC-50010-00 App. 7 (tr. 40–43), đủ mọi cỡ */
 export const METALLIC_TORQUE_TABLE: MetallicTorqueRow[] = TORQUE_RATINGS.flatMap((rating) =>
   torqueTable(rating).map((r) => ({
@@ -508,7 +506,7 @@ export const METALLIC_TORQUE_TABLE: MetallicTorqueRow[] = TORQUE_RATINGS.flatMap
     flangeSize: `${r.size}"`,
     numBolts: r.bolts,
     boltSize: `${r.dia}"`,
-    boltSizeDecimal: toDec(r.dia),
+    boltSizeDecimal: decimal(r.dia),
     boltStressMpa: r.mpa,
     boltLoadKn: r.kn,
     targetTorqueNm: r.nm,
@@ -536,14 +534,15 @@ export const GRE_CURING_TABLE_HOURS = [
   { size: '16"', ci: 1.5, co: 3 },
   { size: '18"', ci: 1.5, co: 3 },
   { size: '20"', ci: 1.5, co: 4 },
-  { size: '24"', ci: 1.5, co: 4 },
+  { size: '24" – 40"', ci: 1.5, co: 4 },
 ];
 
+/** 50006-00 ghi hai bảng khác nhau: Table 2.4 tr. 19 và tờ hướng dẫn của hãng tr. 33. App dùng số ngắn hơn */
 export const PSX60_POT_LIFE = [
   { tempC: 5, minutes: 70 },
-  { tempC: 21, minutes: 40 },
-  { tempC: 27, minutes: 30 },
-  { tempC: 32, minutes: 20 },
+  { tempC: 16, minutes: 40 },
+  { tempC: 21, minutes: 30 },
+  { tempC: 27, minutes: 20 },
   { tempC: 38, minutes: 8 },
 ];
 
@@ -558,6 +557,7 @@ export const A12_FIRE_KIT_TABLE: Record<
   '2.5"': { psx111_2000m_3oz: 1, psx111_2420_3oz: null, rp10_2000m_6oz: 0.5, rp10_2420_6oz: null },
   '3"': { psx111_2000m_3oz: 1, psx111_2420_3oz: 1, rp10_2000m_6oz: 0.5, rp10_2420_6oz: 0.5 },
   '4"': { psx111_2000m_3oz: 2, psx111_2420_3oz: 2, rp10_2000m_6oz: 0.5, rp10_2420_6oz: 0.5 },
+  '5"': { psx111_2000m_3oz: 2, psx111_2420_3oz: null, rp10_2000m_6oz: 0.5, rp10_2420_6oz: null },
   '6"': { psx111_2000m_3oz: 2, psx111_2420_3oz: 3, rp10_2000m_6oz: 0.5, rp10_2420_6oz: 0.5 },
   '8"': { psx111_2000m_3oz: 4, psx111_2420_3oz: 3, rp10_2000m_6oz: 0.75, rp10_2420_6oz: 0.5 },
   '10"': { psx111_2000m_3oz: 5, psx111_2420_3oz: 5, rp10_2000m_6oz: 0.75, rp10_2420_6oz: 0.75 },
@@ -566,7 +566,14 @@ export const A12_FIRE_KIT_TABLE: Record<
   '16"': { psx111_2000m_3oz: 9, psx111_2420_3oz: 9, rp10_2000m_6oz: 1.25, rp10_2420_6oz: 1.25 },
   '18"': { psx111_2000m_3oz: 11, psx111_2420_3oz: 10, rp10_2000m_6oz: 1.5, rp10_2420_6oz: 1.5 },
   '20"': { psx111_2000m_3oz: 13, psx111_2420_3oz: 12, rp10_2000m_6oz: 1.75, rp10_2420_6oz: 1.5 },
+  '22"': { psx111_2000m_3oz: 15, psx111_2420_3oz: 14, rp10_2000m_6oz: 2.0, rp10_2420_6oz: 1.75 },
   '24"': { psx111_2000m_3oz: 20, psx111_2420_3oz: 16, rp10_2000m_6oz: 2.25, rp10_2420_6oz: 2.0 },
+  '26"': { psx111_2000m_3oz: null, psx111_2420_3oz: null, rp10_2000m_6oz: 2.5, rp10_2420_6oz: 2.25 },
+  '28"': { psx111_2000m_3oz: null, psx111_2420_3oz: null, rp10_2000m_6oz: 2.75, rp10_2420_6oz: 2.5 },
+  '30"': { psx111_2000m_3oz: null, psx111_2420_3oz: null, rp10_2000m_6oz: 3.0, rp10_2420_6oz: 2.75 },
+  '32"': { psx111_2000m_3oz: null, psx111_2420_3oz: null, rp10_2000m_6oz: 3.25, rp10_2420_6oz: 3.0 },
+  '36"': { psx111_2000m_3oz: null, psx111_2420_3oz: null, rp10_2000m_6oz: 4.0, rp10_2420_6oz: 3.5 },
+  '40"': { psx111_2000m_3oz: null, psx111_2420_3oz: null, rp10_2000m_6oz: 4.75, rp10_2420_6oz: 4.25 },
 };
 
 export const A12_SEVEN_STEPS_VI = [

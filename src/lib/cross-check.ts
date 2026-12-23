@@ -40,11 +40,21 @@ export function buildContext(pack: TestPackData, std: StdLibrary = NO_STD): Pack
   };
 }
 
-export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackContext = buildContext(pack)): Finding[] {
+interface SheetFindings {
+  out: Finding[];
+  flj: string[];
+}
+const cache = new WeakMap<PackContext, WeakMap<IsoSheet, SheetFindings>>();
+
+/** Đối chiếu một tờ ISO. Tờ nào không đổi thì dùng lại kết quả cũ */
+function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFindings {
+  let mine = cache.get(ctx);
+  if (!mine) cache.set(ctx, (mine = new WeakMap()));
+  const hit = mine.get(sh);
+  if (hit) return hit;
   const out: Finding[] = [];
   const seenFlj = new Set<string>();
-
-  for (const sh of sheets) {
+  {
     const key = isoKey(sh.isoDrawing);
     const row = (n: number): BomRow | undefined => sh.bom.find((r) => r.pt === n);
     const add = (f: Omit<Finding, 'page' | 'iso'> & { page?: number }) => out.push({ page: sh.page, iso: sh.isoDrawing, ...f, id: `${key}|${f.id}` });
@@ -165,11 +175,40 @@ export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackCont
       add({ id: 'press', level: 'ERROR', group: 'Áp suất', title: `${key}: áp suất thử trên ISO ${sh.testPressure} barg, gói ghi ${pack.cover.testPressureBarg} barg`, detail: 'Phải thống nhất trước khi tăng áp.', clause: 'P02-A 2.09' });
   }
 
+  const got = { out, flj: [...seenFlj] };
+  mine.set(sh, got);
+  return got;
+}
+
+/** Đối chiếu trước theo từng lát ngắn cho gói lớn */
+export async function warmChecks(pack: TestPackData, sheets: IsoSheet[], ctx: PackContext, dead: () => boolean): Promise<boolean> {
+  let t = performance.now();
+  for (const sh of sheets) {
+    if (performance.now() - t > 12) {
+      await new Promise((r) => setTimeout(r));
+      if (dead()) return false;
+      t = performance.now();
+    }
+    checkSheet(pack, sh, ctx);
+  }
+  return !dead();
+}
+
+export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackContext = buildContext(pack)): Finding[] {
+  const out: Finding[] = [];
+  const seenFlj = new Set<string>();
+  for (const sh of sheets) {
+    const got = checkSheet(pack, sh, ctx);
+    out.push(...got.out);
+    for (const f of got.flj) seenFlj.add(f);
+  }
+
   /* --- P-05A có mối mà ISO không vẽ --- */
   if (sheets.length) {
+    const pageOf = new Map(sheets.map((s) => [isoKey(s.isoDrawing), s.page]));
     for (const f of pack.flanges)
       if (f.uniqueTag && !seenFlj.has(f.uniqueTag))
-        out.push({ id: `p05a|${f.uniqueTag}`, level: 'ERROR', group: 'Mặt bích', title: `${f.uniqueTag} có ở P-05A nhưng không thấy trên ISO`, detail: `P-05A: ${f.sizeClassType || 'không ghi size'}.`, clause: 'P02-A 1.07', page: sheets.find((s) => f.uniqueTag.startsWith(isoKey(s.isoDrawing)))?.page ?? f.sourcePage, iso: f.isoDrawing, otherPage: f.sourcePage });
+        out.push({ id: `p05a|${f.uniqueTag}`, level: 'ERROR', group: 'Mặt bích', title: `${f.uniqueTag} có ở P-05A nhưng không thấy trên ISO`, detail: `P-05A: ${f.sizeClassType || 'không ghi size'}.`, clause: 'P02-A 1.07', page: pageOf.get(f.uniqueTag.replace(/-FLJ.*$/, '')) ?? f.sourcePage, iso: f.isoDrawing, otherPage: f.sourcePage });
   }
 
   /* --- Spool & revision: ISO ↔ P01-A --- */

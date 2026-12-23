@@ -2,20 +2,24 @@
 
 App chạy trên điện thoại cho inspector phía chủ đầu tư đi nghiệm thu **line check (P02-A)** và **reinstatement (P05-A)**. Nạp PDF test pack, bấm vào bất kỳ vị trí nào trên bản vẽ ISO để đối chiếu vật tư BOM và mục kiểm với thực tế.
 
+Mở thẳng, không cần đăng nhập: https://block-b-qc-copilot.vercel.app
+
 ## Dùng ngoài công trường
 
-1. **Chuẩn bị ở văn phòng.** Mục *Gói* → *Nạp Test Pack PDF*. App đọc hồ sơ rồi dựng sẵn ảnh bản vẽ. Chờ dòng "Bản vẽ đã sẵn sàng dùng khi mất mạng". Nạp thêm một lần duy nhất hai tài liệu chuẩn bằng chính nút đó: Pipe Support Standard (STD 00003-00) và Piping Material Specification (SPC 00002-00).
-2. **Chia cho đội.** *Chia sẻ cho đội* tạo một file `.qcpack`. Điện thoại khác chọn *Nạp gói .qcpack* là dùng được ngay, không phải đọc lại PDF.
-3. **Đi tuyến.** Mục *ISO* → chọn bản vẽ → chạm mối bích, mối nối, van, support, cờ đỏ hoặc dòng BOM. Chọn P02-A hay P05-A ở góc trên.
+1. **Chuẩn bị ở văn phòng.** Mục *Gói* → *Nạp gói test pack*, chọn PDF hoặc `.qcpack`. App đọc hồ sơ rồi dựng sẵn ảnh bản vẽ. Chờ dòng "Bản vẽ đã sẵn sàng dùng khi mất mạng". Bảng loại support, yêu cầu van và lực siết có sẵn trong app. Muốn mở bản vẽ support chuẩn và so piping class thì nạp thêm một lần PDF Pipe Support Standard (STD 00003-00) và Piping Material Specification (SPC 00002-00) bằng chính nút đó.
+2. **Chia cho đội.** *Gửi cho đội* tạo một file `.qcpack`. Điện thoại khác nạp file đó là dùng được ngay, không phải đọc lại PDF.
+3. **Đi tuyến.** *Kiểm tiếp* mở đúng ISO còn dở, hoặc mục *ISO* → chọn bản vẽ → chạm mối bích, mối nối, van, support, cờ đỏ hoặc dòng BOM. Chọn P02-A hay P05-A ở góc trên.
    - Support: hiện đúng loại theo tài liệu chuẩn, phải hàn hay không hàn đế, chiều cao, khe, bản vẽ chuẩn.
    - Van, gasket, bulong: so với piping class và P&ID; bulong kèm màu lớp phủ phải thấy.
    - Chữ bất kỳ trên ISO, P&ID, line list (số line, khung tên, note, toạ độ): bấm để đối chiếu với các tài liệu khác trong gói.
    - *Chụp tag*: đọc nhãn in trên ống hoặc mã QR trên bản in ISO để mở đúng vị trí và kiểm Rev. Tag viết tay thì gõ số.
-4. **Ghi kết quả.** ✓ đạt, ✕ không đạt, N/A. Có ✕ thì *Lập punch* kèm ảnh.
+4. **Ghi kết quả.** ✓ đạt, ✕ không đạt, hoặc *Không áp dụng*. Có ✕ thì nút chính đổi thành *Lập punch*. Bảng kiểm kéo lên xuống được ba nấc.
 5. **Chốt form.** Mục *Checklist* cộng dồn kết quả từ ISO vào từng mục của form. Còn lỗi thì không chốt OK được.
-6. **Xuất.** Mục *Punch* → báo cáo P02-A, P05-A kèm ảnh hiện trường (in hoặc lưu PDF) và Excel.
+6. **Xuất.** Mục *Báo cáo* → báo cáo P02-A, P05-A kèm ảnh hiện trường (in hoặc lưu PDF) và Excel.
 
-Hai người cùng kiểm một gói: gửi `.qcpack` cho nhau rồi nạp lại. Mỗi vị trí giữ lần ghi mới nhất.
+Hai người cùng kiểm một gói: gửi `.qcpack` cho nhau rồi nạp lại. Người sau đã xem kết quả của người trước rồi sửa thì lấy lần sửa. Hai người kiểm cùng vị trí mà không biết nhau thì giữ cả hai, mục nào có người báo lỗi vẫn là lỗi.
+
+ISO lên Rev mới: kết quả ghi ở Rev cũ không còn tính là đạt, app nhắc kiểm lại.
 
 ## Dữ liệu
 
@@ -40,13 +44,16 @@ npm run lint && npm run typecheck
 | Bóc callout ISO, nối với BOM và điểm thật trên ống | `src/lib/iso-parser.ts` |
 | Mục kiểm cho từng loại vị trí, kèm điều khoản | `src/lib/iso-checks.ts` |
 | So chéo ISO, P-05A, BOM, P&ID, P01-A, support | `src/lib/cross-check.ts` |
-| Loại support, quy tắc hàn, bảng kích thước đọc từ STD 00003-00 | `src/lib/support-standard.ts`, `src/lib/support-schedule.ts` |
+| Loại support, quy tắc hàn, bảng kích thước đọc từ STD 00003-00 | `src/lib/support-standard.ts`, `src/lib/support-schedule.ts`, `public/std/` |
+| Yêu cầu van theo SPC 00001-00 | `src/data/valve-standard.ts` |
+| Lực siết: chọn đúng bảng theo loại bích, gasket, mác bulong | `src/lib/torque.ts`, `src/data/bolting.ts` |
+| Tiến độ và kết quả còn hiệu lực theo Rev | `src/lib/progress.ts` |
 | Piping class, van, gasket, bulong đọc từ SPC 00002-00 | `src/lib/piping-class.ts`, `src/lib/spec-check.ts` |
 | Tra chéo chữ bất kỳ | `src/lib/lookup.ts` |
 | Chụp tag: đọc chữ, QR, so gần đúng | `src/lib/ocr.ts`, `src/lib/find-tag.ts`, `src/components/ScanPanel.tsx` |
 | Màu bulong, băng màu theo hệ thống | `src/data/colour-codes.ts` |
 | Dựng sẵn ảnh bản vẽ chạy nền | `src/lib/prepare.ts` |
-| Nội dung form P02-A, P05-A, bảng lực siết | `src/data/project-standards.ts`, `src/data/bolting.ts` |
+| Nội dung form P02-A, P05-A, bảng GRE | `src/data/project-standards.ts` |
 | Màn hình ISO | `src/components/iso/` |
 
-Biến môi trường tuỳ chọn: `GEMINI_API_KEY` (có thể nhập trong app thay thế).
+Không có biến môi trường. App công khai nên máy chủ không giữ key Gemini; ai muốn dùng *Hỏi AI* thì nhập key của mình trong app.

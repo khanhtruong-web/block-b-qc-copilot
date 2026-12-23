@@ -37,8 +37,7 @@ export default function RootLayout({
   return (
     <html lang="vi" className="h-full">
       <head>
-        {/* Trang nằm sau đăng nhập Vercel: thiếu use-credentials thì trình duyệt không tải được manifest, không cài app được */}
-        <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
+        <link rel="manifest" href="/manifest.json" />
       </head>
       <body className="min-h-full bg-slate-100 text-slate-950 antialiased">
         {children}
