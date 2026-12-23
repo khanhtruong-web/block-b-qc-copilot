@@ -1,0 +1,197 @@
+'use client';
+
+import { ChevronLeft, ChevronRight, GitCompareArrows, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import PhotoStrip from '@/components/iso/PhotoStrip';
+import VerdictButtons from '@/components/iso/Verdict';
+import { Finding } from '@/lib/cross-check';
+import { PhotoInfo } from '@/lib/db';
+import { PackContext, Phase, Verdict, isoKey } from '@/lib/iso-checks';
+import { IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
+import { PidPair, isBad, isPartial } from '@/lib/pid-compare';
+import { SpotStatus } from '@/lib/progress';
+import { briefOf } from '@/lib/quick';
+import { WalkGroup, WalkItem, byRoute, findSpots, walkOf } from '@/lib/walk';
+
+interface Props {
+  sheet: IsoSheet;
+  phase: Phase;
+  ctx: PackContext;
+  kind: SpotKind | null;
+  /** đang tới vị trí nào trên ống */
+  at: string | null;
+  statusOf: (id: string) => SpotStatus;
+  print?: Verdict;
+  pairs: PidPair[];
+  /** sai khác hồ sơ của cả tờ ISO, không thuộc vị trí nào */
+  findings: Finding[];
+  photos: PhotoInfo[];
+  /** còn bao nhiêu vị trí gom xác nhận được, bao nhiêu chỗ phải bấm riêng */
+  left: number;
+  must: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+  onPrint: (v: Verdict) => void;
+  onOk: (list: IsoSpot[], bulk: boolean) => void;
+  onNg: (spot: IsoSpot) => void;
+  onOpen: (id: string) => void;
+  onKind: (k: SpotKind | null) => void;
+  onCompare: (pair?: string) => void;
+  onFinding: (f: Finding) => void;
+  onRest: () => void;
+  onPhoto: (f: File) => void;
+  onDeletePhoto: (id: string) => void;
+  onIso: (d: 1 | -1) => void;
+}
+
+const VERDICT: Record<SpotStatus, Verdict | 'PART' | undefined> = { NONE: undefined, PART: 'PART', DONE: 'OK', NG: 'NG' };
+
+/** Kiểm nhanh khi hai bên cầm bản in: đi dọc ống, mỗi vị trí một dòng, một dấu */
+export default function QuickList(p: Props) {
+  const { sheet, phase, ctx, statusOf } = p;
+  const [q, setQ] = useState('');
+  const walk = useMemo(() => walkOf(sheet, phase), [sheet, phase]);
+  const items = useMemo<WalkItem[]>(() => {
+    if (q.trim()) return findSpots(sheet, q).map((spot) => ({ spot, also: [] }));
+    if (!p.kind) return walk.singles;
+    return sheet.spots
+      .filter((s) => s.kind === p.kind)
+      .sort(byRoute(sheet))
+      .map((spot) => ({ spot, also: [] }));
+  }, [q, p.kind, sheet, walk]);
+  const plain = !q.trim() && !p.kind;
+  const box = useRef<HTMLDivElement>(null);
+
+  // Tick xong một dòng thì dòng kế tự lên giữa danh sách
+  useEffect(() => {
+    if (!p.at) return;
+    box.current?.querySelector(`[data-spot="${CSS.escape(p.at)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [p.at]);
+
+  const bad = p.pairs.filter(isBad);
+  const same = p.pairs.filter((x) => x.state === 'OK').length;
+  const partial = isPartial(p.pairs);
+
+  return (
+    <div className="flex h-full flex-col bg-white" data-testid="quick-list">
+      <div className="flex items-center gap-2 border-b border-slate-200 px-3 pb-2">
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-400 px-2.5">
+          <Search className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
+          <span className="sr-only">Tìm số in trên bản giấy</span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm số trên bản in: FLJ, STD, van, mối" autoComplete="off" autoCorrect="off" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
+          {q && (
+            <button type="button" onClick={() => setQ('')} aria-label="Xoá ô tìm" className="-mr-1.5 flex h-11 w-9 items-center justify-center">
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </label>
+      </div>
+
+      <div ref={box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {plain && (
+          <>
+            <div className={`flex items-center gap-3 border-b border-slate-200 px-3 py-1.5 ${p.print === 'NG' ? 'bg-red-50' : p.print ? 'bg-emerald-50' : 'bg-amber-50'}`} data-testid="print-row">
+              <div className="min-w-0 flex-1">
+                <p className="text-base leading-snug font-bold">
+                  Bản in đúng Rev {sheet.rev || '?'}?
+                </p>
+                <p className="text-sm text-slate-700">Xem khung tên tờ giấy</p>
+              </div>
+              <VerdictButtons name="Bản in đúng Rev" value={p.print} onOk={() => p.onPrint('OK')} onNg={() => p.onPrint('NG')} />
+            </div>
+            {p.pairs.length > 0 && (
+              <button type="button" onClick={() => p.onCompare(bad[0]?.id)} data-testid="pid-row" className={`flex min-h-13 w-full items-center gap-3 border-b border-slate-200 px-3 py-1.5 text-left ${bad.length ? 'bg-red-50' : ''}`}>
+                <GitCompareArrows className={`h-6 w-6 shrink-0 ${bad.length ? 'text-red-800' : 'text-sky-900'}`} aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-base leading-snug font-bold ${bad.length ? 'text-red-800' : 'text-slate-950'}`}>{bad.length ? `${bad.length} chỗ ISO và P&ID khác nhau` : partial ? 'ISO và P&ID chưa so đủ' : 'ISO khớp P&ID'}</span>
+                  <span className="block truncate text-sm text-slate-700">{bad.length ? bad.map((x) => x.name).join('; ') : partial ? `${same} mục khớp, chưa so vent, drain, côn` : `${same} mục: line, van, thiết bị, vent, drain, côn`}</span>
+                </span>
+                <ChevronRight className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
+              </button>
+            )}
+          </>
+        )}
+
+        <ul className="divide-y divide-slate-200">
+          {items.map(({ spot, also }) => (
+            <SpotRow key={spot.id} spot={spot} sheet={sheet} phase={phase} ctx={ctx} status={statusOf(spot.id)} here={p.at === spot.id} onOk={() => p.onOk([spot, ...also], false)} onNg={() => p.onNg(spot)} onOpen={() => p.onOpen(spot.id)} />
+          ))}
+          {plain && walk.groups.map((g) => <GroupRow key={g.key} group={g} statusOf={statusOf} onOk={() => p.onOk(g.spots, true)} onOpen={() => p.onKind(g.kind)} />)}
+        </ul>
+        {q.trim() && !items.length && <p className="px-3 py-6 text-center text-base text-slate-800">Tờ ISO này không có “{q.trim()}”.</p>}
+
+        {plain && (
+          <div className="border-t border-slate-300 px-3 pb-4">
+            {p.findings.map((f) => (
+              <button key={f.id} type="button" onClick={() => p.onFinding(f)} className="mt-2 block w-full rounded-lg bg-amber-50 p-2.5 text-left text-sm text-amber-950">
+                <span className="block font-bold">{f.title.replace(`${isoKey(sheet.isoDrawing)}: `, '')}</span>
+                {f.detail && <span className="block break-words">{f.detail}</span>}
+              </button>
+            ))}
+            <PhotoStrip title="Ảnh bản in đã ký" photos={p.photos} onPhoto={p.onPhoto} onDelete={p.onDeletePhoto} />
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 border-t border-slate-300 bg-slate-50 px-2 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))]">
+        <button type="button" disabled={!p.hasPrev} onClick={() => p.onIso(-1)} aria-label="ISO trước" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white disabled:text-slate-400">
+          <ChevronLeft className="h-6 w-6" />
+        </button>
+        {p.kind ? (
+          <button type="button" onClick={() => p.onKind(null)} className="h-12 min-w-0 flex-1 rounded-xl border-2 border-sky-900 px-2 text-base font-bold text-sky-900">
+            Về danh sách đi tuyến
+          </button>
+        ) : (
+          <button type="button" onClick={p.onRest} data-testid="rest" className={`h-12 min-w-0 flex-1 rounded-xl px-2 text-base leading-tight font-bold ${p.left ? 'bg-emerald-700 text-white' : p.must ? 'bg-amber-400 text-slate-950' : 'bg-sky-900 text-white'}`}>
+            {p.left ? `Còn lại đạt hết (${p.left})` : p.must ? `Còn ${p.must} chỗ phải bấm riêng` : 'Sang ISO chưa xong'}
+          </button>
+        )}
+        <button type="button" disabled={!p.hasNext} onClick={() => p.onIso(1)} aria-label="ISO sau" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white disabled:text-slate-400">
+          <ChevronRight className="h-6 w-6" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const ROW: Record<SpotStatus, string> = { NONE: '', PART: 'bg-amber-50', DONE: 'bg-emerald-50', NG: 'bg-red-50' };
+
+function SpotRow({ spot, sheet, phase, ctx, status, here, onOk, onNg, onOpen }: { spot: IsoSpot; sheet: IsoSheet; phase: Phase; ctx: PackContext; status: SpotStatus; here: boolean; onOk: () => void; onNg: () => void; onOpen: () => void }) {
+  const b = briefOf(spot, sheet, phase, ctx);
+  const callout = b.callout && b.callout !== b.title ? b.callout : '';
+  return (
+    <li data-spot={spot.id} className={`flex items-center gap-2 border-l-4 py-1 pr-3 pl-2 ${here ? 'border-orange-600' : 'border-transparent'} ${ROW[status]}`}>
+      <button type="button" onClick={onOpen} aria-label={`Mở ${b.title}`} className="min-h-13 min-w-0 flex-1 py-0.5 text-left">
+        <span className="block truncate text-base leading-snug font-bold text-slate-950">
+          {b.title}
+          {callout && <span className="ml-2 rounded border border-slate-700 px-1 text-sm font-bold tabular-nums">{callout}</span>}
+        </span>
+        <span className="line-clamp-2 text-sm leading-snug text-slate-800">
+          {b.hex && <span aria-hidden className="mr-1.5 inline-block h-3 w-4 rounded-sm border border-slate-600 align-baseline" style={{ backgroundColor: b.hex }} />}
+          {b.text}
+        </span>
+      </button>
+      <VerdictButtons name={b.title} value={VERDICT[status]} onOk={onOk} onNg={onNg} />
+    </li>
+  );
+}
+
+function GroupRow({ group: g, statusOf, onOk, onOpen }: { group: WalkGroup; statusOf: (id: string) => SpotStatus; onOk: () => void; onOpen: () => void }) {
+  const st = g.spots.map((s) => statusOf(s.id));
+  const done = st.filter((x) => x === 'DONE').length;
+  const ng = st.filter((x) => x === 'NG').length;
+  const value = ng ? 'NG' : done === st.length ? 'OK' : done ? 'PART' : undefined;
+  return (
+    <li data-group={g.key} className={`flex items-center gap-2 border-l-4 border-transparent py-1 pr-3 pl-2 ${ng ? 'bg-red-50' : done === st.length ? 'bg-emerald-50' : ''}`}>
+      <button type="button" onClick={onOpen} aria-label={`Mở từng cái: ${g.title}`} className="min-h-13 min-w-0 flex-1 py-0.5 text-left">
+        <span className="block text-base leading-snug font-bold text-slate-950">
+          {g.title}
+          {(done > 0 || ng > 0) && <span className="ml-2 text-sm text-slate-700 tabular-nums">{ng ? `${ng} lỗi` : `${done}/${st.length}`}</span>}
+        </span>
+        <span className="line-clamp-2 text-sm leading-snug text-slate-800">{g.text}</span>
+      </button>
+      {/* Bấm lỗi thì mở từng cái ra để chỉ đúng mối nào */}
+      <VerdictButtons name={g.title} value={value} onOk={onOk} onNg={onOpen} />
+    </li>
+  );
+}

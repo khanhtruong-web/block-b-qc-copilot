@@ -1,6 +1,6 @@
 # Block B Piping QC
 
-App chạy trên điện thoại cho inspector phía chủ đầu tư đi nghiệm thu **line check (P02-A)** và **reinstatement (P05-A)**. Nạp PDF test pack, bấm vào bất kỳ vị trí nào trên bản vẽ ISO để đối chiếu vật tư BOM và mục kiểm với thực tế.
+App chạy trên điện thoại cho inspector phía chủ đầu tư đi nghiệm thu **line check (P02-A)** và **reinstatement (P05-A)**. Nạp PDF test pack, app liệt kê từng vị trí theo chiều đi của ống trên ISO, so ISO với P&ID, và viết sẵn punch cho chỗ sai.
 
 Mở thẳng, không cần đăng nhập: https://block-b-qc-copilot.vercel.app
 
@@ -8,16 +8,17 @@ Copyright © 2026 PQPOC Piping Team. All rights reserved.
 
 ## Dùng ngoài công trường
 
-1. **Chuẩn bị ở văn phòng.** Mục *Gói* → *Nạp gói test pack*, chọn PDF hoặc `.qcpack`. App đọc hồ sơ rồi dựng sẵn ảnh bản vẽ. Chờ dòng "Bản vẽ đã sẵn sàng dùng khi mất mạng". Support 00003-00, piping class 00002-00, van 00001-00 và lực siết 50010-00 có sẵn trong app. Hình bản vẽ gốc của 00003-00 và 00002-00 mở được khi máy có mã đội: mở app một lần bằng *link đội* là xong. Bấm *Tải hết để dùng khi mất mạng* trước khi ra giàn.
+1. **Chuẩn bị ở văn phòng.** Mục *Gói* → *Nạp gói test pack*, chọn PDF hoặc `.qcpack`. App đọc hồ sơ, so ISO với P&ID, rồi dựng sẵn ảnh bản vẽ. Chờ dòng "Bản vẽ đã sẵn sàng dùng khi mất mạng". Không có mật khẩu hay mã nào phải gõ: máy có gói test của dự án thì bản vẽ gốc 00003-00 và 00002-00 tự mở. Bấm *Tải hết để dùng khi mất mạng* trước khi ra giàn.
 2. **Chia cho đội.** *Gửi cho đội* tạo một file `.qcpack`. Điện thoại khác nạp file đó là dùng được ngay, không phải đọc lại PDF.
-3. **Đi tuyến.** *Kiểm tiếp* mở đúng ISO còn dở, hoặc mục *ISO* → chọn bản vẽ → chạm mối bích, mối nối, van, support, cờ đỏ hoặc dòng BOM. Chọn P02-A hay P05-A ở góc trên.
-   - Support: hiện đúng loại theo tài liệu chuẩn, phải hàn hay không hàn đế, chiều cao, khe, bản vẽ chuẩn. Support làm riêng (XP…-SPS-…) không có trong 00003-00: app đọc tờ Special Pipe Support Detail trong gói, hiện thép, chiều dài, cao độ TOS và mở đúng tờ.
-   - Van, gasket, bulong: so với piping class và P&ID; bulong kèm màu lớp phủ phải thấy.
-   - Chữ bất kỳ trên ISO, P&ID, line list (số line, khung tên, note, toạ độ): bấm để đối chiếu với các tài liệu khác trong gói.
-   - *Chụp tag*: đọc nhãn in trên ống hoặc mã QR trên bản in ISO để mở đúng vị trí và kiểm Rev. Tag viết tay thì gõ số.
-4. **Ghi kết quả.** ✓ đạt, ✕ không đạt, hoặc *Không áp dụng*. Có ✕ thì nút chính đổi thành *Lập punch*. Bảng kiểm kéo lên xuống được ba nấc.
+3. **Đi tuyến cùng bản in của nhà thầu.** Mở một ISO là thấy danh sách đi dọc ống, mỗi vị trí một dòng. Chọn P02 hay P05 ở góc trên.
+   - Dòng đầu hỏi bản in của nhà thầu có đúng Rev không.
+   - Đúng bấm ✓. Sai bấm ✕: form punch mở ra với các lỗi hay gặp của vị trí đó, chọn lỗi là có câu punch.
+   - Gõ số in trên giấy (FLJ, STD, SPS, van, mối 12) để tới đúng dòng, hoặc chạm thẳng vào bản vẽ.
+   - *Còn lại đạt hết* ghi đạt cho phần đã xem xong. Cờ đỏ, thứ phải tháo và chỗ sai khác hồ sơ không gom được, phải bấm riêng.
+   - Bấm tên vị trí để xem vật tư BOM, màu bulong, lực siết, bản vẽ support, SPS. Punch, ảnh, quét tag, P&ID và 3D nằm sẵn trên một hàng nút.
+4. **So ISO với P&ID.** Dòng *ISO khớp P&ID* trên mỗi ISO, nút *P&ID* của mỗi vị trí, hoặc chạm thiết bị trên trang P&ID đều mở hai bản vẽ cạnh nhau. App so số line, van (tag, loại, cỡ, trạng thái khoá), thiết bị, vent, drain, đầu bịt, côn và chỗ nối line. Chỗ một bên có một bên không thì có nút *Lập punch* với câu viết sẵn, ví dụ *Add vent 1" line … on PQ-…-PID-…*.
 5. **Chốt form.** Mục *Checklist* cộng dồn kết quả từ ISO vào từng mục của form. Còn lỗi thì không chốt OK được.
-6. **Xuất.** Mục *Báo cáo* → báo cáo P02-A, P05-A kèm ảnh hiện trường (in hoặc lưu PDF) và Excel.
+6. **Xuất.** Mục *Báo cáo* → báo cáo P02-A, P05-A kèm ảnh hiện trường (in hoặc lưu PDF) và Excel, có bảng *ISO vs PID*.
 
 Hai người cùng kiểm một gói: gửi `.qcpack` cho nhau rồi nạp lại. Người sau đã xem kết quả của người trước rồi sửa thì lấy lần sửa. Hai người kiểm cùng vị trí mà không biết nhau thì giữ cả hai, mục nào có người báo lỗi vẫn là lỗi.
 
@@ -31,15 +32,22 @@ Hồ sơ dự án có dấu CONFIDENTIAL: không commit PDF hay `.qcpack` vào r
 
 ### Bản vẽ gốc của tài liệu chuẩn
 
-`public/std/p/` chứa ảnh từng trang của 00003-00 (299 trang) và 00002-00 (178 trang), mã hoá AES-GCM. Khoá sinh từ **mã đội** 16 ký tự. Mã đi theo link chia sẻ ở phần sau dấu `#` nên không gửi lên máy chủ, và **không được ghi vào repo**. Link không có mã vẫn dùng được bảng tra, đối chiếu vật tư và gói test, chỉ không mở được hình bản vẽ gốc.
+`public/std/p/` chứa ảnh từng trang của 00003-00 (299 trang) và 00002-00 (178 trang), mã hoá AES-GCM vì trên mọi trang có câu cấm tiết lộ của PQPOC mà link app thì công khai. Người dùng không phải gõ gì:
 
-Tài liệu lên Rev mới, hoặc muốn đổi mã:
+- Máy nạp một gói test của dự án thì tự mở. Khoá nằm trong `open.json`, khoá bằng các câu GENERAL NOTES in trên mọi tờ ISO của dự án.
+- Link do *Gửi link app cho đội* tạo ra mang khoá ở phần sau dấu `#`, trình duyệt không gửi phần này lên máy chủ.
+
+Máy chưa có gói test nào vẫn dùng được bảng tra support, van, lực siết, màu sơn. Khoá (`STD_CODE`) và các câu GENERAL NOTES **không được ghi vào repo**.
+
+Tài liệu lên Rev mới, hoặc muốn đổi khoá:
 
 ```bash
-STD_CODE=XXXX-XXXX-XXXX-XXXX python3 scripts/std-pages.py sup-N02=00003-00_N02.pdf pms-N02=00002-00_N02.pdf
+export STD_CODE=...            # 16 ký tự, giữ ngoài repo
+python3 scripts/std-pages.py sup-N02=00003-00_N02.pdf pms-N02=00002-00_N02.pdf
+python3 scripts/std-pages.py open=notes.txt   # mỗi dòng một câu GENERAL NOTES
 ```
 
-rồi sửa `DIR`, `HOSTED_REV` trong `src/lib/std-pages.ts` và `BUILTIN` trong `src/lib/db.ts`.
+rồi sửa `DIR`, `HOSTED_REV` trong `src/lib/std-pages.ts` và `BUILTIN` trong `src/lib/std-builtin.ts`.
 
 ## Phát triển
 
@@ -54,13 +62,17 @@ npm run lint && npm run typecheck
 
 | Phần | File |
 | --- | --- |
-| Đọc PDF, phân loại trang, P-05A, P01-A, P&ID | `src/lib/pdf-parser.ts`, `src/lib/pdf-session.ts` |
+| Đọc PDF, phân loại trang, P-05A, P01-A, khung tên P&ID | `src/lib/pdf-parser.ts`, `src/lib/pdf-session.ts`, `src/lib/pid-title.ts` |
 | Bóc callout ISO, nối với BOM và điểm thật trên ống | `src/lib/iso-parser.ts` |
 | Mục kiểm cho từng loại vị trí, kèm điều khoản | `src/lib/iso-checks.ts` |
+| Gom mục kiểm thành 1 đến 4 dòng, thứ tự đi dọc ống | `src/lib/quick.ts`, `src/lib/walk.ts`, `src/lib/route.ts` |
+| Ghi dấu, câu punch viết sẵn | `src/lib/marks.ts`, `src/lib/punch-seed.ts` |
+| Lần nét P&ID: line, van, thiết bị, vent, drain, đầu bịt, phạm vi tô | `src/lib/pid-trace.ts`, `src/lib/pid-map.ts` |
+| So ISO với P&ID | `src/lib/pid-compare.ts`, `src/components/PidCompare.tsx` |
 | So chéo ISO, P-05A, BOM, P&ID, P01-A, support | `src/lib/cross-check.ts` |
 | Loại support, quy tắc hàn, bảng kích thước đọc từ STD 00003-00 | `src/lib/support-standard.ts`, `src/lib/support-schedule.ts`, `src/data/support-codes.ts`, `public/std/` |
 | Tờ SPS trong gói test: thép, cao độ, ống nằm trên support | `src/lib/sps.ts` |
-| Ảnh tài liệu chuẩn mã hoá, mã đội | `src/lib/std-pages.ts`, `scripts/std-pages.py` |
+| Ảnh tài liệu chuẩn mã hoá, tự mở khi có gói test | `src/lib/std-pages.ts`, `scripts/std-pages.py` |
 | Yêu cầu van theo SPC 00001-00 | `src/data/valve-standard.ts` |
 | Lực siết: chọn đúng bảng theo loại bích, gasket, mác bulong | `src/lib/torque.ts`, `src/data/bolting.ts` |
 | Tiến độ và kết quả còn hiệu lực theo Rev | `src/lib/progress.ts` |

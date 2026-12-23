@@ -5,7 +5,6 @@
  * Số mục theo form ITR P02-A / P05-A Rev 00; viện dẫn theo quy trình 50006, 50009, 50010.
  */
 import { FarSupport, findSupport } from '@/lib/sps';
-import { VALVE_POINTS, ValveType, bodyBolt, needsGear } from '@/data/valve-standard';
 import { Band, bandOf, boltColour, serviceOfLine } from '@/data/colour-codes';
 import { METALLIC_TORQUE_TABLE, MetallicTorqueRow } from '@/data/project-standards';
 import { BomRow, IsoSheet, IsoSpot, LOCK_TEXT, SpotKind, lockStateOf } from '@/lib/iso-parser';
@@ -59,7 +58,7 @@ export const EMPTY_CONTEXT: PackContext = { flanges: [], supports: new Map(), pi
 
 /** Số line ngắn dùng trong line list: PPMZD-FW-10"-FW-80084-A10.001-01 → 10"-FW-80084-A10 */
 export function shortLine(line: string): string {
-  return line.replace(/\s+/g, '').match(/(?:\d+\/\d+|\d+)"-[A-Z]{1,4}-\d+-[A-Z][A-Z0-9]*(?:-[A-Z]{1,3}(?=\.|$))?/)?.[0] ?? '';
+  return line.replace(/\s+/g, '').match(/(?:\d+[.-]\d+\/\d+|\d+\/\d+|\d+)"-[A-Z]{1,4}-\d+-[A-Z][A-Z0-9]*(?:-[A-Z]{1,3}(?=\.|$))?/)?.[0] ?? '';
 }
 
 export function lineRecord(line: string, ctx: PackContext): LineListItem | undefined {
@@ -97,7 +96,7 @@ export const KEY_KINDS: SpotKind[] = ['REMOVE', 'NOTEST', 'LIMIT', 'FLANGE', 'VA
 export function inch(ns: string): number {
   const s = (ns || '').replace(/"/g, '').trim();
   const head = s.split(/\s*x\s*/i)[0].trim();
-  const m = head.match(/^(?:(\d+(?:\.\d+)?)\s+)?(\d+)\/(\d+)$/);
+  const m = head.match(/^(?:(\d+)(?:\s+|[.-]))?(\d+)\/(\d+)$/);
   if (m) return Number(m[1] ?? 0) + Number(m[2]) / Number(m[3]);
   return Number(head) || 0;
 }
@@ -473,18 +472,6 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
         ref: '00001-00 §5.0, 00002-00 App. 2',
         critical: true,
       };
-      const size = inch(main?.ns ?? '');
-      const rating = Number(desc.match(/\b(150|300|600|900|1500|2500)#/)?.[1] ?? 0);
-      const points = VALVE_POINTS[kind as ValveType] ?? [];
-      const bolts = main && bodyBolt(desc.match(/BODY:\s*([^;,]+)/)?.[1] ?? '', /-\d+N/.test(code ?? ''));
-      const parts = [
-        needsGear(kind, size, rating) ? 'có hộp số, chỉ báo vị trí và chỗ khoá' : '',
-        ...points.filter((x) => !/dòng|nằm ngang/.test(x.text)).map((x) => x.text.charAt(0).toLowerCase() + x.text.slice(1)),
-        bolts ? `bulong thân van ${bolts}` : '',
-      ].filter(Boolean);
-      const build: SpotCheck[] = parts.length
-        ? [{ id: 'vbuild', clause: p02 ? '1.01' : '2.10', text: 'Cấu tạo van đúng Valve Specification', expect: parts.join('; '), ref: `00001-00 §${[...(needsGear(kind, size, rating) ? ['7.6q'] : []), ...points.map((x) => x.ref), ...(bolts ? ['8.6'] : [])].join(', ')}` }]
-        : [];
       const oneWay = /^(VC|VGL|VN)$/.test(kind);
       const flow = oneWay ? `Mũi tên trên thân trùng chiều dòng trên ISO${kind === 'VC' ? '. Ống nằm ngang; ống đứng chỉ được khi dòng đi lên' : ''}` : undefined;
       const lock = lockStateOf(spot);
@@ -503,9 +490,7 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
         else list.push({ id: 'pos', clause: '1.01', text: 'Van để đúng trạng thái trong test pack đã duyệt', expect: 'Form P02-A không quy định riêng cho loại van này' });
         list.push(
           typeCheck,
-          ...build,
           { id: 'tag', clause: '1.01', text: `Đúng tag${spot.tag ? ` ${spot.tag}` : ''}, đúng vị trí, đúng chiều dòng chảy`, expect: vendor ? 'Không có trong BOM ISO – đối chiếu P&ID / datasheet' : flow, ref: oneWay ? '00001-00 §7.1g, 7.12, 7.13' : undefined, critical: oneWay },
-          ...(vendor ? [] : [{ id: 'plate', clause: '1.01', text: `Thẻ SS316 buộc vào thân van, không buộc vào tay van${code ? `, dập mã ${code}` : ''}`, expect: 'Đủ mã van, số PO, item và ngày chế tạo; chữ cao từ 6 mm', ref: '00001-00 §11.0' }]),
           { id: 'spindle', clause: '1.11', text: 'Đúng hướng tay van, thao tác được, có chain wheel / extended spindle nếu yêu cầu', expect: spindle || undefined }
         );
         return list;
@@ -520,7 +505,6 @@ export function checksFor(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: Pac
           critical: /^(CSO|CSC|LO|LC)$/.test(state),
         },
         typeCheck,
-        ...build,
         { id: 'spindle', clause: '2.07', text: 'Tay van / chain wheel / extended spindle lắp đúng', expect: spindle || undefined, ref: `${P009} §5.4` },
         { id: 'flow', clause: '2.10', text: 'Lắp lại đúng chiều mũi tên dòng chảy, đúng tag', expect: flow, ref: `${P009} §5.4`, critical: oneWay }
       );

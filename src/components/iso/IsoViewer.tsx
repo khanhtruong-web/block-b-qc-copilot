@@ -1,37 +1,31 @@
 'use client';
 
-import { ArrowLeft, ChevronLeft, ChevronRight, Ellipsis, Eye, EyeOff, Maximize2, Minus, Plus, ScanLine, TableProperties } from 'lucide-react';
+import { ArrowLeft, Ellipsis, Eye, EyeOff, Maximize2, Minus, Plus, ScanLine, TableProperties } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BottomSheet, { HALF, PEEK_PX, Snap } from '@/components/BottomSheet';
-import type { OpenPage } from '@/components/iso/SpecBlock';
+import type { OpenPage } from '@/components/iso/SupportDocs';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
+import QuickList from '@/components/iso/QuickList';
 import SpotPanel, { BomPanel } from '@/components/iso/SpotPanel';
 import LookupPanel from '@/components/LookupPanel';
 import type { ScanTarget } from '@/components/ScanPanel';
 import { PHASE_LINE, PhaseSwitch, ToolButton } from '@/components/ui';
 import { boltColour } from '@/data/colour-codes';
 import { Finding, findingsForSpot } from '@/lib/cross-check';
-import { IsoMarks, PageImage, PhotoInfo, SpotMark, deviceId, emptyMarks } from '@/lib/db';
-import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey, materialLines } from '@/lib/iso-checks';
+import { IsoMarks, PageImage, PhotoInfo } from '@/lib/db';
+import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, flangeFacts, isoKey } from '@/lib/iso-checks';
 import { Box, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
 import { findSupport } from '@/lib/sps';
 import { LookupLink, LookupResult, StdDoc, lookup, packTexts } from '@/lib/lookup';
+import { withVerdict, writeMark } from '@/lib/marks';
 import { tokenAt, unpack } from '@/lib/page-text';
+import type { PidPair } from '@/lib/pid-compare';
 import { ensurePage } from '@/lib/prepare';
 import { SpotStatus, isKey, liveMark, planOf, sheetProgress, statusOf } from '@/lib/progress';
+import { PunchSeed, seedFor, seedForPrint } from '@/lib/punch-seed';
+import { QuickRow } from '@/lib/quick';
+import { MUST_LOOK, PRINT, PRINT_OK, byRoute, walkOf } from '@/lib/walk';
 import { Map3DTarget, PunchItem, TestPackData } from '@/types/qc';
-
-export interface PunchSeed {
-  clauseId?: string;
-  isoDrawing?: string;
-  lineNo?: string;
-  tagNo?: string;
-  sourcePage?: number;
-  discipline?: PunchItem['discipline'];
-  title?: string;
-  description?: string;
-  specRef?: string;
-}
 
 interface Props {
   pack: TestPackData;
@@ -42,6 +36,8 @@ interface Props {
   ctx: PackContext;
   marks?: IsoMarks;
   findings: Finding[];
+  /** kết quả so tờ ISO này với P&ID */
+  pairs: PidPair[];
   inspector: string;
   hasPdf: boolean;
   onPhase: (p: Phase) => void;
@@ -57,12 +53,12 @@ interface Props {
   onScan: (t?: ScanTarget) => void;
   onStd: (doc: StdDoc, page: number) => void;
   onPunch: (seed: PunchSeed) => void;
+  onCompare: (pair?: string) => void;
   onOpenPage: OpenPage;
   onMap3d: (t: Map3DTarget) => void;
   onBack: () => void;
 }
 
-const ORDER = new Map(KEY_KINDS.map((k, i) => [k, i]));
 const MORE: SpotKind[] = ['PIPE', 'SPOOL', 'CONTINUATION', 'REVISION', 'SLOPE', 'NOTE'];
 
 function dist2Box(x: number, y: number, b: Box): number {
@@ -92,14 +88,14 @@ export function hitTest(spots: IsoSpot[], x: number, y: number, r: number): { s:
     .slice(0, 5);
 }
 
-const DISCIPLINE: Partial<Record<SpotKind, PunchItem['discipline']>> = { FLANGE: 'BOLT_FLANGE', SUPPORT: 'SUPPORT', VALVE: 'VALVE_INST', REMOVE: 'VALVE_INST', JOINT: 'GRE_COATING' };
-
 export default function IsoViewer(p: Props) {
   const { pack, sheet, phase, ctx, marks } = p;
   const draw = useRef<DrawingHandle>(null);
   const [image, setImage] = useState<PageImage | null>(null);
   const [error, setError] = useState('');
   const [sel, setSel] = useState<string | null>(p.startSpot ?? null);
+  /** vị trí đang tới khi đi dọc ống bằng danh sách */
+  const [at, setAt] = useState<string | null>(null);
   const [bomPt, setBomPt] = useState<number | null>(null);
   const [nearby, setNearby] = useState<string[]>([]);
   const [kind, setKind] = useState<SpotKind | null>(null);
@@ -125,7 +121,7 @@ export default function IsoViewer(p: Props) {
 
   useEffect(() => {
     let dead = false;
-    ensurePage(pack.id, sheet.page, true)
+    ensurePage(pack.id, sheet.page, 'ISO')
       .then((r) => {
         if (dead) return;
         if (!r) {
@@ -147,13 +143,16 @@ export default function IsoViewer(p: Props) {
   const status = useCallback((id: string): SpotStatus => statusOf(plan.get(id), markOf(id)), [plan, markOf]);
   const byId = useMemo(() => new Map(sheet.spots.map((s) => [s.id, s])), [sheet]);
 
-  /** Thứ tự đi kiểm: thứ phải tháo và cờ đỏ trước, rồi tới bích, van, support, mối nối */
-  const walk = useMemo(
-    () =>
-      sheet.spots
-        .filter((s) => (kind ? s.kind === kind : isKey(s)))
-        .sort((a, b) => (ORDER.get(a.kind) ?? 99) - (ORDER.get(b.kind) ?? 99) || a.id.localeCompare(b.id, 'en', { numeric: true })),
-    [sheet, kind]
+  const walk = useMemo(() => walkOf(sheet, phase), [sheet, phase]);
+  /** Thứ tự bước tới, bước lui: dọc ống; đang xem mối nối, phụ kiện thì đi trong nhóm đó */
+  const seqFor = useCallback(
+    (id: string | null): IsoSpot[] => {
+      const singles = walk.singles.map((x) => x.spot);
+      const s = id ? byId.get(id) : undefined;
+      const only = kind ?? (s && !singles.includes(s) ? s.kind : null);
+      return only ? sheet.spots.filter((x) => x.kind === only).sort(byRoute(sheet)) : singles;
+    },
+    [walk, byId, kind, sheet]
   );
 
   const counts = useMemo(() => {
@@ -172,6 +171,7 @@ export default function IsoViewer(p: Props) {
   const spot = sel ? byId.get(sel) : undefined;
   const row = bomPt ? sheet.bom.find((r) => r.pt === bomPt) : undefined;
   const open = Boolean(spot || row || info);
+  const here = sel ?? (open ? null : at);
 
   const pick = useCallback(
     (id: string, near: string[] = []) => {
@@ -184,18 +184,17 @@ export default function IsoViewer(p: Props) {
     []
   );
 
-  // Đưa vị trí đang chọn vào giữa phần màn hình còn trống
+  // Đưa vị trí đang chọn, hoặc vị trí danh sách đang tới, vào giữa phần màn hình còn trống
   useEffect(() => {
-    if (!spot || !image) return;
-    const b = spot.box;
-    const box: Box = spot.at
-      ? [Math.min(b[0], spot.at[0]), Math.min(b[1], spot.at[1]), Math.max(b[2], spot.at[0]), Math.max(b[3], spot.at[1])]
-      : b;
-    const t = setTimeout(() => draw.current?.focus(box), 60);
+    const s = here ? byId.get(here) : undefined;
+    if (!s || !image) return;
+    const b = s.box;
+    const box: Box = s.at ? [Math.min(b[0], s.at[0]), Math.min(b[1], s.at[1]), Math.max(b[2], s.at[0]), Math.max(b[3], s.at[1])] : b;
+    const t = setTimeout(() => draw.current?.focus(box, sel ? 3 : 2.2), 60);
     return () => clearTimeout(t);
     // Chỉ chạy khi đổi vị trí, không chạy lại khi tick từng mục
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel, image, wide]);
+  }, [here, image, wide]);
 
   // Dòng BOM đang mở phải nằm ở phần màn hình không bị bảng che
   useEffect(() => {
@@ -258,93 +257,93 @@ export default function IsoViewer(p: Props) {
     [sheet, kind, pick, ask]
   );
 
-  const write = (id: string, change: (m: SpotMark) => SpotMark | null) => {
-    const base = marks ?? emptyMarks(pack.id, sheet.isoDrawing);
-    const d = deviceId();
-    const cur = liveMark(base[phase][id], sheet) ?? { c: {}, by: p.inspector, at: '' };
-    // Ghi đè kết quả của máy khác thì nhớ lại, để khi gộp hai gói biết đây là lần sửa có chủ ý
-    const seen = cur.at && cur.d !== d ? [...(cur.seen ?? []), `${cur.d ?? ''}|${cur.at}`].slice(-20) : cur.seen;
-    const next = change({ ...cur, by: p.inspector, at: new Date().toISOString(), rev: sheet.rev, d, seen });
-    const all = { ...base[phase] };
-    if (next && (Object.keys(next.c).length || next.note)) all[id] = next;
-    else delete all[id];
-    p.onMarks({ ...base, [phase]: all });
+  const pen = { packId: pack.id, sheet, phase, by: p.inspector };
+  const planIds = (id: string) => (plan.get(id) ?? []).map((i) => i.id);
+
+  /** Thứ phải tháo và chi tiết của nó trên hình là một: cái này đạt thì cái kia đạt theo */
+  const withMates = (next: IsoMarks, id: string): IsoMarks => {
+    const also = walk.singles.find((x) => x.spot.id === id)?.also ?? [];
+    const done = planIds(id).every((k) => ['OK', 'NA'].includes(next[phase][id]?.c[k] ?? ''));
+    let out = next;
+    for (const s of done ? also : []) if (status(s.id) === 'NONE') out = writeMark(out, pen, s.id, withVerdict(planIds(s.id), 'OK'));
+    return out;
   };
 
-  const setVerdict = (id: string, v: Verdict | null) => {
-    if (!spot) return;
-    write(spot.id, (m) => {
-      const c = { ...m.c };
-      if (v) c[id] = v;
-      else delete c[id];
-      return { ...m, c, bulk: false };
-    });
+  const onRow = (r: QuickRow, v: Verdict | null) => {
+    if (spot) p.onMarks(withMates(writeMark(marks, pen, spot.id, withVerdict(r.parts.map((x) => x.id), v)), spot.id));
   };
 
-  const step = (d: 1 | -1, pendingOnly = false) => {
-    if (!walk.length) return;
-    const at = walk.findIndex((s) => s.id === sel);
-    for (let k = 1; k <= walk.length; k++) {
-      const s = walk[(at + d * k + walk.length * 2) % walk.length];
+  /** Vị trí kế tiếp chưa kiểm, tính từ id trở đi rồi vòng lại đầu */
+  const nextLeft = (id: string | null, skip: string[] = []): string | null => {
+    const seq = seqFor(id);
+    const from = seq.findIndex((s) => s.id === id);
+    for (let k = 1; k <= seq.length; k++) {
+      const s = seq[(from + k + seq.length) % seq.length];
       const st = status(s.id);
-      if (!pendingOnly || (s.id !== sel && st !== 'DONE' && st !== 'NG')) {
-        pick(s.id);
-        return;
-      }
+      if (!skip.includes(s.id) && st !== 'DONE' && st !== 'NG') return s.id;
     }
-    setSel(null);
+    return null;
+  };
+
+  const step = (d: 1 | -1) => {
+    const seq = seqFor(sel);
+    if (!seq.length) return;
+    const from = seq.findIndex((s) => s.id === sel);
+    pick(seq[(from + d + seq.length) % seq.length].id);
   };
 
   const passRest = () => {
     if (!spot) return;
-    const items = plan.get(spot.id) ?? [];
-    if (items.some((i) => !markOf(spot.id)?.c[i.id]))
-      write(spot.id, (m) => ({ ...m, bulk: false, c: { ...Object.fromEntries(items.map((i) => [i.id, 'OK' as Verdict])), ...m.c } }));
-    step(1, true);
+    const ids = planIds(spot.id).filter((id) => !markOf(spot.id)?.c[id]);
+    if (ids.length) p.onMarks(withMates(writeMark(marks, pen, spot.id, withVerdict(ids, 'OK')), spot.id));
+    const next = nextLeft(spot.id, [spot.id]);
+    if (next) pick(next);
+    else closePanel();
   };
 
-  const passGroup = () => {
-    if (!kind) return;
-    const left = walk.filter((s) => status(s.id) === 'NONE');
-    if (!left.length) return;
-    if (!window.confirm(`Xác nhận ĐẠT cho ${left.length} ${KIND_LABEL[kind].toLowerCase()} chưa kiểm trên ISO này?\n\nBáo cáo sẽ ghi rõ là "xác nhận theo nhóm".`)) return;
-    const base = marks ?? emptyMarks(pack.id, sheet.isoDrawing);
-    const at = new Date().toISOString();
-    const add = Object.fromEntries(
-      left.map((s) => [s.id, { by: p.inspector, at, bulk: true, rev: sheet.rev, d: deviceId(), c: Object.fromEntries((plan.get(s.id) ?? []).map((i) => [i.id, 'OK' as Verdict])) }])
-    );
-    p.onMarks({ ...base, [phase]: { ...base[phase], ...add } });
+  /** Dấu đạt ở danh sách: một vị trí thì bấm lại là bỏ dấu; cả nhóm thì không đụng tới cái đã báo lỗi */
+  const tick = (list: IsoSpot[], bulk: boolean) => {
+    const all = list.every((s) => status(s.id) === 'DONE');
+    if (all && bulk && !window.confirm(`Bỏ dấu đạt của ${list.length} vị trí này?`)) return;
+    let next = marks;
+    for (const s of list) {
+      const st = status(s.id);
+      if (bulk && !all && (st === 'NG' || st === 'DONE')) continue;
+      const ids = planIds(s.id);
+      next = writeMark(next, pen, s.id, (m) => ({ ...withVerdict(ids, all ? null : 'OK')(m), bulk }));
+    }
+    if (next && next !== marks) p.onMarks(next);
+    if (!all && !bulk) setAt(nextLeft(list[0].id, list.map((s) => s.id)));
   };
 
-  const punch = () => {
-    if (!spot) return;
-    const items = plan.get(spot.id) ?? [];
-    const bad = items.filter((i) => markOf(spot.id)?.c[i.id] === 'NG');
-    const mats = materialLines(spot, sheet, ctx);
-    const rules = checksFor(spot, sheet, phase, ctx);
-    const wrong = bad.map((b) => {
-      const m = mats.find((x) => x.id === b.id);
-      if (m) return { what: `${m.letter} ${m.name} không đúng BOM`, need: `${m.letter}: ${m.row.desc} (${m.row.ns}")` };
-      const r = rules.find((x) => x.id === b.id);
-      return { what: `không đạt “${r?.text ?? b.clause}”`, need: [r?.expect, r?.ref].filter(Boolean).join(' – ') };
-    });
-    const clause = (bad[0] ?? items[0])?.clause;
-    p.onPunch({
-      isoDrawing: sheet.isoDrawing,
-      lineNo: sheet.lineNo,
-      tagNo: spot.tag ?? spot.title,
-      sourcePage: sheet.page,
-      discipline: spot.kind === 'JOINT' && !/^(SJ|FJ|FFJ)$/.test(spot.jointType ?? '') ? 'PIPING' : (DISCIPLINE[spot.kind] ?? 'PIPING'),
-      clauseId: clause ? `${phase === 'P02' ? 'P02A' : 'P05A'}-${clause}` : undefined,
-      title: `${spot.tag ?? spot.title}: ${wrong.map((w) => w.what).join('; ') || 'cần khắc phục'}`,
-      description: wrong.map((w) => w.need).filter(Boolean).map((t) => `Yêu cầu ${t}`).join('\n'),
-    });
+  /** Sai khác hồ sơ mức nặng thì phải bấm riêng, không gom vào “còn lại đạt hết” */
+  const alarmed = new Set(p.findings.filter((f) => f.iso === sheet.isoDrawing && f.level === 'ERROR' && f.spotId).map((f) => f.spotId!));
+  const mates = new Set(walk.singles.flatMap((x) => x.also.map((s) => s.id)));
+  const todo = sheet.spots.filter((s) => isKey(s) && ['NONE', 'PART'].includes(status(s.id)));
+  const isMust = (s: IsoSpot) => MUST_LOOK.includes(s.kind) || alarmed.has(s.id) || mates.has(s.id);
+  const rest = todo.filter((s) => !isMust(s));
+  const must = todo.filter((s) => isMust(s) && !mates.has(s.id));
+
+  const passAll = () => {
+    if (!rest.length) {
+      if (!must.length) return p.onNextIso();
+      setAt(must[0].id);
+      return pick(must[0].id);
+    }
+    if (!window.confirm(`Ghi ĐẠT cho ${rest.length} vị trí còn lại của ${isoKey(sheet.isoDrawing)}?${must.length ? `\n\nCòn ${must.length} chỗ phải bấm riêng: cờ đỏ, thứ phải tháo, chỗ sai khác hồ sơ.` : ''}\n\nBáo cáo sẽ ghi là "xác nhận theo nhóm".`)) return;
+    let next = marks;
+    for (const s of rest) next = writeMark(next, pen, s.id, (m) => ({ ...m, bulk: true, c: { ...Object.fromEntries(planIds(s.id).map((id) => [id, 'OK' as Verdict])), ...m.c } }));
+    if (next) p.onMarks(next);
+    setAt(must[0]?.id ?? null);
   };
+
+  const fail = (s: IsoSpot, r?: QuickRow) => p.onPunch(seedFor(s, sheet, phase, ctx, markOf(s.id), r));
+  const onFinding = (f: Finding) => (f.pair ? p.onCompare(f.pair) : f.otherPage ? p.onOpenPage(f.otherPage, spot?.tag) : undefined);
 
   const markers = useMemo<CanvasMarker[]>(
     () =>
       sheet.spots
-        .filter((s) => (kind ? s.kind === kind : isKey(s) || s.id === sel))
+        .filter((s) => (kind ? s.kind === kind || s.id === sel : isKey(s) || s.id === sel))
         .map((s) => ({ id: s.id, box: s.box, at: s.at, status: status(s.id), round: s.kind === 'JOINT' })),
     [sheet, kind, sel, status]
   );
@@ -378,13 +377,12 @@ export default function IsoViewer(p: Props) {
     return [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))];
   }, [sheet]);
 
-  const at = p.sheets.findIndex((s) => s.isoDrawing === sheet.isoDrawing);
+  const no = p.sheets.findIndex((s) => s.isoDrawing === sheet.isoDrawing);
   const prog = sheetProgress(sheet, phase, ctx, marks);
-  const finished = prog.done + prog.ng === prog.total;
   const kinds = [...KEY_KINDS, ...MORE].filter((k) => counts.has(k));
-  // Lúc chưa mở bảng: chừa hàng nút dưới đáy để không che bảng vật tư
-  const cover = open ? (wide ? 0 : snap === 'PEEK' ? PEEK_PX : HALF) : wide ? 72 : 132;
+  const cover = wide ? 0 : snap === 'PEEK' ? PEEK_PX : HALF;
   const closePanel = () => {
+    if (sel) setAt(sel);
     setSel(null);
     setBomPt(null);
     setInfo(null);
@@ -400,18 +398,21 @@ export default function IsoViewer(p: Props) {
       stale={mine?.[spot.id] && !markOf(spot.id) ? mine[spot.id] : undefined}
       status={status(spot.id)}
       hasPunch={p.punches.some((x) => x.status === 'OPEN' && x.isoDrawing === sheet.isoDrawing && x.tagNo === (spot.tag ?? spot.title))}
-      findings={findingsForSpot(p.findings, sheet, spot).filter((f) => f.group !== 'Loại vật tư')}
+      findings={findingsForSpot(p.findings, sheet, spot)}
       nearby={nearby.map((id) => byId.get(id)).filter((s): s is IsoSpot => Boolean(s))}
-      index={Math.max(0, walk.findIndex((s) => s.id === spot.id))}
-      count={walk.length}
+      index={Math.max(0, seqFor(spot.id).findIndex((s) => s.id === spot.id))}
+      count={seqFor(spot.id).length}
+      pair={p.pairs.find((x) => x.spot === spot.id)}
       supportPage={spot.tag ? (findSupport(ctx.supports, spot.tag)?.sourcePage ?? pack.supportPages?.[spot.tag]) : undefined}
       canMap3d={navigator.onLine}
-      onVerdict={setVerdict}
-      onNote={(note) => write(spot.id, (m) => ({ ...m, note }))}
+      onRow={onRow}
+      onFail={(r) => fail(spot, r)}
+      onNote={(note) => p.onMarks(writeMark(marks, pen, spot.id, (m) => ({ ...m, note })))}
       onPassRest={passRest}
-      onStep={(d) => step(d)}
+      onStep={step}
       onPick={(id) => pick(id, nearby)}
-      onPunch={punch}
+      onCompare={() => p.onCompare(p.pairs.find((x) => x.spot === spot.id)?.id)}
+      onFinding={onFinding}
       onOpenPage={p.onOpenPage}
       onMap3d={() =>
         p.onMap3d(
@@ -429,9 +430,6 @@ export default function IsoViewer(p: Props) {
         const f = spot.kind === 'FLANGE' ? flangeFacts(spot, sheet, ctx) : null;
         p.onScan({ iso: sheet.isoDrawing, spot: spot.id, label: spot.kind === 'FLANGE' ? `${isoKey(sheet.isoDrawing)} ${spot.tag ?? ''}` : (spot.tag ?? spot.title), bolt: f?.bolt && boltColour(f.bolt.desc) });
       }}
-      onLookup={() => {
-        ask((spot.box[0] + spot.box[2]) / 2, (spot.box[1] + spot.box[3]) / 2, 30).catch(() => false);
-      }}
       onStd={p.onStd}
       onClose={closePanel}
     />
@@ -439,7 +437,44 @@ export default function IsoViewer(p: Props) {
     <LookupPanel result={info.result} onLink={follow} onClose={closePanel} />
   ) : row ? (
     <BomPanel row={row} users={sheet.spots.filter((s) => s.refs.includes(row.pt))} onPick={pick} onClose={closePanel} />
-  ) : null;
+  ) : (
+    <QuickList
+      sheet={sheet}
+      phase={phase}
+      ctx={ctx}
+      kind={kind}
+      at={at}
+      statusOf={status}
+      print={markOf(PRINT)?.c[PRINT_OK]}
+      pairs={p.pairs}
+      findings={p.findings.filter((f) => f.iso === sheet.isoDrawing && f.group !== 'P&ID' && !(f.spotId && byId.has(f.spotId)))}
+      photos={p.photos.filter((x) => x.iso === sheet.isoDrawing && x.spotId === PRINT)}
+      left={rest.length}
+      must={must.length}
+      hasPrev={no > 0}
+      hasNext={no < p.sheets.length - 1}
+      onPrint={(v) => {
+        if (v === 'NG') return p.onPunch(seedForPrint(sheet));
+        const undo = markOf(PRINT)?.c[PRINT_OK] === 'OK';
+        p.onMarks(writeMark(marks, pen, PRINT, withVerdict([PRINT_OK], undo ? null : 'OK')));
+        // Bản in đúng rồi thì đưa ngay tới vị trí đầu tiên trên ống
+        if (!undo && !at) setAt(nextLeft(null));
+      }}
+      onOk={tick}
+      onNg={(s) => fail(s)}
+      onOpen={(id) => pick(id)}
+      onKind={(k) => {
+        setKind(k);
+        setAt(null);
+      }}
+      onCompare={p.onCompare}
+      onFinding={onFinding}
+      onRest={passAll}
+      onPhoto={(f) => p.onPhoto(sheet.isoDrawing, PRINT, f)}
+      onDeletePhoto={p.onDeletePhoto}
+      onIso={(d) => p.onGo(p.sheets[no + d].isoDrawing)}
+    />
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-900" data-testid="iso-viewer">
@@ -460,8 +495,8 @@ export default function IsoViewer(p: Props) {
         </div>
       </header>
 
-      {/* Đang mở bảng kiểm thì nhường chỗ cho bản vẽ */}
-      {(!open || (wide > 0 && tall)) && (
+      {/* Đang mở một vị trí thì nhường chỗ cho bản vẽ */}
+      {(wide ? tall : !open) && (
         <div className="flex gap-1.5 overflow-x-auto bg-white px-2 py-1.5" role="group" aria-label="Lọc loại vị trí">
           {kinds.map((k) => {
             const c = counts.get(k)!;
@@ -473,7 +508,11 @@ export default function IsoViewer(p: Props) {
                 aria-pressed={on}
                 onClick={() => {
                   setKind(on ? null : k);
-                  closePanel();
+                  setAt(null);
+                  setSel(null);
+                  setBomPt(null);
+                  setInfo(null);
+                  setSnap((v) => (v === 'PEEK' ? 'HALF' : v));
                 }}
                 className={`h-11 shrink-0 rounded-lg border px-3 text-sm font-bold tabular-nums ${on ? 'border-sky-900 bg-sky-900 text-white' : c.ng ? 'border-red-700 text-red-800' : c.done === c.n ? 'border-emerald-700 text-emerald-800' : 'border-slate-300 text-slate-800'}`}
               >
@@ -490,11 +529,11 @@ export default function IsoViewer(p: Props) {
             ref={draw}
             image={image}
             markers={markers}
-            selectedId={sel}
+            selectedId={here}
             highlight={highlight}
             fitBox={fitBox}
             insetBottom={cover}
-            insetRight={open ? wide : 0}
+            insetRight={wide}
             hideMarkers={clean}
             onTap={tap}
             label={`Bản vẽ ISO ${sheet.isoDrawing}. Chạm vào mối bích, mối nối, van, support hoặc dòng BOM để mở bảng kiểm.`}
@@ -505,10 +544,10 @@ export default function IsoViewer(p: Props) {
           </p>
         )}
 
-        {image && !(open && !wide && snap === 'FULL') && (
+        {image && (wide > 0 || snap !== 'FULL') && (
           <div
             className="absolute flex gap-2"
-            style={{ right: (open ? wide : 0) + 8, bottom: open && !wide ? `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` : 'calc(76px + env(safe-area-inset-bottom))' }}
+            style={{ right: wide + 8, bottom: wide ? 'calc(10px + env(safe-area-inset-bottom))' : `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` }}
           >
             {tools && (
               <>
@@ -544,37 +583,15 @@ export default function IsoViewer(p: Props) {
           </div>
         )}
 
-        {!open && (
-          <div className="absolute inset-x-0 bottom-0 space-y-2 px-2 pb-[max(8px,env(safe-area-inset-bottom))]" style={{ right: 0 }}>
-            {kind && isKey({ kind } as IsoSpot) && walk.some((s) => status(s.id) === 'NONE') && (
-              <button type="button" onClick={passGroup} className="h-12 rounded-xl border-2 border-emerald-700 bg-white px-4 text-sm font-bold text-emerald-800 shadow-lg">
-                Đạt cả nhóm {KIND_LABEL[kind].toLowerCase()}
-              </button>
-            )}
-            <div className="flex gap-2">
-              <button type="button" disabled={at <= 0} onClick={() => p.onGo(p.sheets[at - 1].isoDrawing)} aria-label="ISO trước" className="flex h-14 w-13 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white shadow-lg disabled:text-slate-400">
-                <ChevronLeft className="h-6 w-6" />
-              </button>
-              <button type="button" onClick={() => (finished && !kind ? p.onNextIso() : step(1, true))} className="h-14 min-w-0 flex-1 rounded-xl bg-sky-900 px-3 text-base leading-tight font-bold text-white shadow-lg">
-                {kind ? `Kiểm ${KIND_LABEL[kind].toLowerCase()} chưa xong` : finished ? 'Sang ISO chưa xong' : `Kiểm tiếp (còn ${prog.total - prog.done - prog.ng})`}
-              </button>
-              <button type="button" disabled={at >= p.sheets.length - 1} onClick={() => p.onGo(p.sheets[at + 1].isoDrawing)} aria-label="ISO sau" className="flex h-14 w-13 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white shadow-lg disabled:text-slate-400">
-                <ChevronRight className="h-6 w-6" />
-              </button>
-            </div>
+        {wide ? (
+          <div style={{ width: wide }} className="absolute inset-y-0 right-0 z-10 bg-white pt-2 shadow-xl">
+            {panel}
           </div>
+        ) : (
+          <BottomSheet snap={snap} onSnap={setSnap} onClose={() => (open ? closePanel() : setSnap('PEEK'))}>
+            {panel}
+          </BottomSheet>
         )}
-
-        {open &&
-          (wide ? (
-            <div style={{ width: wide }} className="absolute inset-y-0 right-0 z-10 bg-white pt-2 shadow-xl">
-              {panel}
-            </div>
-          ) : (
-            <BottomSheet snap={snap} onSnap={setSnap} onClose={closePanel}>
-              {panel}
-            </BottomSheet>
-          ))}
       </div>
     </div>
   );

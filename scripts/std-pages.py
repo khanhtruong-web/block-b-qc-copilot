@@ -2,12 +2,16 @@
 """Dựng ảnh từng trang của tài liệu chuẩn PQPOC rồi mã hoá, để app mở được bản vẽ mà link công khai không lộ tài liệu.
 
   STD_CODE=XXXX-XXXX-XXXX-XXXX python3 scripts/std-pages.py sup-N01=00003-00.pdf pms-N01=00002-00.pdf
-  STD_CODE=XXXX-XXXX-XXXX-XXXX python3 scripts/std-pages.py pms-N01/data-1=pms.json   # số liệu bóc sẵn, số cuối là BUILTIN.v trong src/lib/db.ts
+  STD_CODE=XXXX-XXXX-XXXX-XXXX python3 scripts/std-pages.py pms-N01/data-1=pms.json   # số liệu bóc sẵn, số cuối là BUILTIN.v trong src/lib/std-builtin.ts
+  STD_CODE=XXXX-XXXX-XXXX-XXXX python3 scripts/std-pages.py open=notes.txt             # cho máy có gói test tự mở
 
-Mã đội (STD_CODE) KHÔNG được ghi vào repo. Đổi mã hoặc đổi Rev thì dùng tên thư mục mới và sửa DIR trong src/lib/std-pages.ts.
+notes.txt: mỗi dòng một câu GENERAL NOTES chép đúng từ tờ ISO của dự án, dài từ 50 chữ và số. App gặp câu nào trong gói test
+người dùng nạp thì dùng câu đó mở khoá, nên không ai phải gõ mã.
+
+Khoá (STD_CODE) và notes.txt KHÔNG được ghi vào repo. Đổi mã hoặc đổi Rev thì dùng tên thư mục mới và sửa DIR trong src/lib/std-pages.ts.
 Cần: pip install pymupdf pillow cryptography
 """
-import io, os, sys
+import base64, hashlib, io, json, os, sys
 from multiprocessing import Pool
 import pymupdf
 from PIL import Image, ImageChops
@@ -46,10 +50,28 @@ def lock(k: bytes, where: str, data: bytes) -> int:
     return len(out)
 
 
+def doors(path: str) -> None:
+    """open.json: khoá chính, khoá lại bằng từng câu GENERAL NOTES. Phải khớp openWith trong src/lib/std-pages.ts"""
+    code, salt, out = os.environ['STD_CODE'].encode(), 'block-b-qc/open/v1', []
+    for line in open(path, encoding='utf8'):
+        note = ''.join(c for c in line.upper() if c.isascii() and c.isalnum())
+        if len(note) < 50:
+            continue
+        iv = os.urandom(12)
+        k = PBKDF2HMAC(SHA256(), 32, salt.encode(), ROUNDS).derive(note.encode())
+        out.append({'h': hashlib.sha256(f'{salt}/{note}'.encode()).hexdigest()[:8], 'b': base64.b64encode(iv + AESGCM(k).encrypt(iv, code, None)).decode()})
+    with open(os.path.join(OUT, 'open.json'), 'w') as f:
+        json.dump({'k': out}, f)
+    print('open.json', len(out), 'câu')
+
+
 if __name__ == '__main__':
     k = key()
     for arg in sys.argv[1:]:
         name, pdf = arg.split('=', 1)
+        if name == 'open':
+            doors(pdf)
+            continue
         if '/' in name:
             print(name, lock(k, name, open(pdf, 'rb').read()) // 1000, 'KB')
             continue

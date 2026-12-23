@@ -30,11 +30,14 @@ function Shot({ photo, onOpen }: { photo: PhotoInfo; onOpen: (url: string) => vo
 }
 
 /** Ảnh hiện trường gắn vào vị trí đang mở */
-export default function PhotoStrip({ photos, onPhoto, onDelete }: { photos: PhotoInfo[]; onPhoto: (f: File) => void; onDelete: (id: string) => void }) {
+export default function PhotoStrip({ title = 'Ảnh hiện trường', photos, onPhoto, onDelete }: { title?: string; photos: PhotoInfo[]; onPhoto: (f: File) => void; onDelete: (id: string) => void }) {
   const [open, setOpen] = useState<{ photo: PhotoInfo; url: string } | null>(null);
   return (
     <section className="mt-3">
-      <h3 className="text-sm font-bold text-slate-950">Ảnh hiện trường{photos.length ? ` (${photos.length})` : ''}</h3>
+      <h3 className="text-sm font-bold text-slate-950">
+        {title}
+        {photos.length ? ` (${photos.length})` : ''}
+      </h3>
       <div className="mt-1 flex gap-2 overflow-x-auto pb-1">
         <label className="relative flex h-16 w-24 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-500 text-xs font-bold text-slate-800">
           <ImagePlus className="h-5 w-5" /> Chụp ảnh
@@ -56,7 +59,7 @@ export default function PhotoStrip({ photos, onPhoto, onDelete }: { photos: Phot
         ))}
       </div>
       {open && (
-        <div className="fixed inset-0 z-[80] flex flex-col bg-slate-950 text-white" role="dialog" aria-modal="true" aria-label="Ảnh hiện trường">
+        <div className="fixed inset-0 z-[80] flex flex-col bg-slate-950 text-white" role="dialog" aria-modal="true" aria-label={title}>
           <div className="flex items-center pl-3">
             <p className="min-w-0 flex-1 truncate text-sm">
               {open.photo.by || 'Chưa ghi tên'} · {new Date(open.photo.at).toLocaleString('vi-VN')}
@@ -78,7 +81,7 @@ export default function PhotoStrip({ photos, onPhoto, onDelete }: { photos: Phot
             </button>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={open.url} alt="Ảnh hiện trường" className="min-h-0 flex-1 object-contain" />
+          <img src={open.url} alt={title} className="min-h-0 flex-1 object-contain" />
           {open.photo.text && <p className="p-3 text-sm break-words">{open.photo.text}</p>}
         </div>
       )}

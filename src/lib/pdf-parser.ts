@@ -1,3 +1,4 @@
+import { pidTitle } from '@/lib/pid-title';
 import { IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
 import { parseLineList } from '@/lib/line-list';
 import { PARSER_VERSION, PageTokens, packTokens } from '@/lib/page-text';
@@ -404,13 +405,17 @@ function pidValveTypes(pt: PageText): NonNullable<PidSummary['valveTypes']> {
   return out;
 }
 
+/** Số P&ID của chính trang này: khung tên trước, không có thì số in to nhất */
+const pidNoOf = (pt: PageText): string => pidTitle(pt.toks)?.pidNo ?? pt.toks.filter((k) => /^PQ-[A-Z0-9]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}$/.test(k.s)).sort((a, b) => b.h - a.h)[0]?.s ?? '';
+
 function parsePidPages(pages: { pt: PageText; text: string; lines: string[] }[]): PidSummary[] {
   return pages.map(({ pt, text, lines }) => {
     const t = norm(text);
-    const pidRe = /^PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}$/;
-    // Số bản vẽ của chính tờ này là số in to nhất, các số còn lại là bản vẽ nối tiếp
+    const head = pidTitle(pt.toks);
+    const pidRe = /^PQ-[A-Z0-9]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}$/;
+    // Không đọc được khung tên thì lấy số in to nhất, các số còn lại là bản vẽ nối tiếp
     const own = pt.toks.filter((k) => pidRe.test(k.s)).sort((a, b) => b.h - a.h)[0];
-    const mPid = own ? [own.s] : t.match(/PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}/);
+    const mPid = own ? [own.s] : t.match(/PQ-[A-Z0-9]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}/);
     const mRev = t.match(/\b(N\d{2}|L\d{2}|K\d{2}|J\d{2})\s+\d{2}-[A-Z]{3}-\d{2}\s+ISSUED/);
     const redMarkupHints: string[] = [];
     for (const ln of lines) {
@@ -422,9 +427,10 @@ function parsePidPages(pages: { pt: PageText; text: string; lines: string[] }[])
     const mTitle = t.match(/PIPING AND INSTRUMENTATION DIAGRAM\s+(.*?)\s+(?:PQ-|NTS)/);
     const uniq = (re: RegExp) => Array.from(new Set((t.match(re) || []).map((x) => x.replace(/\s+/g, '-'))));
     return {
-      pidNo: mPid ? mPid[0] : `PID-Page-${pt.page}`,
-      rev: mRev ? mRev[1] : '',
-      title: mTitle ? mTitle[1].slice(0, 80) : 'P&ID',
+      pidNo: head?.pidNo ?? (mPid ? mPid[0] : `PID-Page-${pt.page}`),
+      rev: head?.rev || (mRev ? mRev[1] : ''),
+      title: head?.title || (mTitle ? mTitle[1].slice(0, 80) : 'P&ID'),
+      ...(head ? { titled: true } : {}),
       sourcePage: pt.page,
       mocRefs: uniq(/PRO-MOC-\d{3}/g),
       lockingValves: pidValveStates(pt),
@@ -690,9 +696,7 @@ export async function parsePages(
     if (cat === 'SUPPORT_SPS' || cat === 'SUPPORT_STD')
       for (const tag of rawText.match(/XP[A-Z0-9]{2,5}-(?:STD|SPS|ANC)-\d+(?:[.-]\d+)?/g) || []) supportPages[tag] ??= i;
 
-    const mPid = pt.toks
-      .filter((k) => /^PQ-[A-Z]{4}-[A-Z]{3}-PID-[A-Z]{3}-\d{5}-\d{2}$/.test(k.s))
-      .sort((a, b) => b.h - a.h)[0]?.s;
+    const mPid = cat === 'PID' ? pidNoOf(pt) : '';
     const mSps = rawText.match(/XP[A-Z0-9]{2,5}-SPS-\d+(?:\.\d+)?/)?.[0];
     const mLine = rawText.match(/PP[A-Z0-9]+-[A-Z]+-(?:\d+\s+)?(?:\d+\/\d+|\d+)"-[A-Z]+-\d+-[A-Z0-9]+(?:-[A-Z]{1,3})?(?:\.\d+)?/)?.[0];
 

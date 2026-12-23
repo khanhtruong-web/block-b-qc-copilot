@@ -2,9 +2,11 @@
  * Dựng sẵn ảnh bản vẽ để ra công trường mở tức thì, không cần PDF và không cần mạng.
  * Chạy nền từng trang một; trang inspector đang mở luôn được ưu tiên.
  */
-import { PageImage, getImage, getPdf, listImagePages, saveImage, saveSheets, stdPack } from '@/lib/db';
+import { PageImage, getImage, getPdf, getPidMaps, getText, listImagePages, saveImage, savePidMaps, saveSheets, stdPack } from '@/lib/db';
 import { IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
-import { readPageText, renderPage, sessionFor } from '@/lib/pdf-session';
+import { unpack } from '@/lib/page-text';
+import { readPageText, renderPage, sessionFor, tracePid } from '@/lib/pdf-session';
+import { PID_MAP_V, PidMap, buildPidMap } from '@/lib/pid-map';
 import { hostedPage } from '@/lib/std-pages';
 import { TestPackData } from '@/types/qc';
 
@@ -22,33 +24,72 @@ export function settled(): Promise<unknown> {
   return chain;
 }
 
+export type PageKind = 'ISO' | 'PID' | 'OTHER';
+
 export interface BuiltPage {
   image: PageImage;
   sheet: IsoSheet | null;
+  map?: PidMap;
 }
 
-async function build(packId: string, page: number, isIso: boolean): Promise<BuiltPage | null> {
+export const kindOf = (pack: TestPackData, page: number): PageKind => {
+  const c = pack.pageIndex.find((p) => p.pageNumber === page)?.category;
+  return c === 'ISO' || c === 'PID' ? c : 'OTHER';
+};
+
+async function build(packId: string, page: number, kind: PageKind): Promise<BuiltPage | null> {
   const doc = await sessionFor(packId, () => getPdf(packId));
   if (!doc) return null;
   const p = await doc.getPage(page);
-  const text = isIso ? await readPageText(p) : null;
-  const r = await renderPage(p, { trace: isIso });
+  const text = kind === 'OTHER' ? null : await readPageText(p);
+  const r = await renderPage(p, { trace: kind === 'OTHER' ? undefined : kind });
   const image: PageImage = { packId, page, w: r.w, h: r.h, blob: r.blob };
-  const sheet = text ? buildIsoSheet({ page, w: text.w, h: text.h, toks: text.toks, segs: r.segs }) : null;
+  const sheet = text && kind === 'ISO' ? buildIsoSheet({ page, w: text.w, h: text.h, toks: text.toks, segs: r.segs }) : null;
+  const map = text && kind === 'PID' ? buildPidMap({ page, w: text.w, h: text.h, toks: text.toks, lines: r.lines }) : undefined;
   await saveImage(image);
   if (sheet) await saveSheets(packId, [sheet]);
-  return { image, sheet };
+  if (map) await savePidMaps(packId, [map]);
+  return { image, sheet, map };
+}
+
+/**
+ * Bản đồ P&ID của gói: tờ nào chưa có, hoặc do bản app cũ đọc, thì đọc lại.
+ * Còn PDF thì lần theo nét vẽ nên biết van, vent, drain nằm trên line nào; hết PDF thì chỉ đọc được chữ.
+ */
+export async function ensurePidMaps(pack: TestPackData, hasPdf: boolean, signal: AbortSignal, onMap: (m: PidMap) => void): Promise<void> {
+  const have = new Map((await getPidMaps(pack.id)).filter((m) => m.v === PID_MAP_V).map((m) => [m.page, m]));
+  for (const { sourcePage: page } of pack.pids) {
+    const old = have.get(page);
+    if (old && (old.traced || !hasPdf)) continue;
+    while (urgent > 0 && !signal.aborted) await new Promise((r) => setTimeout(r, 120));
+    if (signal.aborted) return;
+    const map = await exclusive(async () => {
+      if (signal.aborted) return null;
+      const doc = hasPdf ? await sessionFor(pack.id, () => getPdf(pack.id)) : null;
+      if (doc) {
+        const p = await doc.getPage(page);
+        const t = await readPageText(p);
+        return buildPidMap({ page, w: t.w, h: t.h, toks: t.toks, lines: await tracePid(p) });
+      }
+      const t = await getText(pack.id, page);
+      return t && buildPidMap({ page, w: t.w, h: t.h, toks: unpack(t) });
+    });
+    if (!map || signal.aborted) continue;
+    await savePidMaps(pack.id, [map]);
+    onMap(map);
+    await new Promise((r) => setTimeout(r, 30));
+  }
 }
 
 /** Lấy ảnh một trang; chưa có thì dựng ngay, chen trước hàng đợi nền */
-export async function ensurePage(packId: string, page: number, isIso: boolean): Promise<BuiltPage | null> {
+export async function ensurePage(packId: string, page: number, kind: PageKind): Promise<BuiltPage | null> {
   const cached = await getImage(packId, page);
   if (cached) return { image: cached, sheet: null };
   urgent++;
   try {
     return await exclusive(async () => {
       const again = await getImage(packId, page);
-      return again ? { image: again, sheet: null } : build(packId, page, isIso);
+      return again ? { image: again, sheet: null } : build(packId, page, kind);
     });
   } finally {
     urgent--;
@@ -57,26 +98,27 @@ export async function ensurePage(packId: string, page: number, isIso: boolean): 
 
 /**
  * Một trang của tài liệu chuẩn: ảnh đã lưu, rồi PDF người dùng nạp, rồi ảnh trên máy chủ.
- * null: máy không có PDF và cũng chưa có mã đội.
+ * null: máy không có PDF và cũng chưa nạp gói nào của dự án.
  */
 export async function ensureStdPage(doc: 'SUP' | 'PMS', page: number, hosted: boolean): Promise<PageImage | null> {
-  const local = await ensurePage(stdPack(doc), page, false);
+  const local = await ensurePage(stdPack(doc), page, 'OTHER');
   return local?.image ?? (hosted ? hostedPage(doc, page) : null);
 }
 
-export function pagesToPrepare(pack: TestPackData): { page: number; iso: boolean }[] {
+/** P&ID làm trước vì mọi tờ ISO đều cần để so; ISO đang mở vẫn được chen lên đầu */
+export function pagesToPrepare(pack: TestPackData): { page: number; kind: PageKind }[] {
   const by = (cats: string[]) => pack.pageIndex.filter((p) => cats.includes(p.category));
   return [
-    ...by(['ISO']).map((p) => ({ page: p.pageNumber, iso: true })),
-    ...by(['PID']).map((p) => ({ page: p.pageNumber, iso: false })),
-    ...by(['SUPPORT_SPS', 'SUPPORT_STD', 'P05_A_BOLT']).map((p) => ({ page: p.pageNumber, iso: false })),
+    ...by(['PID']).map((p) => ({ page: p.pageNumber, kind: 'PID' as const })),
+    ...by(['ISO']).map((p) => ({ page: p.pageNumber, kind: 'ISO' as const })),
+    ...by(['SUPPORT_SPS', 'SUPPORT_STD', 'P05_A_BOLT']).map((p) => ({ page: p.pageNumber, kind: 'OTHER' as const })),
   ];
 }
 
 export async function preparePack(
   pack: TestPackData,
   signal: AbortSignal,
-  onStep: (done: number, total: number, sheet: IsoSheet | null) => void
+  onStep: (done: number, total: number, made: BuiltPage | null) => void
 ): Promise<void> {
   const all = pagesToPrepare(pack);
   const have = new Set(await listImagePages(pack.id));
@@ -88,11 +130,11 @@ export async function preparePack(
     if (signal.aborted) return;
     const r = await exclusive(async () => {
       if (signal.aborted) return null;
-      return (await getImage(pack.id, t.page)) ? null : build(pack.id, t.page, t.iso);
+      return (await getImage(pack.id, t.page)) ? null : build(pack.id, t.page, t.kind);
     });
     if (signal.aborted) return;
     done++;
-    onStep(done, all.length, r?.sheet ?? null);
+    onStep(done, all.length, r);
     // Nhường luồng chính cho thao tác chạm
     await new Promise((r2) => setTimeout(r2, 30));
   }

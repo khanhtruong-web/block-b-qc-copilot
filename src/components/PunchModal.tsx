@@ -2,17 +2,20 @@
 
 import { Camera, Image as ImageIcon, X } from 'lucide-react';
 import { useState } from 'react';
-import type { PunchSeed } from '@/components/iso/IsoViewer';
 import { isoKey } from '@/lib/iso-checks';
 import { deviceId } from '@/lib/db';
 import { shrink, toDataUrl } from '@/lib/photo';
+import { PunchSeed, punchText } from '@/lib/punch-seed';
 import { PunchItem, TestPackData } from '@/types/qc';
 
 interface Props {
   pack: TestPackData;
   inspector: string;
   seed: PunchSeed;
-  onSave: (p: PunchItem) => void;
+  /** wrong: mã các chỗ sai đã chọn, để đánh dấu lỗi vào vị trí trên ISO */
+  onSave: (p: PunchItem, wrong: string[]) => void;
+  /** chỉ đánh dấu lỗi, lập punch sau */
+  onMark?: (wrong: string[]) => void;
   onClose: () => void;
 }
 
@@ -41,10 +44,18 @@ const CAT_HELP: Record<'A' | 'B' | 'C', string> = {
 
 const field = 'mt-1 h-12 w-full rounded-lg border border-slate-400 bg-white px-3 text-base font-normal';
 
-export default function PunchModal({ pack, inspector, seed, onSave, onClose }: Props) {
+export default function PunchModal({ pack, inspector, seed, onSave, onMark, onClose }: Props) {
   const [cat, setCat] = useState<'A' | 'B' | 'C'>('A');
   const [photo, setPhoto] = useState<string>();
   const [error, setError] = useState('');
+  const [picked, setPicked] = useState<string[]>(seed.picked ?? []);
+  const auto = punchText(seed, picked);
+  // Câu tự ghép đổi theo chỗ chọn, cho tới khi người kiểm tự sửa chữ
+  const [title, setTitle] = useState<string | null>(null);
+  const [need, setNeed] = useState<string | null>(null);
+  const parts = seed.title === undefined ? (seed.parts ?? []) : [];
+  /** đã bấm lỗi mà chưa chọn chỗ nào thì tính cho mục đầu, để vị trí không bị ghi là chưa kiểm */
+  const wrong = () => (picked.length ? picked : (seed.parts ?? []).slice(0, 1).map((x) => x.id));
 
   const take = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -80,7 +91,7 @@ export default function PunchModal({ pack, inspector, seed, onSave, onClose }: P
       status: 'OPEN',
       createdBy: inspector,
       createdAt: new Date().toISOString(),
-    });
+    }, wrong());
   };
 
   return (
@@ -95,9 +106,24 @@ export default function PunchModal({ pack, inspector, seed, onSave, onClose }: P
           </button>
         </div>
         <div className="space-y-3 px-4 py-3 text-sm font-bold">
+          {parts.length > 1 && (
+            <fieldset>
+              <legend>{seed.tagNo} sai ở đâu?</legend>
+              <div className="mt-1 flex flex-wrap gap-2" data-testid="fault-chips">
+                {parts.map((x) => {
+                  const on = picked.includes(x.id);
+                  return (
+                    <button key={x.id} type="button" aria-pressed={on} onClick={() => setPicked((all) => (on ? all.filter((i) => i !== x.id) : [...all, x.id]))} className={`min-h-12 rounded-lg border-2 px-3 py-1 text-base font-bold ${on ? 'border-red-700 bg-red-700 text-white' : 'border-slate-400 bg-white text-slate-900'}`}>
+                      {x.chip}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
           <label className="block">
-            Sai gì
-            <textarea name="title" required rows={2} defaultValue={seed.title} className="mt-1 w-full rounded-lg border border-slate-400 p-3 text-base font-normal" />
+            Nội dung punch
+            <textarea name="title" required rows={2} value={title ?? auto.title} onChange={(e) => setTitle(e.target.value)} placeholder="Chọn chỗ sai ở trên, hoặc tự gõ" className="mt-1 w-full rounded-lg border border-slate-400 p-3 text-base font-normal" />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label className="relative flex h-13 cursor-pointer items-center justify-center gap-2 rounded-lg bg-sky-900 text-white">
@@ -134,7 +160,7 @@ export default function PunchModal({ pack, inspector, seed, onSave, onClose }: P
           </fieldset>
           <label className="block">
             Yêu cầu nhà thầu làm gì
-            <textarea name="description" rows={3} defaultValue={seed.description} className="mt-1 w-full rounded-lg border border-slate-400 p-3 text-base font-normal" />
+            <textarea name="description" rows={3} value={need ?? auto.description} onChange={(e) => setNeed(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-400 p-3 text-base font-normal" />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
@@ -164,8 +190,15 @@ export default function PunchModal({ pack, inspector, seed, onSave, onClose }: P
             </select>
           </label>
         </div>
-        <div className="sticky bottom-0 border-t border-slate-200 bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-          <button type="submit" className="h-14 w-full rounded-lg bg-red-700 text-base font-bold text-white">
+        <div className="sticky bottom-0 flex gap-2 border-t border-slate-200 bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+          {onMark && seed.spotId && (
+            <button type="button" onClick={() => onMark(wrong())} className="h-14 shrink-0 rounded-lg border-2 border-red-700 px-3 text-sm leading-tight font-bold text-red-800">
+              Chỉ đánh
+              <br />
+              dấu lỗi
+            </button>
+          )}
+          <button type="submit" className="h-14 min-w-0 flex-1 rounded-lg bg-red-700 text-base font-bold text-white">
             Lưu punch
           </button>
         </div>

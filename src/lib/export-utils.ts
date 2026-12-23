@@ -8,8 +8,10 @@ import { KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey
 import { toDataUrl } from '@/lib/photo';
 import { specGroups } from '@/lib/spec-check';
 import { familyOf } from '@/lib/support-standard';
+import { PRINT, PRINT_OK } from '@/lib/walk';
+import type { PidCompare, PairState } from '@/lib/pid-compare';
 import { IsoSheet } from '@/lib/iso-parser';
-import { ClauseEvidence, clauseEvidence, liveMark, planOf, sheetProgress, statusOf } from '@/lib/progress';
+import { ClauseEvidence, clauseEvidence, isKey, liveMark, planOf, sheetProgress, statusOf } from '@/lib/progress';
 import { AppSettings, CheckItemState, PunchItem, TestPackData } from '@/types/qc';
 
 export interface ReportData {
@@ -22,14 +24,17 @@ export interface ReportData {
   findings: Finding[];
   settings: AppSettings;
   photos: PhotoInfo[];
+  cmp?: PidCompare | null;
 }
 
+const PAIR: Record<PairState, string> = { OK: 'Khớp', DIFF: 'Khác nhau', ISO: 'Thiếu trên P&ID', PID: 'Thiếu trên ISO', NOTE: 'Cần xem' };
 const VERDICT: Record<Verdict, string> = { OK: 'OK', NG: 'NOT OK', NA: 'N/A' };
 const WORD = { DONE: 'OK', NG: 'NOT OK', PART: 'Kiểm dở', NONE: '' } as const;
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('vi-VN') : '');
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function spotName(d: ReportData, iso: string, id: string): string {
+  if (id === PRINT) return 'Bản in đã ký';
   const s = d.sheets.find((x) => x.isoDrawing === iso)?.spots.find((x) => x.id === id);
   return s ? (s.tag ?? s.title) : id;
 }
@@ -111,6 +116,9 @@ export async function exportExcel(d: ReportData): Promise<void> {
     const rows: Record<string, unknown>[] = [];
     for (const sh of d.sheets) {
       const m = d.marks[sh.isoDrawing]?.[phase] ?? {};
+      const seen = m[PRINT];
+      if (seen?.c[PRINT_OK])
+        rows.push({ ISO: isoKey(sh.isoDrawing), 'Rev ISO': sh.rev, 'Rev lúc kiểm': seen.rev ?? sh.rev, 'Còn hiệu lực': liveMark(seen, sh) ? 'Có' : 'Không, ISO đã đổi Rev', Type: 'Bản in', Tag: `Rev ${seen.rev ?? sh.rev}`, Clause: '1.01', Check: 'Bản in của nhà thầu đúng Rev', Requirement: '', Result: VERDICT[seen.c[PRINT_OK]], Method: 'Từng vị trí', Note: seen.note ?? '', By: seen.by, At: when(seen.at) });
       for (const s of sh.spots) {
         const mk = m[s.id];
         if (!mk) continue;
@@ -194,6 +202,25 @@ export async function exportExcel(d: ReportData): Promise<void> {
     [11, 26, 9, 40, 18, 18]
   );
 
+  if (d.cmp?.bySheet.size)
+    add(
+      'ISO vs PID',
+      [...[...d.cmp.bySheet].flatMap(([, list]) => list), ...d.cmp.extra.filter((x) => !x.iso)]
+        .sort((a, b) => Number(a.state === 'OK') - Number(b.state === 'OK'))
+        .map((x) => ({
+          ISO: x.iso ? isoKey(x.iso) : '',
+          'P&ID': d.pack.pids.find((q) => q.sourcePage === x.page)?.pidNo ?? '',
+          Group: x.group,
+          Item: x.name,
+          Result: PAIR[x.state],
+          'ISO ghi': x.isoText,
+          'P&ID ghi': x.pidText,
+          Note: x.why ?? '',
+          'Punch đề xuất': x.punch?.title ?? '',
+        })),
+      [11, 32, 20, 30, 17, 34, 34, 50, 70]
+    );
+
   add(
     'Doc findings',
     d.findings.map((f, i) => ({ No: i + 1, Level: f.level === 'ERROR' ? 'Khác nhau' : 'Cần xác nhận', Group: f.group, Title: f.title, Detail: f.detail, Clause: f.clause, 'PDF page': [f.page, f.otherPage].filter(Boolean).join(', ') })),
@@ -241,8 +268,9 @@ export function reportHtml(d: ReportData, phase: Phase, shots: { url: string; na
   const isoRows = d.sheets
     .map((s) => {
       const p = sheetProgress(s, phase, d.ctx, d.marks[s.isoDrawing]);
-      const bulk = Object.values(d.marks[s.isoDrawing]?.[phase] ?? {}).filter((m) => m.bulk && liveMark(m, s)).length;
-      return `<tr><td class="nw">${esc(isoKey(s.isoDrawing))}</td><td>${esc(s.rev)}</td><td class="nw">${esc(s.lineNo)}</td><td class="c">${p.done}/${p.total}</td><td class="c">${p.ng || ''}</td><td class="c">${bulk || ''}</td></tr>`;
+      const bulk = s.spots.filter((x) => isKey(x) && liveMark(d.marks[s.isoDrawing]?.[phase]?.[x.id], s)?.bulk).length;
+      const print = liveMark(d.marks[s.isoDrawing]?.[phase]?.[PRINT], s)?.c[PRINT_OK];
+      return `<tr><td class="nw">${esc(isoKey(s.isoDrawing))}</td><td>${esc(s.rev)}</td><td>${print ? (print === 'NG' ? 'Sai Rev' : 'Đúng Rev') : ''}</td><td class="nw">${esc(s.lineNo)}</td><td class="c">${p.done}/${p.total}</td><td class="c">${p.ng || ''}</td><td class="c">${bulk || ''}</td></tr>`;
     })
     .join('');
   const punches = d.punches.filter((p) => !p.clauseId || p.clauseId.startsWith(phase === 'P02' ? 'P02A' : 'P05A'));
@@ -263,7 +291,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid 
 <table class="sig"><tr><th></th><th>Completed by</th><th>Verified / Approved by</th><th>Witnessed / Reviewed by</th></tr>
 <tr><th>Company</th><td>MPC</td><td></td><td>${esc(d.settings.companyName)}</td></tr><tr><th>Name</th><td></td><td></td><td>${esc(d.settings.inspectorName)}</td></tr><tr class="sig"><th>Signature</th><td></td><td></td><td></td></tr><tr><th>Date</th><td></td><td></td><td></td></tr></table>
 ${punches.length ? `<h2>Punch list (${punches.length})</h2><table><thead><tr><th>PL no.</th><th>Cat</th><th>ISO / Tag</th><th>Nội dung</th><th>Status</th></tr></thead><tbody>${punches.map((p) => `<tr><td>${esc(p.id)}</td><td class="c">${p.category}</td><td>${esc([p.isoDrawing && isoKey(p.isoDrawing), p.tagNo].filter(Boolean).join(' '))}</td><td>${esc(p.title)}. ${esc(p.description)}${p.photoDataUrl ? `<br><img src="${esc(p.photoDataUrl)}" alt="" style="max-width:260px;max-height:200px;margin-top:4px">` : ''}</td><td>${p.status}</td></tr>`).join('')}</tbody></table>` : ''}
-<h2>Kết quả đối chiếu theo ISO</h2><table><thead><tr><th>ISO</th><th>Rev</th><th>Line</th><th class="c">Đạt</th><th class="c">Lỗi</th><th class="c">Xác nhận theo nhóm</th></tr></thead><tbody>${isoRows}</tbody></table>
+<h2>Kết quả đối chiếu theo ISO</h2><table><thead><tr><th>ISO</th><th>Rev</th><th>Bản in</th><th>Line</th><th class="c">Đạt</th><th class="c">Lỗi</th><th class="c">Xác nhận theo nhóm</th></tr></thead><tbody>${isoRows}</tbody></table>
 ${shots.length ? `<h2>Ảnh hiện trường (${shots.length})</h2><div class="shots">${shots.map((p) => `<figure><img src="${esc(p.url)}" alt=""><figcaption><b>${esc(p.name)}</b><br>${esc(p.note)}</figcaption></figure>`).join('')}</div>` : ''}
 <p class="ev">Lập lúc ${esc(when(new Date().toISOString()))}. Bản này hỗ trợ kiểm tra hiện trường, không thay chữ ký trên form ITR gốc.</p><p class="ev">${esc(COPYRIGHT)}. Block B Piping QC ${APP_VERSION}.</p></body></html>`;
 }

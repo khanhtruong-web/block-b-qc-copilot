@@ -2,18 +2,19 @@
 
 import { ChevronLeft, ChevronRight, Maximize2, MessageSquareText, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import TeamCode from '@/components/TeamCode';
 import DrawingCanvas, { DrawingHandle } from '@/components/iso/DrawingCanvas';
 import { ToolButton } from '@/components/ui';
 import { PageImage, StdLibrary } from '@/lib/db';
 import type { StdDoc } from '@/lib/lookup';
 import { ensureStdPage } from '@/lib/prepare';
-import { BadCode, hostedOk } from '@/lib/std-pages';
+import { hostedOk } from '@/lib/std-pages';
 
 interface Props {
   std: StdLibrary;
   doc: StdDoc;
   page: number;
+  /** máy đã nạp gói test nào chưa */
+  loaded: boolean;
   onPage: (n: number) => void;
   onClose: () => void;
 }
@@ -23,10 +24,11 @@ interface Chapter {
   pages: number[];
 }
 
-type Loaded = { key: string; image?: PageImage; error?: string; ask?: boolean };
+/** shut: máy chưa có gói test nào của dự án nên bản vẽ gốc còn khoá */
+type Loaded = { key: string; image?: PageImage; error?: string; shut?: boolean };
 
 /** Xem trang của Pipe Support Standard hoặc Piping Material Specification */
-export default function StdViewer({ std, doc, page, onPage, onClose }: Props) {
+export default function StdViewer({ std, doc, page, loaded, onPage, onClose }: Props) {
   const draw = useRef<DrawingHandle>(null);
   const [state, setState] = useState<Loaded | null>(null);
   const [tries, setTries] = useState(0);
@@ -53,8 +55,8 @@ export default function StdViewer({ std, doc, page, onPage, onClose }: Props) {
   useEffect(() => {
     let dead = false;
     ensureStdPage(doc, page, hosted)
-      .then((image) => !dead && setState(image ? { key, image } : { key, ask: hosted, error: hosted ? '' : 'Rev này do người dùng nạp nhưng máy không còn file PDF. Vào mục Gói, nạp lại file PDF của tài liệu chuẩn.' }))
-      .catch((e: unknown) => !dead && setState({ key, ask: e instanceof BadCode, error: e instanceof Error ? e.message : 'Không mở được trang' }));
+      .then((image) => !dead && setState(image ? { key, image } : { key, shut: hosted, error: hosted ? '' : 'Rev này do người dùng nạp nhưng máy không còn file PDF. Vào mục Gói, nạp lại file PDF của tài liệu chuẩn.' }))
+      .catch((e: unknown) => !dead && setState({ key, error: e instanceof Error ? e.message : 'Không mở được trang' }));
     return () => {
       dead = true;
     };
@@ -106,17 +108,8 @@ export default function StdViewer({ std, doc, page, onPage, onClose }: Props) {
           <div className="absolute inset-x-4 top-[12%] mx-auto max-w-md rounded-lg bg-white p-4 text-center text-base" role="status">
             {!now && <p className="font-bold">Đang tải bản vẽ</p>}
             {now?.error && <p className="font-bold">{now.error}</p>}
-            {now?.ask && (
-              <>
-                {!now.error && (
-                  <p className="mb-3 text-left">
-                    <b>Bản vẽ gốc cần mã đội.</b> Tài liệu đóng dấu CONFIDENTIAL của PQPOC nên link chung không mở sẵn. Mở app một lần bằng link đội, hoặc gõ mã dưới đây; máy này nhớ luôn.
-                  </p>
-                )}
-                <TeamCode onDone={retry} />
-              </>
-            )}
-            {now?.error && !now.ask && hosted && (
+            {now?.shut && <p className="text-left">{loaded ? 'Bản vẽ này tải về ở lần mở đầu tiên. Kiểm tra mạng rồi bấm thử lại.' : 'Nạp một gói test của dự án (PDF hoặc .qcpack) ở mục Gói. Sau đó mọi bản vẽ chuẩn tự mở trên máy này, không phải gõ gì.'}</p>}
+            {(now?.shut || now?.error) && hosted && (
               <button type="button" onClick={retry} className="mt-3 h-12 rounded-lg bg-sky-900 px-6 font-bold text-white">
                 Thử lại
               </button>

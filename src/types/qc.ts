@@ -67,6 +67,8 @@ export interface PidSummary {
   pidNo: string;
   rev: string;
   title: string;
+  /** số, Rev, tên đã đọc từ khung tên */
+  titled?: boolean;
   sourcePage: number;
   mocRefs: string[];
   /** x, y: tâm chữ tag trên trang P&ID (point, gốc trên-trái) */

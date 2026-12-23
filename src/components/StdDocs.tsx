@@ -2,7 +2,6 @@
 
 import { Download, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import TeamCode from '@/components/TeamCode';
 import { Bar } from '@/components/ui';
 import { StdLibrary, listImagePages, stdPack } from '@/lib/db';
 import type { StdDoc } from '@/lib/lookup';
@@ -11,7 +10,7 @@ import { HOSTED_MB, downloadAll, hostedOk } from '@/lib/std-pages';
 interface Props {
   std: StdLibrary;
   pdfIds: string[];
-  /** máy đã có mã đội */
+  /** máy đã nạp gói test, bản vẽ chuẩn tự mở */
   coded: boolean;
   onStd: (doc: StdDoc, page: number) => void;
   onDelete: (id: StdDoc) => void;
@@ -62,8 +61,8 @@ export default function StdDocs({ std, pdfIds, coded, onStd, onDelete, onShareLi
   return (
     <section className="mt-2 border-y border-slate-300 bg-white" data-testid="std-docs">
       <div className="px-3 pt-3">
-        <h2 className="text-base font-bold">Tài liệu chuẩn</h2>
-        <p className="text-sm text-slate-700">{coded ? 'Có sẵn trong app, không phải nạp: support 00003-00, piping class 00002-00, van 00001-00, lực siết 50010-00.' : 'Có sẵn trong app: loại support 00003-00, van 00001-00, lực siết 50010-00. Bản vẽ gốc và piping class 00002-00 mở bằng mã đội.'}</p>
+        <h2 className="text-base font-bold">Bản vẽ và tài liệu chuẩn</h2>
+        <p className="text-sm text-slate-700">{coded ? 'Có sẵn trong app, bấm là mở.' : 'Nạp một gói test của dự án thì bản vẽ gốc tự mở trên máy này.'}</p>
       </div>
       <ul className="mt-1 divide-y divide-slate-200">
         {DOCS.map((d) => {
@@ -77,7 +76,7 @@ export default function StdDocs({ std, pdfIds, coded, onStd, onDelete, onShareLi
                   {d.title} {d.no}
                 </span>
                 <span className="block text-slate-700">
-                  {lib ? `Rev ${lib.rev}, ${count}. ` : coded || d.id === 'SUP' ? 'Đang tải, cần mạng ở lần đầu. ' : 'Cần mã đội. '}
+                  {lib ? `Rev ${lib.rev}, ${count}. ` : coded || d.id === 'SUP' ? 'Đang tải, cần mạng ở lần đầu. ' : 'Tự mở khi máy có gói test. '}
                   {lib && (pdfIds.includes(stdPack(d.id)) ? 'Có file PDF trên máy' : saved[d.id] ? `Đã lưu ${Math.min(saved[d.id], lib.pages)}/${lib.pages} trang trên máy` : '')}
                 </span>
               </button>
@@ -91,7 +90,7 @@ export default function StdDocs({ std, pdfIds, coded, onStd, onDelete, onShareLi
         })}
       </ul>
       <div className="border-t border-slate-200 px-3 py-3">
-        {coded ? (
+        {coded && (
           <>
             {job ? (
               <div role="status">
@@ -117,18 +116,12 @@ export default function StdDocs({ std, pdfIds, coded, onStd, onDelete, onShareLi
                 {error}
               </p>
             )}
-            <button type="button" onClick={onShareLink} className="mt-2 flex min-h-13 w-full items-center justify-center gap-2 rounded-xl border border-slate-400 px-2 text-base font-bold">
-              <Share2 className="h-5 w-5" aria-hidden /> Gửi link đội
-            </button>
-            <p className="mt-1 text-sm text-slate-700">Ai mở app bằng link này là xem được bản vẽ gốc, không cần tài khoản. Chỉ gửi trong đội dự án.</p>
           </>
-        ) : (
-          <details>
-            <summary className="flex min-h-11 cursor-pointer items-center text-base font-bold text-sky-900">Gõ mã đội</summary>
-            <p className="mb-2 text-sm text-slate-700">Bản vẽ gốc 00003-00 và cả tài liệu 00002-00 đóng dấu CONFIDENTIAL của PQPOC nên cần mã đội, gõ một lần cho mỗi máy. Mở app bằng link đội thì không phải gõ.</p>
-            <TeamCode onDone={() => undefined} />
-          </details>
         )}
+        <button type="button" onClick={onShareLink} className="mt-2 flex min-h-13 w-full items-center justify-center gap-2 rounded-xl border border-slate-400 px-2 text-base font-bold first:mt-0">
+          <Share2 className="h-5 w-5" aria-hidden /> Gửi link app cho đội
+        </button>
+        <p className="mt-1 text-sm text-slate-700">Mở link là dùng được, không tài khoản, không gõ mã. Chỉ gửi trong đội dự án.</p>
       </div>
     </section>
   );

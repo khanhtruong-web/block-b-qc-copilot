@@ -6,6 +6,7 @@ import { FarSupport, findSupport, lineKey, spsHasLine } from '@/lib/sps';
 import { BomRow, IsoSheet, IsoSpot, lockStateOf } from '@/lib/iso-parser';
 import { NO_STD, StdLibrary } from '@/lib/db';
 import { PackContext, flangeFacts, inch, isoKey } from '@/lib/iso-checks';
+import { PidCompare, PidPair, isBad, pairClause } from '@/lib/pid-compare';
 import { fieldChecks, specGroups } from '@/lib/spec-check';
 import { TestPackData } from '@/types/qc';
 
@@ -14,7 +15,7 @@ export type FindingLevel = 'ERROR' | 'CONFIRM';
 export interface Finding {
   id: string;
   level: FindingLevel;
-  group: 'Mặt bích' | 'BOM' | 'Bulong' | 'Van' | 'Support' | 'Spool / Rev' | 'Mối nối' | 'Áp suất' | 'Loại vật tư' | 'Line list';
+  group: 'Mặt bích' | 'BOM' | 'Bulong' | 'Van' | 'Support' | 'Spool / Rev' | 'Mối nối' | 'Áp suất' | 'P&ID' | 'Line list';
   title: string;
   detail: string;
   clause: string;
@@ -23,6 +24,8 @@ export interface Finding {
   spotId?: string;
   /** trang hồ sơ thứ hai để mở đối chiếu */
   otherPage?: number;
+  /** cặp ISO và P&ID để mở màn hình so hai bản vẽ */
+  pair?: string;
 }
 
 export function buildContext(pack: TestPackData, std: StdLibrary = NO_STD, far?: Map<string, FarSupport>): PackContext {
@@ -158,10 +161,10 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
         spotId: lostSup[0].id,
       });
 
-    /* --- Loại support, van, gasket, bulong, mặt bích ↔ tài liệu chuẩn --- */
+    /* --- Loại support ↔ tài liệu chuẩn 00003-00 --- */
     const told = new Set<string>();
     for (const s of sh.spots)
-      for (const g of specGroups(s, sh, ctx))
+      for (const g of s.kind === 'SUPPORT' ? specGroups(s, sh, ctx) : [])
         for (const v of g.list) {
           if (v.level !== 'NG' && v.level !== 'WARN') continue;
           const k = `${g.pt}|${v.text}`;
@@ -170,10 +173,10 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
           add({
             id: `spec-${s.id}-${g.pt}-${told.size}`,
             level: v.level === 'NG' ? 'ERROR' : 'CONFIRM',
-            group: g.kind === 'SUPPORT' ? 'Support' : 'Loại vật tư',
+            group: 'Support',
             title: `${key}${s.tag ? ` ${s.tag}` : ''}: ${v.text}`,
             detail: [g.name, v.detail].filter(Boolean).join('. '),
-            clause: g.kind === 'SUPPORT' ? 'P02-A 2.07 / P05-A 2.10' : 'P02-A 1.06 / P05-A 2.03',
+            clause: 'P02-A 2.07 / P05-A 2.10',
             spotId: s.id,
           });
         }
@@ -212,7 +215,27 @@ export async function warmChecks(pack: TestPackData, sheets: IsoSheet[], ctx: Pa
   return !dead();
 }
 
-export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackContext = buildContext(pack)): Finding[] {
+
+/** Chỗ ISO và P&ID không giống nhau */
+function pairFinding(p: PidPair, sheet?: IsoSheet): Finding {
+  const key = sheet ? `${isoKey(sheet.isoDrawing)}: ` : '';
+  const says = p.state === 'ISO' ? ' có trên ISO, thiếu trên P&ID' : p.state === 'PID' ? ' có trên P&ID, thiếu trên ISO' : `: ${p.why ?? 'ISO và P&ID khác nhau'}`;
+  return {
+    id: `pid|${p.id}`,
+    level: 'ERROR',
+    group: 'P&ID',
+    title: `${key}${p.name}${says}`,
+    detail: [p.isoText && `ISO: ${p.isoText}`, p.pidText && `P&ID: ${p.pidText}`, p.state !== 'DIFF' && p.why].filter(Boolean).join('. '),
+    clause: `P02-A ${pairClause(p, 'P02')} / P05-A ${pairClause(p, 'P05')}`,
+    page: sheet?.page ?? p.page ?? 0,
+    iso: sheet?.isoDrawing,
+    spotId: p.spot,
+    otherPage: p.page,
+    pair: p.id,
+  };
+}
+
+export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackContext = buildContext(pack), cmp?: PidCompare): Finding[] {
   const out: Finding[] = [];
   const seenFlj = new Set<string>();
   for (const sh of sheets) {
@@ -244,10 +267,15 @@ export function crossCheck(pack: TestPackData, sheets: IsoSheet[], ctx: PackCont
         out.push({ id: `${key}|spool`, level: 'CONFIRM', group: 'Spool / Rev', title: `${key}: ${missing.length} spool không có trong P01-A`, detail: missing.join(', '), clause: 'P02-A 1.01', page: sh.page, iso: sh.isoDrawing });
     }
   }
+  /* --- ISO ↔ P&ID --- */
+  let list = out;
+  if (cmp?.bySheet.size) {
+    // Trạng thái khoá của van đã nằm trong phần so P&ID, không báo hai lần
+    list = out.filter((f) => !/\|lock-/.test(f.id));
+    for (const sh of sheets) for (const p of cmp.bySheet.get(sh.isoDrawing) ?? []) if (isBad(p)) list.push(pairFinding(p, sh));
+    for (const p of cmp.extra) list.push(pairFinding(p));
+  }
   const order: Record<FindingLevel, number> = { ERROR: 0, CONFIRM: 1 };
-  // Đã có PMS chỉ rõ phải dùng Flat Ring thì khỏi hỏi lại chung chung về chính orifice đó
-  const settled = out.filter((f) => /ghép RF với FF/.test(f.title)).map((f) => f.detail.match(/RO-\d+/)?.[0] ?? '');
-  const list = out.filter((f) => !/orifice RF kẹp/.test(f.title) || !settled.includes(f.detail.match(/RO-\d+/)?.[0] ?? '-'));
   return list.sort((a, b) => order[a.level] - order[b.level] || a.group.localeCompare(b.group) || a.page - b.page);
 }
 

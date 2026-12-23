@@ -1,14 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import TeamCode from '@/components/TeamCode';
 import { FIELD, Fold } from '@/components/ui';
 import type { StdDoc } from '@/lib/lookup';
 import { ClassRow, ClassSection, PipingSpec, classOfLine, explainValveCode, sizeNumber } from '@/lib/piping-class';
 
 interface Props {
   spec: PipingSpec | null;
-  /** máy đã có mã đội */
+  /** máy đã nạp gói test, bảng class tự tải về */
   coded: boolean;
   /** line của gói đang mở: đưa class của gói lên đầu */
   lines: string[];
@@ -68,8 +67,7 @@ export default function ClassGuide({ spec, coded, lines, onStd }: Props) {
     ) : (
       <section className="bg-white p-4" data-testid="class-locked">
         <h1 className="text-lg font-bold">Vật tư theo piping class</h1>
-        <p className="mt-1 mb-3 text-base">Piping Material Specification 00002-00 đóng dấu CONFIDENTIAL của PQPOC nên cần mã đội. Mở app một lần bằng link đội, hoặc gõ mã dưới đây. Có file PDF của tài liệu này thì nạp ở mục Gói cũng được.</p>
-        <TeamCode onDone={() => undefined} />
+        <p className="mt-1 text-base">Nạp một gói test của dự án ở mục Gói, bảng 00002-00 tự mở trên máy này. Có file PDF của tài liệu 00002-00 thì nạp vào đó cũng được.</p>
       </section>
     );
   const code = spec.classes[picked] ? picked : (mine[0] ?? Object.keys(spec.classes)[0]);

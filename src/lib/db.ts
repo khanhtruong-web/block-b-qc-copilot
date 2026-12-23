@@ -1,6 +1,7 @@
 import type { Phase, Verdict } from '@/lib/iso-checks';
 import type { IsoSheet } from '@/lib/iso-parser';
 import type { PageTokens } from '@/lib/page-text';
+import type { PidMap } from '@/lib/pid-map';
 import type { PipingSpec } from '@/lib/piping-class';
 import type { SupportStandard } from '@/lib/support-standard';
 import {
@@ -12,7 +13,7 @@ import {
 } from '@/types/qc';
 
 const DB_NAME = 'block_b_qc_copilot_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 const STORES = {
   PACKS: 'test_packs',
@@ -26,6 +27,7 @@ const STORES = {
   TEXTS: 'page_texts',
   STD: 'std_docs',
   PHOTOS: 'spot_photos',
+  PIDS: 'pid_maps',
 } as const;
 
 const SETTINGS_KEY = 'block_b_qc_settings_v1';
@@ -89,6 +91,7 @@ function openDb(): Promise<IDBDatabase> {
       make(STORES.TEXTS, 'key', true);
       make(STORES.STD, 'id');
       make(STORES.PHOTOS, 'id', true);
+      make(STORES.PIDS, 'key', true);
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -162,7 +165,7 @@ export async function deleteTestPack(packId: string): Promise<void> {
   await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(packId));
   await withStore(STORES.CHECKS, 'readwrite', (s) => s.delete(packId));
   for (const x of await getAllPunchItems()) if (x.packId === packId) await deletePunchItem(x.id);
-  await Promise.all([STORES.SHEETS, STORES.IMAGES, STORES.MARKS, STORES.TEXTS, STORES.PHOTOS].map((n) => deleteByPack(n, packId)));
+  await Promise.all([STORES.SHEETS, STORES.IMAGES, STORES.MARKS, STORES.TEXTS, STORES.PHOTOS, STORES.PIDS].map((n) => deleteByPack(n, packId)));
 }
 
 export async function savePdf(packId: string, blob: Blob): Promise<void> {
@@ -194,12 +197,24 @@ export async function saveSheets(packId: string, sheets: IsoSheet[]): Promise<vo
 export async function replaceSheets(packId: string, sheets: IsoSheet[]): Promise<void> {
   await deleteByPack(STORES.SHEETS, packId);
   await deleteByPack(STORES.IMAGES, packId);
+  await deleteByPack(STORES.PIDS, packId);
   await saveSheets(packId, sheets);
 }
 
 export async function getSheets(packId: string): Promise<IsoSheet[]> {
   const rows = await withStore<{ sheet: IsoSheet }[]>(STORES.SHEETS, 'readonly', (s) => s.index('packId').getAll(packId));
   return rows.map((r) => r.sheet).sort((a, b) => a.page - b.page);
+}
+
+/* ---------------- Bản đồ line, van, thiết bị trên từng tờ P&ID ---------------- */
+
+export async function savePidMaps(packId: string, maps: PidMap[]): Promise<void> {
+  await putMany(STORES.PIDS, maps.map((map) => ({ key: pageKey(packId, map.page), packId, map })));
+}
+
+export async function getPidMaps(packId: string): Promise<PidMap[]> {
+  const rows = await withStore<{ map: PidMap }[]>(STORES.PIDS, 'readonly', (s) => s.index('packId').getAll(packId));
+  return rows.map((r) => r.map).sort((a, b) => a.page - b.page);
 }
 
 /* ---------------- Lớp chữ từng trang ---------------- */

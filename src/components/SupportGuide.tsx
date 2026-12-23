@@ -3,7 +3,7 @@
 import { ClipboardList, Images, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import SpsCard from '@/components/SpsCard';
-import { WELD_LABEL } from '@/components/iso/SpecBlock';
+import { WELD_LABEL } from '@/components/iso/SupportDocs';
 import { Fold, LazyList } from '@/components/ui';
 import { sizeText } from '@/data/support-codes';
 import type { StdDoc } from '@/lib/lookup';

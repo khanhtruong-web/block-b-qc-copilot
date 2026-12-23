@@ -6,6 +6,7 @@
  */
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { Seg, Tok } from '@/lib/iso-parser';
+import { PidLine, createPidTracer } from '@/lib/pid-trace';
 
 type PdfJs = typeof import('pdfjs-dist');
 
@@ -193,13 +194,16 @@ export interface RenderedPage {
   /** kích thước trang, point */
   w: number;
   h: number;
+  /** nét vẽ của tờ ISO */
   segs: Seg[];
+  /** nét vẽ của tờ P&ID, gồm cả ống vẽ bằng mảng tô */
+  lines: PidLine[];
 }
 
 /** Cạnh dài tối đa của ảnh. 3572 = A3 x3, vẫn dưới giới hạn texture 4096 của GPU điện thoại */
 export const MAX_SIDE = 3572;
 
-export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; trace?: boolean } = {}): Promise<RenderedPage> {
+export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; trace?: 'ISO' | 'PID' } = {}): Promise<RenderedPage> {
   const lib = await getPdfJs();
   const base = page.getViewport({ scale: 1 });
   const scale = Math.min(3, (opts.maxSide ?? MAX_SIDE) / Math.max(base.width, base.height));
@@ -207,7 +211,10 @@ export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; t
   const canvas = document.createElement('canvas');
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
-  const tracer = opts.trace ? createTracer(lib.OPS as unknown as Record<string, number>, base.transform) : null;
+  const OPS = lib.OPS as unknown as Record<string, number>;
+  const iso = opts.trace === 'ISO' ? createTracer(OPS, base.transform) : null;
+  const pid = opts.trace === 'PID' ? createPidTracer(OPS, base.transform) : null;
+  const tracer = iso ?? pid;
   try {
     await page.render({
       canvas,
@@ -223,11 +230,21 @@ export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; t
         : {}),
     }).promise;
     const blob = await toBlob(canvas);
-    return { blob, w: base.width, h: base.height, segs: tracer?.segs ?? [] };
+    return { blob, w: base.width, h: base.height, segs: iso?.segs ?? [], lines: pid?.lines ?? [] };
   } finally {
     canvas.width = canvas.height = 0;
     page.cleanup();
   }
+}
+
+/** Chỉ lần nét của tờ P&ID, không dựng ảnh: cho gói đã có ảnh từ bản app trước */
+export async function tracePid(page: PDFPageProxy): Promise<PidLine[]> {
+  const lib = await getPdfJs();
+  const list = (await page.getOperatorList()) as unknown as OpList;
+  const t = createPidTracer(lib.OPS as unknown as Record<string, number>, page.getViewport({ scale: 1 }).transform);
+  for (let i = 0; i < list.fnArray.length; i++) t.step(i, list);
+  page.cleanup();
+  return t.lines;
 }
 
 function encode(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> {

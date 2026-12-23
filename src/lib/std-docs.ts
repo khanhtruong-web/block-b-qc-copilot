@@ -81,7 +81,7 @@ export async function prepareStd(list: { id: StdId; page: number }[], std: StdLi
     try {
       await ensureStdPage(id, page, hostedOk(std, id));
     } catch (e) {
-      // Mất mạng hoặc mã sai: thôi, trang nào bấm tới sẽ báo lại
+      // Mất mạng hoặc khoá đã đổi: thôi, trang nào bấm tới sẽ báo lại
       if (e instanceof BadCode || !navigator.onLine) return;
     }
     await new Promise((r) => setTimeout(r, 30));

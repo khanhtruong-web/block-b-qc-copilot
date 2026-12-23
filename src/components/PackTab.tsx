@@ -7,7 +7,7 @@ import StdDocs from '@/components/StdDocs';
 import { Bar, Fold, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
 import type { StdLibrary } from '@/lib/db';
-import { Phase, isoKey } from '@/lib/iso-checks';
+import { Phase } from '@/lib/iso-checks';
 import type { StdDoc } from '@/lib/lookup';
 import type { packProgress } from '@/lib/progress';
 import { AppSettings, Map3DTarget, TestPackData } from '@/types/qc';
@@ -30,6 +30,8 @@ interface Props {
   findings: Finding[];
   std: StdLibrary;
   coded: boolean;
+  /** trang P&ID → số chỗ khác ISO; chưa so xong thì không có */
+  pidBad: Map<number, number>;
   onShareLink: () => void;
   onStd: (doc: StdDoc, page: number) => void;
   onDeleteStd: (id: StdDoc) => void;
@@ -56,7 +58,8 @@ export default function PackTab(p: Props) {
   const a = p.active;
   const prep = p.prep && a && p.prep.packId === a.id ? p.prep : null;
   const ready = Boolean(prep && prep.total > 0 && prep.done >= prep.total);
-  const errors = p.findings.filter((f) => f.level === 'ERROR');
+  const pid = p.findings.filter((f) => f.group === 'P&ID');
+  const errors = p.findings.filter((f) => f.level === 'ERROR' && f.group !== 'P&ID');
   const confirms = p.findings.filter((f) => f.level === 'CONFIRM');
   const others = p.packs.filter((k) => k.id !== a?.id);
   const g = p.progress ?? { total: 0, done: 0, ng: 0, left: 0 };
@@ -91,8 +94,8 @@ export default function PackTab(p: Props) {
           <ol className="mt-4 space-y-3 text-base">
             {[
               'Nạp file PDF gói test pack, hoặc file .qcpack đồng nghiệp gửi.',
-              'Mở một ISO, chạm vào mối bích, van, support hay mối nối.',
-              'So với thực tế, bấm Đạt hoặc Không đạt cho từng dòng.',
+              'Mở một ISO, xem bản in của nhà thầu đúng Rev chưa.',
+              'Đi dọc ống theo danh sách, đúng bấm ✓, sai bấm ✕ là có punch.',
               'Xuất báo cáo P02-A, P05-A, punch list và file Excel.',
             ].map((t, i) => (
               <li key={t} className="flex gap-3">
@@ -190,6 +193,7 @@ export default function PackTab(p: Props) {
         <div className="mt-2 border-t border-slate-300">
           <Fold title="Sai khác hồ sơ, cần hỏi nhà thầu" count={p.findings.length}>
             {!p.findings.length && <p className="text-base">Không thấy sai khác giữa ISO, P-05A, BOM, P&amp;ID, P01-A và bản vẽ support.</p>}
+            {pid.length > 0 && <FindingList title="ISO và P&ID" list={pid} onOpen={p.onFinding} />}
             {errors.length > 0 && <FindingList title="Hai tài liệu ghi khác nhau" list={errors} onOpen={p.onFinding} />}
             {confirms.length > 0 && <FindingList title="Cần xác nhận" list={confirms} onOpen={p.onFinding} />}
           </Fold>
@@ -218,9 +222,7 @@ export default function PackTab(p: Props) {
                 <li key={d.sourcePage}>
                   <button type="button" onClick={() => p.onPage(d.sourcePage)} className="min-h-13 w-full py-2 text-left">
                     <span className="block text-base font-bold break-all text-sky-900">{d.pidNo}</span>
-                    <span className="block text-slate-700">
-                      {d.lockingValves.length} van có trạng thái{d.mocRefs.length ? ` · ${d.mocRefs.join(', ')}` : ''}
-                    </span>
+                    {p.pidBad.has(d.sourcePage) && <span className={`block ${p.pidBad.get(d.sourcePage) ? 'font-bold text-red-800' : 'text-slate-700'}`}>{p.pidBad.get(d.sourcePage) ? `${p.pidBad.get(d.sourcePage)} chỗ khác ISO` : 'Khớp ISO'}</span>}
                   </button>
                 </li>
               )}
@@ -243,22 +245,7 @@ export default function PackTab(p: Props) {
               )}
             />
           </Fold>
-          <Fold title="Spool theo P01-A" count={a.spools.length}>
-            <LazyList
-              className="divide-y divide-slate-200 text-sm"
-              items={a.spools}
-              render={(s) => (
-                <li key={s.spoolNo} className="py-2">
-                  <span className="font-bold break-all">{s.spoolNo}</span>
-                  <span className="block text-slate-700">
-                    {isoKey(s.isoDrawing)} Rev {s.isoRev}
-                    {s.isFowOnly && <strong className="text-red-800"> · FOW only</strong>}
-                  </span>
-                </li>
-              )}
-            />
-          </Fold>
-          <AiPanel pack={a} settings={p.settings} onPack={p.onPack} onOpenPage={p.onPage} />
+          {p.settings.geminiApiKey && <AiPanel pack={a} settings={p.settings} onPack={p.onPack} onOpenPage={p.onPage} />}
         </div>
       )}
 
@@ -273,7 +260,7 @@ export default function PackTab(p: Props) {
                 <button type="button" onClick={() => p.onSelect(k.id)} className="min-h-15 min-w-0 flex-1 px-3 py-2 text-left">
                   <span className="block truncate text-base font-bold text-sky-900">{k.cover.testPackNo}</span>
                   <span className="block truncate text-sm text-slate-700">
-                    {k.cover.pipeSpecs.join(', ') || '?'} · {k.isos.length} ISO · {k.cover.subSystemDesc}
+                    {k.isos.length} ISO, {k.cover.subSystemDesc}
                   </span>
                 </button>
                 <button type="button" onClick={() => p.onDelete(k.id)} aria-label={`Xoá gói ${k.cover.testPackNo}`} className="flex h-15 w-14 shrink-0 items-center justify-center text-slate-600">

@@ -9,7 +9,7 @@ import SupportGuide from '@/components/SupportGuide';
 import TorqueGuide from '@/components/TorqueGuide';
 import ValveGuide from '@/components/ValveGuide';
 import type { StdLibrary } from '@/lib/db';
-import type { OpenPage } from '@/components/iso/SpecBlock';
+import type { OpenPage } from '@/components/iso/SupportDocs';
 import type { StdDoc } from '@/lib/lookup';
 import { FarSupport, spsRecords } from '@/lib/sps';
 import type { A12CoatingRecord, TestPackData } from '@/types/qc';

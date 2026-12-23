@@ -52,7 +52,7 @@ export default function ReportTab(p: Props) {
             </button>
           ))}
         </div>
-        {!shown.length && <p className="py-6 text-center text-sm text-slate-700">{punches.length ? 'Không còn punch nào mở.' : 'Chưa có punch. Bấm dấu X ở vị trí sai trên ISO rồi chọn “Lập punch”.'}</p>}
+        {!shown.length && <p className="py-6 text-center text-sm text-slate-700">{punches.length ? 'Không còn punch nào mở.' : 'Chưa có punch. Trên ISO, chỗ nào sai bấm ✕ là ra punch viết sẵn.'}</p>}
         <ul className="mt-2 divide-y divide-slate-200">
           {shown.map((x) => (
             <li key={x.id} className="py-3">
@@ -131,20 +131,22 @@ export default function ReportTab(p: Props) {
         </label>
       </section>
 
+      <section className="mt-2 bg-white px-3 py-3">
+        <h2 className="text-lg font-bold">Công cụ khác (cần mạng)</h2>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <button type="button" onClick={p.onMap3d} className={`${btn} border border-slate-400`}>
+            Map 3D
+          </button>
+          <button type="button" onClick={p.onPidFlow} className={`${btn} border border-slate-400`}>
+            P&amp;ID Flow
+          </button>
+          <button type="button" onClick={p.onOps} className={`${btn} border border-slate-400`}>
+            OPS
+          </button>
+        </div>
+      </section>
+
       <div className="mt-2 border-t border-slate-300">
-        <Fold title="Công cụ khác (cần mạng)">
-          <div className="grid grid-cols-3 gap-2">
-            <button type="button" onClick={p.onMap3d} className={`${btn} border border-slate-400`}>
-              Map 3D
-            </button>
-            <button type="button" onClick={p.onPidFlow} className={`${btn} border border-slate-400`}>
-              P&amp;ID Flow
-            </button>
-            <button type="button" onClick={p.onOps} className={`${btn} border border-slate-400`}>
-              OPS
-            </button>
-          </div>
-        </Fold>
         <Fold title="Cài đặt nâng cao">
           {(
             [

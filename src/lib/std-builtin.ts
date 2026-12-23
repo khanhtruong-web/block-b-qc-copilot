@@ -1,7 +1,7 @@
 /**
  * Số liệu tài liệu chuẩn bóc sẵn, chép vào máy ở lần mở đầu tiên để dùng khi mất mạng.
- *  - 00003-00: mục lục support và bảng kích thước, ai mở app cũng có. Ý kiến COMPANY đi kèm mã đội.
- *  - 00002-00: bảng piping class, đi kèm mã đội. Không có mã thì người dùng tự nạp file PDF.
+ *  - 00003-00: mục lục support và bảng kích thước, ai mở app cũng có. Ý kiến COMPANY chỉ mở trên máy có gói test của dự án.
+ *  - 00002-00: bảng piping class, cũng chỉ mở trên máy có gói test. Người dùng tự nạp file PDF cũng được.
  */
 import { StdLibrary, saveStd } from '@/lib/db';
 import type { PipingSpec } from '@/lib/piping-class';

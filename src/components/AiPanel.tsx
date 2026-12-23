@@ -43,7 +43,7 @@ export default function AiPanel({ pack, settings, onPack, onOpenPage }: Props) {
       ];
       const pageImages = [];
       for (const { iso, ...t } of targets) {
-        const r = await ensurePage(pack.id, t.page, iso);
+        const r = await ensurePage(pack.id, t.page, iso ? 'ISO' : 'PID');
         if (r) pageImages.push({ ...t, dataUrl: await toJpeg(r.image.blob) });
       }
       const res = await fetch('/api/ai-analyze', {

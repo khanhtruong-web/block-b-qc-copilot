@@ -1,7 +1,9 @@
 /**
  * Ảnh từng trang của tài liệu chuẩn (00003-00, 00002-00) và bảng piping class đặt sẵn trên máy chủ, đã mã hoá AES-GCM.
- * Hồ sơ đóng dấu CONFIDENTIAL nên link công khai chỉ mang bản mã hoá; mở được khi máy có mã đội.
- * Mã đội đi theo link chia sẻ ở phần sau dấu # (trình duyệt không gửi phần này lên máy chủ) hoặc gõ tay một lần.
+ * Hồ sơ đóng dấu CONFIDENTIAL nên link công khai chỉ mang bản mã hoá, và không ai phải gõ mã:
+ *  - Máy đã nạp một gói test của dự án thì tự mở. Khoá nằm trong /std/p/open.json, khoá bằng chính các câu
+ *    GENERAL NOTES in trên mọi tờ ISO của dự án, nên chỉ máy có bản vẽ dự án mới mở được.
+ *  - Link người trong đội gửi cho nhau mang khoá ở phần sau dấu #, trình duyệt không gửi phần này lên máy chủ.
  */
 import { PageImage, StdLibrary, listImagePages, saveImage, stdPack } from '@/lib/db';
 
@@ -30,21 +32,19 @@ export function teamCode(): string {
   }
 }
 
+const enc = new TextEncoder();
+const derive = async (secret: string, salt: string): Promise<CryptoKey> =>
+  crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: ROUNDS }, await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+
 function keyFor(code: string): Promise<CryptoKey> {
   const c = tidy(code);
-  if (known?.code !== c) {
-    const enc = new TextEncoder();
-    const key = crypto.subtle
-      .importKey('raw', enc.encode(c), 'PBKDF2', false, ['deriveKey'])
-      .then((k) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(SALT), iterations: ROUNDS }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']));
-    known = { code: c, key };
-  }
+  if (known?.code !== c) known = { code: c, key: derive(c, SALT) };
   return known!.key;
 }
 
 const watchers = new Set<() => void>();
 
-/** Cho useSyncExternalStore: gõ mã ở đâu thì mọi màn hình biết ngay */
+/** Cho useSyncExternalStore: vừa mở được khoá thì mọi màn hình biết ngay */
 export function watchCode(cb: () => void): () => void {
   watchers.add(cb);
   return () => watchers.delete(cb);
@@ -64,9 +64,9 @@ async function unlock(where: string, code: string): Promise<Uint8Array<ArrayBuff
   const data = new Uint8Array(await res.arrayBuffer());
   try {
     const key = await keyFor(code);
-    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12), additionalData: new TextEncoder().encode(where) }, key, data.subarray(12)));
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12), additionalData: enc.encode(where) }, key, data.subarray(12)));
   } catch {
-    throw new BadCode('Mã đội không đúng');
+    throw new BadCode('Khoá trong link không đúng hoặc đã đổi');
   }
 }
 
@@ -75,7 +75,7 @@ async function download(doc: StdPageDoc, page: number, code: string): Promise<Pa
   return { packId: stdPack(doc), page, w: (plain[0] << 8) | plain[1], h: (plain[2] << 8) | plain[3], blob: new Blob([plain.slice(4)], { type: 'image/webp' }) };
 }
 
-/** null khi máy chưa có mã đội */
+/** null khi máy chưa có khoá: chưa nạp gói test nào của dự án */
 export async function hostedPage(doc: StdPageDoc, page: number): Promise<PageImage | null> {
   const code = teamCode();
   if (!code) return null;
@@ -84,26 +84,62 @@ export async function hostedPage(doc: StdPageDoc, page: number): Promise<PageIma
   return image;
 }
 
-/** Số liệu bóc sẵn đi kèm mã đội: bảng piping class 00002-00, ý kiến COMPANY trên bản Code 2. null khi máy chưa có mã */
+/** Số liệu bóc sẵn cũng khoá như ảnh: bảng piping class 00002-00, ý kiến COMPANY trên bản Code 2 */
 export async function hostedData<T>(doc: StdPageDoc, v: number): Promise<T | null> {
   const code = teamCode();
   return code ? (JSON.parse(new TextDecoder().decode(await unlock(`${DIR[doc]}/data-${v}`, code))) as T) : null;
 }
 
-/** Thử mã trên trang đầu rồi mới lưu */
-export async function applyCode(input: string): Promise<void> {
-  const code = tidy(input);
-  if (code.length < 12) throw new BadCode('Mã đội gồm 16 chữ và số');
-  await download('SUP', 1, code);
+function keep(code: string): void {
   try {
     localStorage.setItem(STORE, shown(code));
   } catch {
-    // Trình duyệt chặn lưu: mã vẫn dùng được tới khi đóng app
+    // Trình duyệt chặn lưu: khoá vẫn dùng được tới khi đóng app
+    keyFor(code).catch(() => undefined);
   }
   watchers.forEach((f) => f());
 }
 
-/** Link mở app kèm mã: gửi cho đội là mở được mọi bản vẽ chuẩn, không cần đăng nhập */
+/** Khoá lấy từ link: thử trên trang đầu rồi mới lưu */
+export async function applyCode(input: string): Promise<void> {
+  const code = tidy(input);
+  if (code.length < 12) throw new BadCode('Link thiếu phần cuối, hãy xin lại link');
+  await download('SUP', 1, code);
+  keep(code);
+}
+
+const OPEN_SALT = 'block-b-qc/open/v1';
+const letters = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+/** Câu ngắn hơn mức này không đủ riêng để làm khoá */
+const MIN_NOTE = 50;
+
+/** Tìm câu GENERAL NOTES của dự án trong chữ của tờ ISO rồi tự mở khoá. true là vừa mở được */
+export async function openWith(texts: string[]): Promise<boolean> {
+  if (hasCode() || !crypto.subtle) return false;
+  const notes = [...new Set(texts.map(letters))].filter((s) => s.length >= MIN_NOTE);
+  if (!notes.length) return false;
+  const res = await fetch('/std/p/open.json');
+  if (!res.ok) return false;
+  const doors = ((await res.json()) as { k: { h: string; b: string }[] }).k;
+  for (const note of notes) {
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(`${OPEN_SALT}/${note}`)));
+    const h = Array.from(d.subarray(0, 4), (n) => n.toString(16).padStart(2, '0')).join('');
+    const door = doors.find((x) => x.h === h);
+    if (!door) continue;
+    const box = bytes(door.b);
+    try {
+      const code = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.subarray(0, 12) }, await derive(note, OPEN_SALT), box.subarray(12)));
+      if (!hasCode()) keep(code);
+      return true;
+    } catch {
+      // Trùng 32 bit đầu mà không phải câu đó: thử câu khác
+    }
+  }
+  return false;
+}
+
+/** Link mở app kèm khoá: gửi cho đội là mở được mọi bản vẽ chuẩn, không cần đăng nhập */
 export const teamLink = (): string => `${location.origin}/${teamCode() ? `#k=${teamCode()}` : ''}`;
 
 export const codeInUrl = (): string => decodeURIComponent(location.hash.match(/[#&]k=([^&]+)/)?.[1] ?? '');
@@ -111,7 +147,7 @@ export const codeInUrl = (): string => decodeURIComponent(location.hash.match(/[
 /** Tải trước cả tài liệu; chạy lại thì tiếp từ chỗ dừng */
 export async function downloadAll(doc: StdPageDoc, total: number, signal: AbortSignal, onStep: (done: number) => void): Promise<void> {
   const code = teamCode();
-  if (!code) throw new BadCode('Máy này chưa có mã đội');
+  if (!code) throw new BadCode('Nạp một gói test của dự án trước, bản vẽ chuẩn sẽ tự mở');
   const have = new Set(await listImagePages(stdPack(doc)));
   const todo = Array.from({ length: total }, (_, i) => i + 1).filter((n) => !have.has(n));
   let done = total - todo.length;

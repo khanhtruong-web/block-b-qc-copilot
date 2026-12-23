@@ -14,6 +14,7 @@ import {
   getImage,
   getMarks,
   getPhotoBlob,
+  getPidMaps,
   getSheets,
   getStd,
   getTexts,
@@ -25,6 +26,7 @@ import {
   saveImage,
   saveMarks,
   savePhoto,
+  savePidMaps,
   savePunchItem,
   saveStd,
   saveTestPack,
@@ -34,6 +36,7 @@ import {
 } from '@/lib/db';
 import { IsoSheet } from '@/lib/iso-parser';
 import { PageTokens } from '@/lib/page-text';
+import type { PidMap } from '@/lib/pid-map';
 import type { PipingSpec } from '@/lib/piping-class';
 import { stdPagesFor } from '@/lib/std-docs';
 import { CheckItemState, PunchItem, TestPackData } from '@/types/qc';
@@ -51,12 +54,14 @@ interface Header {
   punches: PunchItem[];
   marks: IsoMarks[];
   texts?: PageTokens[];
+  /** line, van, thiết bị đọc từ P&ID: máy nhận không có PDF vẫn so được với ISO */
+  pids?: PidMap[];
   std?: StdLibrary;
   photos?: (Omit<SpotPhoto, 'blob'> & { type: string; size: number })[];
 }
 
 export async function buildPackFile(pack: TestPackData, by: string): Promise<Blob> {
-  const [sheets, pages, checks, punches, marks, texts, std, photos] = await Promise.all([
+  const [sheets, pages, checks, punches, marks, texts, std, photos, pids] = await Promise.all([
     getSheets(pack.id),
     listImagePages(pack.id),
     getCheckStates(pack.id),
@@ -65,6 +70,7 @@ export async function buildPackFile(pack: TestPackData, by: string): Promise<Blo
     getTexts(pack.id),
     getStd(),
     listPhotos(pack.id),
+    getPidMaps(pack.id),
   ]);
   // Chỉ kèm trang chuẩn mà gói này dùng tới, máy đã tải cả tài liệu thì file cũng không phình ra
   const library: PageImage[] = [];
@@ -89,6 +95,7 @@ export async function buildPackFile(pack: TestPackData, by: string): Promise<Blo
     punches: punches.filter((p) => p.packId === pack.id),
     marks: Object.values(marks),
     texts,
+    pids,
     std,
     photos: shots.map(({ blob, ...p }) => ({ ...p, type: blob.type, size: blob.size })),
   };
@@ -194,6 +201,11 @@ export async function importPackFile(file: Blob, onStep: (pct: number) => void =
     await saveTestPack(h.pack);
     await replaceSheets(id, h.sheets);
     if (h.texts) await replaceTexts(id, h.texts);
+  }
+  // Bản vẽ trên máy giống hệt mà máy chưa đọc được nét P&ID thì lấy bản của người gửi
+  if (h.pids?.length && use !== 'MINE') {
+    const have = new Map((await getPidMaps(id)).map((m) => [m.page, m]));
+    await savePidMaps(id, h.pids.filter((m) => (have.get(m.page)?.v ?? 0) < m.v || (m.traced && !have.get(m.page)?.traced)));
   }
   if (h.std) {
     const have = await getStd();

@@ -12,6 +12,8 @@ export interface CanvasMarker {
   status: SpotStatus;
   round?: boolean;
   dim?: boolean;
+  /** nhìn cả trang chỉ là một chấm giữa hộp, phóng to mới hiện khung; dùng cho P&ID dày chữ */
+  quiet?: boolean;
 }
 
 export interface DrawingHandle {
@@ -118,6 +120,12 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
         ctx.lineWidth = 1.2 * px;
         ctx.strokeStyle = '#ffffff';
         ctx.stroke();
+      }
+      if (m.quiet && far) {
+        ctx.beginPath();
+        ctx.arc((a0 + a1) / 2, (b0 + b1) / 2, (m.status === 'DONE' ? 2.6 : 6) * px, 0, 7);
+        ctx.fill();
+        continue;
       }
       if (far && m.at) continue;
       ctx.strokeStyle = COLOR[m.status];
