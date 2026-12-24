@@ -30,7 +30,7 @@ App lên bản mới có đọc lại ISO: máy còn PDF gốc thì app tự đ�
 ### Lực siết flange GRE
 
 - GRE FF với flange GRE FF: bảng của GRE NOTE.
-- GRE FF với flange RF, gasket cao su (Flat Ring): bảng KUKIL INNTOT, chia theo 150#, 300# và độ cứng dưới 75 hay từ 75 Shore A. Mức mặc định là 60 Shore A.
+- GRE FF với flange RF, gasket cao su (Flat Ring): bảng KUKIL INNTOT, chia theo 150#, 300# và độ cứng dưới 75 hay từ 75 Shore A. Mức mặc định là 60 Shore A. Dự án siết không bôi trơn (bolt phủ PTFE) và giữ nguyên số trong bảng.
 - GRE với flange Cu-Ni: lấy số của GRE vì GRE chịu lực thấp hơn.
 - ISO không cho biết mặt flange bên kia thì app ghi cả hai số để người kiểm nhìn mặt flange mà chọn.
 

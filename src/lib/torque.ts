@@ -111,7 +111,7 @@ export function torqueFor(q: TorqueInput): TorqueAnswer {
           nm,
           bolts: b?.bolts,
           dia: b?.dia,
-          note: `Gasket cao su ${shore < 75 ? 'dưới' : 'từ'} 75 Shore A, mặt RF. Bảng tính cho bolt có bôi trơn, hệ số ma sát 0.16. Siết chéo từng bước rồi rà lại một vòng.`,
+          note: `Gasket cao su ${shore < 75 ? 'dưới' : 'từ'} 75 Shore A, mặt RF. Bolt có phủ, siết không bôi trơn. Siết chéo từng bước rồi rà lại một vòng.`,
           warn: ff && `Mối FF–RF: không dùng lực ${ff.recommendedNm} Nm của bảng GRE FF–FF`,
           other: ff && { nm: ff.recommendedNm, max: ff.maxNm, text: `Nếu cả hai phía đều là FF: ${ff.recommendedNm} Nm, tối đa ${ff.maxNm} Nm (bảng GRE)` },
           ref,

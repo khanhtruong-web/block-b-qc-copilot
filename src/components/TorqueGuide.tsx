@@ -166,7 +166,7 @@ export default function TorqueGuide() {
       {rubber && (
         <section className="mt-2 bg-white px-3 py-3">
           <h2 className="text-base font-bold">Bảng KUKIL INNTOT, flange RF (Nm)</h2>
-          <p className="mb-2 text-sm text-slate-700">Dùng khi một phía là FF, phía kia là RF, gasket Flat Ring (PMS Note 40). Bolt có bôi trơn, ma sát 0.16. Nếu nhà thầu siết khô thì yêu cầu trình lại lực siết.</p>
+          <p className="mb-2 text-sm text-slate-700">Dùng khi một phía là FF, phía kia là RF, gasket Flat Ring (PMS Note 40). Dự án siết không bôi trơn (bolt phủ PTFE) và giữ nguyên số trong bảng. Ghi chú gốc của KUKIL tính theo bolt bôi trơn, ma sát 0.16.</p>
           <RubberTable size={n} rating={cls} shore={shore} />
         </section>
       )}
@@ -224,7 +224,7 @@ export default function TorqueGuide() {
         {!rubber && (
           <Fold title="Bảng GRE FF–RF, gasket cao su (KUKIL INNTOT)">
             <RubberTable />
-            <p className="mt-2 text-sm text-slate-700">Đơn vị Nm. Bảng cho flange RF, bolt có bôi trơn, ma sát 0.16. Gasket dự án 60±5 Shore A: dùng hai cột bên trái.</p>
+            <p className="mt-2 text-sm text-slate-700">Đơn vị Nm. Bảng cho flange RF. Siết không bôi trơn (bolt phủ PTFE), giữ nguyên số trong bảng. Gasket dự án 60±5 Shore A: dùng hai cột bên trái.</p>
           </Fold>
         )}
         <Fold title="Bảng GRE FF–FF (50006-00 tr. 26, 50010-00 tr. 45)" open={pick === 'FF'}>

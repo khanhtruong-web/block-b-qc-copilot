@@ -254,7 +254,7 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
       },
       ...(f.faceNote && f.ring ? [{ text: f.faceNote, tone: 'WARN' as const, strong: true }] : t.warn ? [{ text: t.warn, tone: 'DANGER' as const }] : []),
       ...(t.other && !t.warn ? [{ text: t.other.text, tone: 'WARN' as const }] : []),
-      ...(t.proc.tableKind === 'RUBBER' && t.nm !== undefined ? [{ text: `Bảng KUKIL INNTOT, gasket cao su ${f.shore ?? 60} Shore A, bolt có bôi trơn (ma sát 0.16)`, tone: 'INFO' as const }] : []),
+      ...(t.proc.tableKind === 'RUBBER' && t.nm !== undefined ? [{ text: `Bảng KUKIL INNTOT, gasket cao su ${f.shore ?? 60} Shore A, siết không bôi trơn`, tone: 'INFO' as const }] : []),
       ...(t.initial && t.step ? [{ text: `Bắt đầu ${t.initial} Nm, mỗi bước thêm ${t.step} Nm`, tone: 'INFO' as const }] : []),
       ...(t.tension ? [{ text: `Tensioner ${t.tension.tool}: P1 ${t.tension.p1}, P2 ${t.tension.p2} bar`, tone: 'INFO' as const }] : []),
       ...(t.nm === undefined && t.note ? [{ text: t.note, tone: 'WARN' as const }] : []),

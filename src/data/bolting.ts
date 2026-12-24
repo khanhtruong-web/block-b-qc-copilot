@@ -136,7 +136,8 @@ export const STAINLESS_ROWS: StainlessRow[] = rows(STAINLESS).map((r) => ({ dia:
 
 /**
  * KUKIL INNTOT, Rubber Gasket Torque Table for ASME B16.5, FOR RAISED FACE FLANGES, N.m, 24" trở xuống.
- * Bulong có bôi trơn, hệ số ma sát 0.16. Cỡ | dưới 75 Shore A: 150#, 300# | từ 75 Shore A: 150#, 300#
+ * Ghi chú gốc: bolt bôi trơn, ma sát 0.16. Dự án chốt 24/12/2026: bolt phủ PTFE, siết không bôi trơn, giữ nguyên số trong bảng.
+ * Size | dưới 75 Shore A: 150#, 300# | từ 75 Shore A: 150#, 300#
  */
 const RUBBER =
   '0.5|2|2|3|3;0.75|3|4|5|6;1|5|6|6|8;1.25|7|9|9|12;1.5|9|14|12|19;2|19|9|25|13;2.5|22|13|29|17;3|32|19|42|25;3.5|18|21|23|28;4|23|27|30|36;5|34|34|45|45;6|43|28|57|38;8|58|45|77|60;10|55|47|73|63;12|73|70|97|93;14|90|61|120|81;16|87|87|115|115;18|132|98|176|130;20|116|107|154|143;24|166|166|221|221';
