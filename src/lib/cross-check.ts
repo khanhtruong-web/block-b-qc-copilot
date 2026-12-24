@@ -5,7 +5,7 @@
 import { FarSupport, findSupport, lineKey, spsHasLine } from '@/lib/sps';
 import { BomRow, IsoSheet, IsoSpot, lockStateOf } from '@/lib/iso-parser';
 import { NO_STD, StdLibrary } from '@/lib/db';
-import { PackContext, flangeFacts, inch, isoKey } from '@/lib/iso-checks';
+import { PackContext, faceClash, flangeFacts, inch, isoKey } from '@/lib/iso-checks';
 import { PidCompare, PidPair, isBad, pairClause } from '@/lib/pid-compare';
 import { fieldChecks, specGroups } from '@/lib/spec-check';
 import { TestPackData } from '@/types/qc';
@@ -15,7 +15,7 @@ export type FindingLevel = 'ERROR' | 'CONFIRM';
 export interface Finding {
   id: string;
   level: FindingLevel;
-  group: 'Flange' | 'Vật tư ISO' | 'Bulong' | 'Van' | 'Support' | 'Spool / Rev' | 'Mối nối' | 'Áp suất' | 'P&ID' | 'Line list';
+  group: 'Flange' | 'Vật tư ISO' | 'Bolt' | 'Valve' | 'Support' | 'Spool / Rev' | 'Joint' | 'Áp suất' | 'P&ID' | 'Line list' | 'Test limit';
   title: string;
   detail: string;
   clause: string;
@@ -62,17 +62,19 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
   {
     const key = isoKey(sh.isoDrawing);
     const row = (n: number): BomRow | undefined => sh.bom.find((r) => r.pt === n);
+    /** ngoài cờ đỏ do gói test khác kiểm nên không báo ở đây; đếm số lượng theo bảng vật tư thì vẫn tính cả tờ */
+    const mine = sh.spots.filter((s) => !s.out);
     const add = (f: Omit<Finding, 'page' | 'iso'> & { page?: number }) => out.push({ page: sh.page, iso: sh.isoDrawing, ...f, id: `${key}|${f.id}` });
 
     /* --- Flange: ISO ↔ P-05A --- */
-    for (const s of sh.spots.filter((q) => q.kind === 'FLANGE' && q.tag)) {
+    for (const s of mine.filter((q) => q.kind === 'FLANGE' && q.tag)) {
       const facts = flangeFacts(s, sh, ctx);
       const tag = `${key}-${s.tag}`;
       seenFlj.add(tag);
       const rec = facts.record;
       if (!rec) {
         if (pack.flanges.length)
-          add({ id: `fl-miss-${s.id}`, level: 'ERROR', group: 'Flange', title: `${tag} thiếu trong bảng P-05A`, detail: `ISO có mối ${s.tag} (${facts.sizeText || '?'}) nhưng Bolt tightening completion summary không liệt kê.`, clause: 'P02-A 1.07', spotId: s.id });
+          add({ id: `fl-miss-${s.id}`, level: 'ERROR', group: 'Flange', title: `${tag} thiếu trong bảng P-05A`, detail: `ISO có ${s.tag} (${facts.sizeText || '?'}) nhưng Bolt tightening completion summary không liệt kê.`, clause: 'P02-A 1.07', spotId: s.id });
         continue;
       }
       if (facts.size && rec.sizeInch && Math.abs(inch(rec.sizeInch) - facts.size) > 0.01)
@@ -87,8 +89,8 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
           otherPage: rec.sourcePage,
         });
       if (rec.facing === 'UNKNOWN')
-        add({ id: `fl-face-${s.id}`, level: 'CONFIRM', group: 'Flange', title: `${tag}: P-05A thiếu loại flange`, detail: `P-05A ghi "${rec.sizeClassType}", chưa có FF/RF/RTJ. ISO: ${facts.facing || 'không rõ'}.`, clause: 'P02-A 1.07', spotId: s.id, otherPage: rec.sourcePage });
-      else if (facts.facing && rec.facing !== facts.facing)
+        add({ id: `fl-face-${s.id}`, level: 'CONFIRM', group: 'Flange', title: `${tag}: P-05A thiếu loại flange`, detail: `P-05A ghi "${rec.sizeClassType}", chưa có FF/RF/RTJ. ISO: ${facts.pairing || 'không rõ'}.`, clause: 'P02-A 1.07', spotId: s.id, otherPage: rec.sourcePage });
+      else if (faceClash(facts))
         add({ id: `fl-facing-${s.id}`, level: 'ERROR', group: 'Flange', title: `${tag}: P-05A ghi ${rec.facing}, bảng ISO là ${facts.facing}`, detail: `Kiểm lại loại flange và gasket: ${s.lines[0]}.`, clause: 'P02-A 1.06', spotId: s.id, otherPage: rec.sourcePage });
     }
 
@@ -99,43 +101,43 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
         add({ id: `qty-${r.pt}`, level: 'CONFIRM', group: 'Vật tư ISO', title: `${key}: PT ${r.pt} – ISO ghi ${r.qty}, trên hình ${n}`, detail: `${r.desc.slice(0, 90)} (${r.ns}")`, clause: 'P02-A 1.06' });
     }
     if (!ctx.std.pms && sh.bom.some((r) => /GASKET.*SPW|SPIRAL/.test(r.desc.toUpperCase())) && sh.bom.some((r) => r.cat === 'FLANGES' && /;FF;/.test(r.desc)))
-      add({ id: 'spw', level: 'CONFIRM', group: 'Vật tư ISO', title: `${key}: ISO có cả gasket xoắn RF và flange FF`, detail: 'Xác nhận gasket xoắn chỉ lắp vào cặp flange RF, không lắp vào flange GRE FF.', clause: 'P02-A 1.06', spotId: sh.spots.find((s) => s.kind === 'FLANGE' && s.refs.some((n) => /SPW|SPIRAL/.test(row(n)?.desc.toUpperCase() ?? '')))?.id });
+      add({ id: 'spw', level: 'CONFIRM', group: 'Vật tư ISO', title: `${key}: ISO có cả gasket SPW RF và flange FF`, detail: 'Xác nhận gasket SPW chỉ lắp vào cặp flange RF, không lắp vào flange GRE FF.', clause: 'P02-A 1.06', spotId: sh.spots.find((s) => s.kind === 'FLANGE' && s.refs.some((n) => /SPW|SPIRAL/.test(row(n)?.desc.toUpperCase() ?? '')))?.id });
     for (const r of sh.bom.filter((q) => /ORIFICE/.test(q.desc) && /\bRF\b/.test(q.desc)))
       if (sh.bom.some((q) => q.cat === 'FLANGES' && inch(q.ns) === inch(r.ns) && /;FF;/.test(q.desc)))
-        add({ id: `ro-${r.pt}`, level: 'CONFIRM', group: 'Vật tư ISO', title: `${key}: orifice RF kẹp giữa flange FF`, detail: `${r.desc} – cỡ ${r.ns}" trong khi flange cùng cỡ là FF. Cần xác nhận kiểu mặt và gasket với kỹ thuật.`, clause: 'P05-A 2.09', spotId: sh.spots.find((s) => s.refs.includes(r.pt))?.id });
+        add({ id: `ro-${r.pt}`, level: 'CONFIRM', group: 'Vật tư ISO', title: `${key}: RO mặt RF nằm giữa hai flange FF`, detail: `${r.desc.replace(/[.\s]+$/, '')}, size ${r.ns}". PMS Note 40: mối RF/FF dùng gasket Flat Ring. Lực siết theo bảng KUKIL INNTOT. Xác nhận mặt flange và loại gasket với Engineering.`, clause: 'P05-A 2.09', spotId: sh.spots.find((s) => s.refs.includes(r.pt))?.id });
 
     /* --- Bulong: số cái mỗi mối ↔ tiêu chuẩn flange --- */
     for (const r of sh.bom.filter((q) => q.cat === 'BOLTS')) {
       const users = sh.spots.filter((s) => s.kind === 'FLANGE' && s.refs.includes(r.pt));
       if (!users.length) {
-        add({ id: `bolt-unused-${r.pt}`, level: 'CONFIRM', group: 'Bulong', title: `${key}: B${r.pt} không gắn với mối flange nào trên hình`, detail: `${r.desc.slice(0, 80)} · QTY ${r.qty}`, clause: 'P02-A 1.06' });
+        add({ id: `bolt-unused-${r.pt}`, level: 'CONFIRM', group: 'Bolt', title: `${key}: B${r.pt} không gắn với flange joint nào trên hình`, detail: `${r.desc.slice(0, 80)} · QTY ${r.qty}`, clause: 'P02-A 1.06' });
         continue;
       }
       const per = Number(r.qty) / users.length;
       const facts = flangeFacts(users[0], sh, ctx);
       if (facts.std && Number.isFinite(per) && per !== facts.std.numBolts)
-        add({ id: `bolt-n-${r.pt}`, level: 'CONFIRM', group: 'Bulong', title: `${key}: B${r.pt} chia ra ${+per.toFixed(1)} bulong/mối, chuẩn ${facts.std.numBolts}`, detail: `ISO ghi ${r.qty} bộ cho ${users.length} mối ${facts.sizeText} ${facts.rating || '150#'} (${users.map((u) => u.tag ?? u.lines[0]).join(', ')}).`, clause: 'P02-A 1.06', spotId: users[0].id });
+        add({ id: `bolt-n-${r.pt}`, level: 'CONFIRM', group: 'Bolt', title: `${key}: B${r.pt} chia ra ${+per.toFixed(1)} bolt mỗi joint, chuẩn ${facts.std.numBolts}`, detail: `ISO ghi ${r.qty} bộ cho ${users.length} joint ${facts.sizeText} ${facts.rating || '150#'} (${users.map((u) => u.tag ?? u.lines[0]).join(', ')}).`, clause: 'P02-A 1.06', spotId: users[0].id });
       if (facts.std && r.ns && Math.abs(inch(r.ns) - facts.std.boltSizeDecimal) > 0.01)
-        add({ id: `bolt-d-${r.pt}`, level: 'CONFIRM', group: 'Bulong', title: `${key}: B${r.pt} đường kính ${r.ns}", chuẩn ${facts.std.boltSize}`, detail: `Mối ${facts.sizeText} ${facts.rating || '150#'}.`, clause: 'P02-A 1.06', spotId: users[0].id });
+        add({ id: `bolt-d-${r.pt}`, level: 'CONFIRM', group: 'Bolt', title: `${key}: B${r.pt} đường kính ${r.ns}", chuẩn ${facts.std.boltSize}`, detail: `Flange joint ${facts.sizeText} ${facts.rating || '150#'}.`, clause: 'P02-A 1.06', spotId: users[0].id });
     }
 
     /* --- Van: trạng thái khoá ISO ↔ P&ID --- */
-    for (const s of sh.spots.filter((q) => q.kind === 'VALVE' && q.tag)) {
+    for (const s of mine.filter((q) => q.kind === 'VALVE' && q.tag)) {
       const iso = lockStateOf(s);
       const pid = ctx.pidLocks.get(s.tag!.replace(/^CPPT-/, ''));
       if (iso && pid && iso !== pid.state)
-        add({ id: `lock-${s.id}`, level: 'ERROR', group: 'Van', title: `${s.tag}: ISO ghi ${iso}, P&ID ghi ${pid.state}`, detail: `P&ID ${pid.pidNo}. Phải chốt trạng thái đúng trước khi ký P05-A 2.08.`, clause: 'P05-A 2.08', spotId: s.id, otherPage: pack.pids.find((p) => p.pidNo === pid.pidNo)?.sourcePage });
+        add({ id: `lock-${s.id}`, level: 'ERROR', group: 'Valve', title: `${s.tag}: ISO ghi ${iso}, P&ID ghi ${pid.state}`, detail: `P&ID ${pid.pidNo}. Phải chốt trạng thái đúng trước khi ký P05-A 2.08.`, clause: 'P05-A 2.08', spotId: s.id, otherPage: pack.pids.find((p) => p.pidNo === pid.pidNo)?.sourcePage });
       if (!s.refs.length)
-        add({ id: `v-bom-${s.id}`, level: 'CONFIRM', group: 'Van', title: `${s.tag} có trên hình nhưng không có trong bảng vật tư ISO`, detail: `Callout: ${s.lines.join(' / ')}. Xác nhận phạm vi cấp hàng.`, clause: 'P02-A 1.01', spotId: s.id });
+        add({ id: `v-bom-${s.id}`, level: 'CONFIRM', group: 'Valve', title: `${s.tag} có trên hình nhưng không có trong bảng vật tư ISO`, detail: `Callout: ${s.lines.join(' / ')}. Xác nhận phạm vi cấp hàng.`, clause: 'P02-A 1.01', spotId: s.id });
     }
 
     /* --- Support --- */
     const known = pack.supportPages ?? {};
-    const lostSup = sh.spots
+    const lostSup = mine
       .filter((q) => q.kind === 'SUPPORT' && /-(STD|SPS)-/.test(q.tag ?? ''))
       .filter((s) => !known[s.tag!] && !known[s.tag!.replace(/[.-]\d+$/, '')] && !ctx.supports.has(s.tag!));
     const strangers = new Set<string>();
-    for (const s of sh.spots) {
+    for (const s of mine) {
       const rec = s.kind === 'SUPPORT' && /-SPS-/.test(s.tag ?? '') ? findSupport(ctx.supports, s.tag) : undefined;
       if (!rec?.sps || strangers.has(rec.tag) || spsHasLine(rec.sps, sh.lineNo) !== false) continue;
       strangers.add(rec.tag);
@@ -144,7 +146,7 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
         level: 'CONFIRM',
         group: 'Support',
         title: `${key}: tờ ${rec.tag} không ghi line ${lineKey(sh.lineNo)}`,
-        detail: `Bản vẽ SPS liệt kê: ${rec.sps.lines.map((l) => l.line).join(', ')}. Xác nhận support này có tính cho ống của ISO không.`,
+        detail: `Bản vẽ SPS liệt kê: ${rec.sps.lines.map((l) => l.line).join(', ')}. Xác nhận support này có tính cho pipe của ISO không.`,
         clause: 'P02-A 2.07',
         spotId: s.id,
         otherPage: rec.sourcePage,
@@ -163,7 +165,7 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
 
     /* --- Loại support ↔ tài liệu chuẩn 00003-00 --- */
     const told = new Set<string>();
-    for (const s of sh.spots)
+    for (const s of mine)
       for (const g of s.kind === 'SUPPORT' ? specGroups(s, sh, ctx) : [])
         for (const v of g.list) {
           if (v.level !== 'NG' && v.level !== 'WARN') continue;
@@ -189,7 +191,11 @@ function checkSheet(pack: TestPackData, sh: IsoSheet, ctx: PackContext): SheetFi
     const drawn = new Set(sh.spots.filter((s) => s.kind === 'JOINT').map((s) => s.tag));
     const lost = sh.joints.filter((j) => !drawn.has(j.no));
     if (lost.length)
-      add({ id: 'joint', level: 'CONFIRM', group: 'Mối nối', title: `${key}: ${lost.length} mối có trong bảng nhưng không thấy trên hình`, detail: `Mối số ${lost.map((j) => j.no).join(', ')}.`, clause: 'P02-A 1.02' });
+      add({ id: 'joint', level: 'CONFIRM', group: 'Joint', title: `${key}: ${lost.length} joint có trong bảng nhưng không thấy trên hình`, detail: `Joint ${lost.map((j) => j.no).join(', ')}.`, clause: 'P02-A 1.02' });
+
+    /* --- Phạm vi thử: vệt tô và cờ đỏ --- */
+    if (sh.unclear?.length)
+      add({ id: 'limit', level: 'CONFIRM', group: 'Test limit', title: `${key}: có pipe không tô phạm vi thử mà không có cờ đỏ`, detail: 'Hỏi lại ranh giới gói test ở đoạn này. App vẫn tính các vị trí ở đó vào gói để không sót.', clause: 'P02-A 1.01' });
 
     /* --- Áp suất --- */
     if (sh.testPressure && pack.cover.testPressureBarg && Math.abs(Number(sh.testPressure) - pack.cover.testPressureBarg) > 0.05)

@@ -4,11 +4,11 @@ import { boltColour } from '@/data/colour-codes';
 import { P02A_CHECKLIST_ITEMS, P05A_CHECKLIST_ITEMS } from '@/data/project-standards';
 import { Finding } from '@/lib/cross-check';
 import { IsoMarks, PhotoInfo, getPhotoBlob } from '@/lib/db';
-import { KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey, materialLines, supportItems } from '@/lib/iso-checks';
+import { KIND_LABEL, PackContext, Phase, Verdict, checksFor, flangeFacts, isoKey, materialLines, shortName, supportItems } from '@/lib/iso-checks';
 import { toDataUrl } from '@/lib/photo';
 import { specGroups } from '@/lib/spec-check';
 import { familyOf } from '@/lib/support-standard';
-import { PRINT, PRINT_OK } from '@/lib/walk';
+import { PRINT, PRINT_OK, beyondOf } from '@/lib/walk';
 import type { PidCompare, PairState } from '@/lib/pid-compare';
 import { IsoSheet } from '@/lib/iso-parser';
 import { ClauseEvidence, clauseEvidence, isKey, liveMark, planOf, sheetProgress, statusOf } from '@/lib/progress';
@@ -30,6 +30,8 @@ export interface ReportData {
 const PAIR: Record<PairState, string> = { OK: 'Khớp', DIFF: 'Khác nhau', ISO: 'Thiếu trên P&ID', PID: 'Thiếu trên ISO', NOTE: 'Cần xem' };
 const VERDICT: Record<Verdict, string> = { OK: 'OK', NG: 'NOT OK', NA: 'N/A' };
 const WORD = { DONE: 'OK', NG: 'NOT OK', PART: 'Kiểm dở', NONE: '' } as const;
+/** ngoài cờ đỏ */
+const AWAY = 'Gói test khác';
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('vi-VN') : '');
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -145,30 +147,32 @@ export async function exportExcel(d: ReportData): Promise<void> {
         .map((s) => {
           const f = flangeFacts(s, sh, d.ctx);
           const hue = f.bolt && boltColour(f.bolt.desc);
-          const st = (ph: Phase) => statusOf(planOf(sh, ph, d.ctx).get(s.id), liveMark(d.marks[sh.isoDrawing]?.[ph]?.[s.id], sh));
+          const st = (ph: Phase) => (s.out ? AWAY : WORD[statusOf(planOf(sh, ph, d.ctx).get(s.id), liveMark(d.marks[sh.isoDrawing]?.[ph]?.[s.id], sh))]);
           return {
             'Unique tag': `${isoKey(sh.isoDrawing)}-${s.tag}`,
             Callout: s.lines[0] ?? '',
             'Size ISO': f.sizeText,
             Rating: f.rating,
-            Facing: f.facing,
-            Material: f.gre ? 'GRE' : 'Metallic',
+            Facing: f.pairing,
+            Gasket: f.gasket ? shortName(f.gasket) : '',
+            Material: f.material,
             'Bolts/joint': f.boltsHere ?? '',
             'Torque Nm': f.torque.nm ?? 'Theo hãng',
             'Max Nm': f.torque.max ?? '',
             'Torque ref': f.torque.ref,
+            'Torque note': f.faceNote ?? f.torque.warn ?? f.torque.other?.text ?? '',
             'Bolt material': f.bolt?.desc ?? '',
             'Bolt colour': hue ? `${hue.en} RAL ${hue.ral}` : '',
             'P-05A': f.record?.sizeClassType ?? 'Không có',
-            'P02-A': WORD[st('P02')],
-            'P05-A': WORD[st('P05')],
+            'P02-A': st('P02'),
+            'P05-A': st('P05'),
           };
         })
     ),
-    [18, 16, 9, 8, 7, 9, 11, 10, 8, 30, 44, 18, 14, 9, 9]
+    [18, 16, 9, 8, 9, 20, 12, 11, 10, 8, 34, 46, 44, 18, 14, 14, 14]
   );
 
-  const weld = { WELD: 'Phải hàn đế', FREE: 'Không hàn đế', BOLT: 'Bắt bulong', PIPE: 'Hàn vào ống', NONE: 'Tấm lót' } as const;
+  const weld = { WELD: 'Phải hàn đế', FREE: 'Không hàn đế', BOLT: 'Bắt bolt', PIPE: 'Hàn vào pipe', NONE: 'Liner plate' } as const;
   add(
     'Support',
     d.sheets.flatMap((sh) =>
@@ -177,7 +181,7 @@ export async function exportExcel(d: ReportData): Promise<void> {
         .map((s) => {
           const items = supportItems(s, sh).flatMap(({ item }) => (item ? [item] : []));
           const rec = findSupport(d.ctx.supports, s.tag);
-          const st = (ph: Phase) => WORD[statusOf(planOf(sh, ph, d.ctx).get(s.id), liveMark(d.marks[sh.isoDrawing]?.[ph]?.[s.id], sh))];
+          const st = (ph: Phase) => (s.out ? AWAY : WORD[statusOf(planOf(sh, ph, d.ctx).get(s.id), liveMark(d.marks[sh.isoDrawing]?.[ph]?.[s.id], sh))]);
           const bad = specGroups(s, sh, d.ctx).flatMap((g) => g.list.filter((v) => v.level === 'NG' || v.level === 'WARN').map((v) => v.text));
           return {
             ISO: isoKey(sh.isoDrawing),
@@ -281,6 +285,10 @@ export function reportHtml(d: ReportData, phase: Phase, shots: { url: string; na
       return `<tr><td class="nw">${esc(isoKey(s.isoDrawing))}</td><td>${esc(s.rev)}</td><td>${print ? (print === 'NG' ? 'Sai Rev' : 'Đúng Rev') : ''}</td><td class="nw">${esc(s.lineNo)}</td><td class="c">${p.done}/${p.total}</td><td class="c">${p.ng || ''}</td><td class="c">${bulk || ''}</td></tr>`;
     })
     .join('');
+  const away = d.sheets.flatMap((s) => {
+    const n = beyondOf(s).length;
+    return n ? [`${isoKey(s.isoDrawing)} (${n} vị trí)`] : [];
+  });
   const punches = d.punches.filter((p) => !p.clauseId || p.clauseId.startsWith(phase === 'P02' ? 'P02A' : 'P05A'));
   const title = phase === 'P02' ? 'Pre-Test Check Sheet' : 'Re-Instatement Certificate';
   const c = pack.cover;
@@ -299,7 +307,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid 
 <table class="sig"><tr><th></th><th>Completed by</th><th>Verified / Approved by</th><th>Witnessed / Reviewed by</th></tr>
 <tr><th>Company</th><td>MPC</td><td></td><td>${esc(d.settings.companyName)}</td></tr><tr><th>Name</th><td></td><td></td><td>${esc(d.settings.inspectorName)}</td></tr><tr class="sig"><th>Signature</th><td></td><td></td><td></td></tr><tr><th>Date</th><td></td><td></td><td></td></tr></table>
 ${punches.length ? `<h2>Punch list (${punches.length})</h2><table><thead><tr><th>PL no.</th><th>Cat</th><th>ISO / Tag</th><th>Nội dung</th><th>Status</th></tr></thead><tbody>${punches.map((p) => `<tr><td>${esc(p.id)}</td><td class="c">${p.category}</td><td>${esc([p.isoDrawing && isoKey(p.isoDrawing), p.tagNo].filter(Boolean).join(' '))}</td><td>${esc(p.title)}. ${esc(p.description)}${p.photoDataUrl ? `<br><img src="${esc(p.photoDataUrl)}" alt="" style="max-width:260px;max-height:200px;margin-top:4px">` : ''}</td><td>${p.status}</td></tr>`).join('')}</tbody></table>` : ''}
-<h2>Kết quả đối chiếu theo ISO</h2><table><thead><tr><th>ISO</th><th>Rev</th><th>Bản in</th><th>Line</th><th class="c">Đạt</th><th class="c">Lỗi</th><th class="c">Xác nhận theo nhóm</th></tr></thead><tbody>${isoRows}</tbody></table>
+<h2>Kết quả đối chiếu theo ISO</h2><table><thead><tr><th>ISO</th><th>Rev</th><th>Bản in</th><th>Line</th><th class="c">Đạt</th><th class="c">Lỗi</th><th class="c">Xác nhận theo nhóm</th></tr></thead><tbody>${isoRows}</tbody></table>${away.length ? `<p class="ev">Ngoài cờ đỏ, gói test khác kiểm, không tính ở bảng trên: ${esc(away.join(', '))}.</p>` : ''}
 ${shots.length ? `<h2>Ảnh hiện trường (${shots.length})</h2><div class="shots">${shots.map((p) => `<figure><img src="${esc(p.url)}" alt=""><figcaption><b>${esc(p.name)}</b><br>${esc(p.note)}</figcaption></figure>`).join('')}</div>` : ''}
 <p class="ev">Lập lúc ${esc(when(new Date().toISOString()))}. Bản này hỗ trợ kiểm tra hiện trường, không thay chữ ký trên form ITR gốc.</p><p class="ev">${esc(COPYRIGHT)}. Block B Piping QC ${APP_VERSION}.</p></body></html>`;
 }

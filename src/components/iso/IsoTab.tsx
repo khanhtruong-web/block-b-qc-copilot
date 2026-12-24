@@ -66,7 +66,7 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
     <div className="space-y-3 px-3 py-3">
       <div className={`${CARD} p-3.5`}>
         <div className="flex items-baseline justify-between gap-2">
-          <h1 className="text-[16px] font-bold text-slate-950">Đi tuyến theo ISO</h1>
+          <h1 className="text-[16px] font-bold text-slate-950">Line walk theo ISO</h1>
           <p className="text-xs font-bold text-slate-600 tabular-nums">
             <span className="text-slate-950">{all.done}</span>/{all.total} vị trí
             {all.ng ? <span className="text-rose-600"> · {all.ng} lỗi</span> : ''}
@@ -78,8 +78,8 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
         <div className="mt-3 flex gap-2">
           <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
             <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
-            <span className="sr-only">Tìm ISO, line, FLJ, van, support</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm ISO, line, FLJ, van, support..." className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
+            <span className="sr-only">Tìm ISO, line, FLJ, valve, support</span>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm ISO, line, FLJ, valve, support..." className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
           </label>
           <button type="button" onClick={() => onMap3d({ kind: 'pack', code: packNo })} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0F1E3A] px-3 text-xs font-bold text-white shadow-xs">
             <Box className="h-4 w-4" /> Map 3D

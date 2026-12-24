@@ -134,18 +134,35 @@ export interface StainlessRow {
 
 export const STAINLESS_ROWS: StainlessRow[] = rows(STAINLESS).map((r) => ({ dia: r[0], kn: Number(r[1]), nm: Number(r[2]), tool: `CTST-0${r[3]}`, p1: Number(r[4]), p2: Number(r[5]) }));
 
-/** Gasket cao su dưới 75 Shore A trên bích RF (bảng Inntot trong GRE NOTE, bulong có bôi trơn, ma sát 0.16): cỡ | 150# | 300# */
+/**
+ * KUKIL INNTOT, Rubber Gasket Torque Table for ASME B16.5, FOR RAISED FACE FLANGES, N.m, 24" trở xuống.
+ * Bulong có bôi trơn, hệ số ma sát 0.16. Cỡ | dưới 75 Shore A: 150#, 300# | từ 75 Shore A: 150#, 300#
+ */
 const RUBBER =
-  '0.5|2|2;0.75|3|4;1|5|6;1.25|7|9;1.5|9|14;2|19|9;2.5|22|13;3|32|19;3.5|18|21;4|23|27;5|34|34;6|43|28;8|58|45;10|55|47;12|73|70;14|90|61;16|87|87;18|132|98;20|116|107;24|166|166';
+  '0.5|2|2|3|3;0.75|3|4|5|6;1|5|6|6|8;1.25|7|9|9|12;1.5|9|14|12|19;2|19|9|25|13;2.5|22|13|29|17;3|32|19|42|25;3.5|18|21|23|28;4|23|27|30|36;5|34|34|45|45;6|43|28|57|38;8|58|45|77|60;10|55|47|73|63;12|73|70|97|93;14|90|61|120|81;16|87|87|115|115;18|132|98|176|130;20|116|107|154|143;24|166|166|221|221';
 
-export function rubberTorque(rating: string, size: number): number | undefined {
-  const col = rating === '150#' ? 1 : rating === '300#' ? 2 : 0;
-  const r = col ? rows(RUBBER).find((x) => near(Number(x[0]), size)) : undefined;
-  return r && Number(r[col]);
+export const RUBBER_DOC = 'KUKIL INNTOT, Rubber Gasket Torque Table for ASME B16.5';
+/** Độ cứng gasket cao su của dự án: Shore A 60±5 (PMS A10, A12) */
+export const PROJECT_SHORE = 60;
+
+export interface RubberRow {
+  size: number;
+  /** dưới 75 Shore A */
+  soft150: number;
+  soft300: number;
+  /** từ 75 Shore A */
+  hard150: number;
+  hard300: number;
 }
 
-export function rubberTorqueTable(): { size: number; nm150: number; nm300: number }[] {
-  return rows(RUBBER).map((r) => ({ size: Number(r[0]), nm150: Number(r[1]), nm300: Number(r[2]) }));
+export function rubberTorqueTable(): RubberRow[] {
+  return rows(RUBBER).map((r) => ({ size: Number(r[0]), soft150: Number(r[1]), soft300: Number(r[2]), hard150: Number(r[3]), hard300: Number(r[4]) }));
+}
+
+export function rubberTorque(rating: string, size: number, shore = PROJECT_SHORE): number | undefined {
+  const r = rubberTorqueTable().find((x) => near(x.size, size));
+  if (!r || (rating !== '150#' && rating !== '300#')) return undefined;
+  return r[`${shore < 75 ? 'soft' : 'hard'}${rating === '150#' ? 150 : 300}`];
 }
 
 export function formatInch(n: number): string {

@@ -37,9 +37,9 @@ interface CatStat {
 const GROUPS: { id: string; label: string; kinds: SpotKind[] }[] = [
   { id: 'FLANGE', label: 'A. Flange (FLJ)', kinds: ['FLANGE'] },
   { id: 'SUPPORT', label: 'B. Pipe Support', kinds: ['SUPPORT'] },
-  { id: 'VALVE', label: 'C. Van (Valve)', kinds: ['VALVE'] },
+  { id: 'VALVE', label: 'C. Valve', kinds: ['VALVE'] },
   { id: 'CRITICAL', label: 'D. Phải tháo & Cờ đỏ', kinds: ['REMOVE', 'NOTEST', 'LIMIT'] },
-  { id: 'OTHER', label: 'E. Mối nối & Phụ kiện', kinds: ['JOINT', 'ITEM', 'PENETRATION'] },
+  { id: 'OTHER', label: 'E. Joint, Fitting', kinds: ['JOINT', 'ITEM', 'PENETRATION'] },
 ];
 
 /**
@@ -63,7 +63,7 @@ export default function PackDashboard(p: Props) {
       const m = marks[s.isoDrawing]?.[phase];
       for (const sp of s.spots) {
         const bucket = map.get(sp.kind);
-        if (!bucket) continue;
+        if (!bucket || sp.out) continue;
         bucket.total++;
         const st = statusOf(plan.get(sp.id), liveMark(m?.[sp.id], s));
         if (st === 'DONE') bucket.done++;
@@ -113,7 +113,7 @@ export default function PackDashboard(p: Props) {
 
   return (
     <section className="space-y-3" data-testid="pack-dashboard" aria-label="Dashboard tổng quan gói kiểm tra">
-      {/* 1. Lưới 4 thẻ KPI viền màu trái chuẩn Command Center */}
+      {/* 1. Lưới 4 tag KPI viền màu trái chuẩn Command Center */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {/* KPI 1: Tổng phạm vi gói */}
         <button

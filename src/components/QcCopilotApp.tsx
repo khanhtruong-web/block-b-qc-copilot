@@ -59,7 +59,7 @@ import { PARSER_VERSION, unpack } from '@/lib/page-text';
 import { closeSession } from '@/lib/pdf-session';
 import { PidCompare, PidPair, comparePids, isBad } from '@/lib/pid-compare';
 import type { PidMap } from '@/lib/pid-map';
-import { ensurePidMaps, pagesToPrepare, preparePack, settled } from '@/lib/prepare';
+import { ensureIsoSheets, ensurePidMaps, oldSheet, pagesToPrepare, preparePack, settled } from '@/lib/prepare';
 import { packProgress, sheetProgress, warmProgress } from '@/lib/progress';
 import { PunchSeed, seedForPair } from '@/lib/punch-seed';
 import type { CapturedPhoto } from '@/components/TimestampCameraModal';
@@ -544,10 +544,22 @@ export default function QcCopilotApp() {
     const id = active.id;
     (async () => {
       // Gói lưu từ bản app trước chưa có bản đồ P&ID: lập ngay, trước khi dựng tiếp ảnh
-      const have0 = await listImagePages(id);
-      if (!hasPdf || active.pids.every((x) => have0.includes(x.sourcePage))) await ensurePidMaps(active, hasPdf, ac.signal, patchMap);
+      const have0 = new Set(await listImagePages(id));
+      const all = pagesToPrepare(active);
+      const now = { packId: id, done: all.filter((x) => have0.has(x.page)).length, total: all.length };
+      let left = hasPdf ? (await getSheets(id)).filter((s) => have0.has(s.page) && oldSheet(s)).length : 0;
+      if (ac.signal.aborted) return;
+      setPrep({ ...now, left });
+      if (!hasPdf || active.pids.every((x) => have0.has(x.sourcePage))) await ensurePidMaps(active, hasPdf, ac.signal, patchMap);
       if (ac.signal.aborted) return;
       if (hasPdf) {
+        await ensureIsoSheets(active, ac.signal, (s) => {
+          patchSheet(s);
+          setPrep({ ...now, left: --left });
+        });
+        if (ac.signal.aborted) return;
+        // Tờ nào không đọc lại được thì trang Gói nhắc nạp lại PDF, không để chữ "đang đọc" treo mãi
+        setPrep({ ...now, left: 0 });
         await preparePack(active, ac.signal, (done, total, made) => {
           if (ac.signal.aborted) return;
           setPrep({ packId: id, done, total });
@@ -555,11 +567,7 @@ export default function QcCopilotApp() {
           if (made?.map) patchMap(made.map);
         });
         await ensurePidMaps(active, hasPdf, ac.signal, patchMap);
-        return;
       }
-      const all = pagesToPrepare(active);
-      const have = new Set(await listImagePages(id));
-      if (!ac.signal.aborted) setPrep({ packId: id, done: all.filter((x) => have.has(x.page)).length, total: all.length });
     })().catch((e: unknown) => {
       if (!ac.signal.aborted) setPrep((p) => ({ packId: id, done: p?.done ?? 0, total: p?.total ?? 0, error: `Dừng dựng bản vẽ: ${errorText(e)}. Mở lại app để chạy tiếp.` }));
     });
@@ -567,7 +575,7 @@ export default function QcCopilotApp() {
   }, [active, hasPdf, importing, patchSheet, patchMap]);
 
   // Gói dựng xong thì dựng tiếp các trang tài liệu chuẩn mà gói dùng tới
-  const packReady = Boolean(active && !importing && prep && prep.packId === active.id && prep.done >= prep.total);
+  const packReady = Boolean(active && !importing && prep && prep.packId === active.id && !prep.left && prep.done >= prep.total);
   useEffect(() => {
     if (!packReady || !active) return;
     const ac = new AbortController();
@@ -580,7 +588,7 @@ export default function QcCopilotApp() {
   }, [packReady, active, std, coded]);
 
   // Giữ màn hình sáng khi đang đọc PDF hoặc dựng bản vẽ
-  const working = importing || Boolean(hasPdf && prep && !prep.error && prep.done < prep.total);
+  const working = importing || Boolean(hasPdf && prep && !prep.error && (prep.left || prep.done < prep.total));
   useEffect(() => {
     if (!working || !('wakeLock' in navigator)) return;
     let lock: WakeLockSentinel | null = null;

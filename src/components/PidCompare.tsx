@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PairRow from '@/components/PairRow';
 import DrawingCanvas, { CanvasMarker, DrawingHandle } from '@/components/iso/DrawingCanvas';
 import { PageImage } from '@/lib/db';
+import { around, reach } from '@/lib/hit';
 import { isoKey } from '@/lib/iso-checks';
 import { Box, IsoSheet } from '@/lib/iso-parser';
 import { PairGroup, PidPair, isBad, summaryOf } from '@/lib/pid-compare';
@@ -27,21 +28,17 @@ interface Props {
 }
 
 const STATUS = (p: PidPair): SpotStatus => (isBad(p) ? 'NG' : p.state === 'NOTE' ? 'PART' : 'DONE');
-const ORDER: PairGroup[] = ['Số line', 'Van', 'Thiết bị', 'Vent, drain, đầu bịt', 'Côn', 'Nối với'];
+const ORDER: PairGroup[] = ['Line', 'Valve', 'Instrument', 'Open end', 'Slope', 'Reducer', 'Tie-in'];
 
-const mid = (b: Box): [number, number] => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-const gap = (x: number, y: number, b: Box) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]));
-
-/** Mục gần điểm chạm nhất trên một bản vẽ */
-export function pairAt(list: PidPair[], side: 'isoBox' | 'pidBox', x: number, y: number, r: number): PidPair | undefined {
+/** Mục gần điểm chạm nhất trên một bản vẽ: chạm vào chữ hay vào ký hiệu trên ống đều được */
+export function pairAt(list: PidPair[], side: 'iso' | 'pid', x: number, y: number, r: number): PidPair | undefined {
   return list
-    .filter((p) => p[side])
-    .map((p) => ({ p, d: gap(x, y, p[side]!) + Math.hypot(x - mid(p[side]!)[0], y - mid(p[side]!)[1]) * 0.05 }))
+    .map((p) => ({ p, d: side === 'iso' ? reach(x, y, p.isoBox, p.isoAt) : reach(x, y, p.pidBox, p.pidAt) }))
     .filter((o) => o.d < r * 1.4)
     .sort((a, b) => a.d - b.d)[0]?.p;
 }
 
-function Pane({ pack, page, kind, title, note, box, zoom, markers, selected, onSheet, onTap, onOpen }: { pack: TestPackData; page?: number; kind: PageKind; title: string; note?: string; box?: Box; zoom: number; markers: CanvasMarker[]; selected?: string; onSheet?: (s: IsoSheet) => void; onTap: (x: number, y: number, r: number) => void; onOpen?: () => void }) {
+function Pane({ pack, page, kind, title, note, box, away, zoom, markers, selected, onSheet, onTap, onOpen }: { pack: TestPackData; page?: number; kind: PageKind; title: string; note?: string; box?: Box; away?: Box[]; zoom: number; markers: CanvasMarker[]; selected?: string; onSheet?: (s: IsoSheet) => void; onTap: (x: number, y: number, r: number) => void; onOpen?: () => void }) {
   const draw = useRef<DrawingHandle>(null);
   const [loaded, setLoaded] = useState<{ page: number; image: PageImage } | null>(null);
   const [failed, setFailed] = useState(0);
@@ -79,7 +76,7 @@ function Pane({ pack, page, kind, title, note, box, zoom, markers, selected, onS
   return (
     <div className="relative min-h-0 min-w-0 flex-1 border-b-2 border-slate-900 bg-slate-300 last:border-b-0 landscape:border-r-2 landscape:border-b-0" data-testid={`pane-${kind}`}>
       {image ? (
-        <DrawingCanvas ref={draw} image={image} markers={markers} selectedId={selected} onTap={onTap} label={title} />
+        <DrawingCanvas ref={draw} image={image} markers={markers} away={away} selectedId={selected} onTap={onTap} label={title} />
       ) : (
         <p className="absolute inset-x-4 top-1/3 rounded-lg bg-white p-3 text-center text-sm font-bold" role="status">
           {!page ? note : failed === page ? 'Trang này chưa có ảnh. Nạp file PDF gốc trong mục Gói.' : 'Đang mở bản vẽ…'}
@@ -111,7 +108,7 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
   const [filter, setFilter] = useState<CmpFilter>('ALL');
   const cur = pairs.find((x) => x.id === sel) ?? first;
   const list = useRef<HTMLDivElement>(null);
-  const line = pairs.find((x) => x.group === 'Số line');
+  const line = pairs.find((x) => x.group === 'Line');
   const page = cur?.page ?? line?.page;
   const pid = pack.pids.find((x) => x.sourcePage === page);
   const { bad, see, ok, title } = useMemo(() => summaryOf(pairs), [pairs]);
@@ -137,10 +134,10 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
     if (sel) list.current?.querySelector(`[data-pair="${CSS.escape(sel)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
-  const isoMarks = useMemo<CanvasMarker[]>(() => pairs.filter((x) => x.isoBox).map((x) => ({ id: x.id, box: x.isoBox!, status: STATUS(x), quiet: true })), [pairs]);
-  const pidMarks = useMemo<CanvasMarker[]>(() => pairs.filter((x) => x.pidBox && x.page === page && x.state !== 'ISO').map((x) => ({ id: x.id, box: x.pidBox!, status: STATUS(x), quiet: true })), [pairs, page]);
-  const tapIso = useCallback((x: number, y: number, r: number) => setSel((v) => pairAt(pairs, 'isoBox', x, y, r)?.id ?? v), [pairs]);
-  const tapPid = useCallback((x: number, y: number, r: number) => setSel((v) => pairAt(pairs.filter((q) => q.page === page), 'pidBox', x, y, r)?.id ?? v), [pairs, page]);
+  const isoMarks = useMemo<CanvasMarker[]>(() => pairs.filter((x) => x.isoBox).map((x) => ({ id: x.id, box: x.isoBox!, at: x.isoAt, status: STATUS(x), quiet: true })), [pairs]);
+  const pidMarks = useMemo<CanvasMarker[]>(() => pairs.filter((x) => x.pidBox && x.page === page && x.state !== 'ISO').map((x) => ({ id: x.id, box: x.pidBox!, at: x.pidAt, status: STATUS(x), quiet: true })), [pairs, page]);
+  const tapIso = useCallback((x: number, y: number, r: number) => setSel((v) => pairAt(pairs, 'iso', x, y, r)?.id ?? v), [pairs]);
+  const tapPid = useCallback((x: number, y: number, r: number) => setSel((v) => pairAt(pairs.filter((q) => q.page === page), 'pid', x, y, r)?.id ?? v), [pairs, page]);
   const punched = (x: PidPair) => punches.some((q) => q.status === 'OPEN' && x.punch && q.title === x.punch.title);
 
   const section = (secTitle: string, rows: PidPair[], tone: string) =>
@@ -178,7 +175,8 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
             kind="ISO"
             title={sheet ? `Bản vẽ ISO ${isoKey(sheet.isoDrawing)} Rev ${sheet.rev || '?'}` : 'Bản vẽ ISO'}
             note={sheet ? (cur && !cur.isoBox && cur.state === 'PID' ? `Không có ${cur.name}` : undefined) : 'Gói không có tờ ISO nào vẽ mục này'}
-            box={cur?.isoBox}
+            box={cur?.isoBox && around(cur.isoBox, cur.isoAt)}
+            away={sheet?.outside}
             zoom={3}
             markers={isoMarks}
             selected={cur?.id}
@@ -192,7 +190,7 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
             kind="PID"
             title={pid ? `P&ID ${pid.pidNo.replace(/^.*-MPC-/, '')} Rev ${pid.rev || '?'}` : 'Bản vẽ P&ID'}
             note={!page ? 'Gói không kèm P&ID có mục này' : cur?.state === 'ISO' ? 'Không vẽ trên line này' : undefined}
-            box={cur?.pidBox ?? line?.pidBox}
+            box={cur?.pidBox ? around(cur.pidBox, cur.pidAt) : line?.pidBox}
             zoom={1.9}
             markers={pidMarks}
             selected={cur?.state === 'ISO' ? undefined : cur?.id}

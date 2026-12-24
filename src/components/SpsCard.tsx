@@ -38,7 +38,7 @@ export default function SpsCard({ rec }: { rec: PipeSupportRecord }) {
         )}
         {d.lines.length > 0 && (
           <div>
-            <dt className="text-xs text-slate-600">Ống nằm trên support</dt>
+            <dt className="text-xs text-slate-600">Pipe nằm trên support</dt>
             {d.lines.map((l) => (
               <dd key={`${l.no}${l.line}`} className="break-all">
                 {l.no && `${l.no}. `}
@@ -53,7 +53,7 @@ export default function SpsCard({ rec }: { rec: PipeSupportRecord }) {
           <thead>
             <tr className="border-b-2 border-slate-400 text-xs">
               <th className="py-1 pr-2">Mã</th>
-              <th className="pr-2">Thép</th>
+              <th className="pr-2">Steel</th>
               <th className="text-right">Dài hoặc số tấm</th>
             </tr>
           </thead>

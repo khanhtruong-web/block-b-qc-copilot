@@ -54,9 +54,9 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       category: 'Vật liệu lai (Material Mix)',
       title: `Phát hiện vật liệu lai GRE + Cu-Ni 90/10 trên ${cuniIsos.length} ISO`,
       description:
-        'Tuyến chính dùng ống composite GRE nhưng các nhánh trích/xả/phun 3/4"–1" dùng ống hàn Cu-Ni 90/10 (UNS C7060X). Junior dễ chỉ kiểm tra hồ sơ dán GRE mà quên hồ sơ hàn/NDT/PMI của Cu-Ni.',
+        'Line chính dùng pipe composite GRE nhưng các branch trích/xả/phun 3/4"–1" dùng pipe hàn Cu-Ni 90/10 (UNS C7060X). Junior dễ chỉ kiểm tra hồ sơ bonding GRE mà quên hồ sơ weld/NDT/PMI của Cu-Ni.',
       actionRequired:
-        'Kiểm tra đủ cả Material & Bonding Traceability Report (GRE Fully Cured) LẪN hồ sơ hàn/RT/PT/PMI nhánh Cu-Ni.',
+        'Kiểm tra đủ cả Material & Bonding Traceability Report (GRE Fully Cured) LẪN hồ sơ weld/RT/PT/PMI branch Cu-Ni.',
       affectedItems: cuniIsos.slice(0, 12).map((i) => i.isoDrawing),
       sourcePages: cuniIsos.slice(0, 8).map((i) => i.sourcePage),
     });
@@ -73,9 +73,9 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       phase: 'BOTH',
       category: 'Lệch chuẩn Gasket & Flange (FF vs RF)',
       title: 'Bẫy flange RF / Gasket Flat Ring / Thiếu thông tin FF-RF trên P-05A',
-      description: `Phát hiện ${rfFlanges.length} flange RF, ${unkFlanges.length} flange thiếu ký hiệu FF/RF trên P-05A, ${flatRingIsos.length} ISO dùng gasket Flat Ring và ${rfSpwIsos.length} ISO dùng gasket xoắn SPW RF.`,
+      description: `Phát hiện ${rfFlanges.length} flange RF, ${unkFlanges.length} flange thiếu ký hiệu FF/RF trên P-05A, ${flatRingIsos.length} ISO dùng gasket Flat Ring và ${rfSpwIsos.length} ISO dùng gasket SPW RF.`,
       actionRequired:
-        'TUYỆT ĐỐI không lắp gasket xoắn RF vào flange GRE Flat Face (FF) và không siết quá lực GRE Max Torque — sẽ nứt vỡ flange ngay lập tức!',
+        'TUYỆT ĐỐI không lắp gasket SPW RF vào flange GRE FF và không siết quá Max Torque của GRE: flange sẽ nứt vỡ. Mối GRE FF–RF dùng gasket Flat Ring, lực siết theo bảng KUKIL INNTOT, thấp hơn bảng GRE FF–FF.',
       affectedItems: [
         ...rfFlanges.concat(unkFlanges).slice(0, 8).map((f) => `${f.uniqueTag} (${f.sizeClassType})`),
         ...flatRingIsos.slice(0, 4).map((i) => `${i.isoDrawing} (Flat Ring)`),
@@ -98,7 +98,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       category: 'Tháo trước P02-A / Lắp lại P05-A',
       title: `${remIsos.length} ISO có thiết bị phải tháo trước thử áp (Y-Strainer, RO, Nozzle)`,
       description:
-        'Các hạng mục Y-Strainer (SPYS), Restriction Orifice (RO), Deluge Spray Nozzle có khung đỏ "Remove during Hydrotest" hoặc cần nút kín trước khi bơm thử áp.',
+        'Các hạng mục Y-Strainer (SPYS), Restriction Orifice (RO), Deluge Spray Nozzle có ô đỏ "Remove during Hydrotest" hoặc cần nút kín trước khi bơm thử áp.',
       actionRequired:
         'P02-A (2.05/2.08): Tháo thiết bị & bịt blind flange/plug chịu áp. P05-A (2.09/2.10/2.01): Lắp lại đúng chiều + thay GASKET MỚI 100%.',
       affectedItems: remIsos
@@ -117,7 +117,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       phase: 'P02_A',
       category: 'Ngoại lệ phạm vi thử áp',
       title: `Cụm loại trừ thử áp (${nohIsos.length} ISO 'No Hydrotest', ${fowSpools.length} Spool 'FOW only')`,
-      description: 'Một số nhánh cuối hoặc spool FOW only không nằm trong cụm thử áp chính.',
+      description: 'Một số branch cuối hoặc spool FOW only không nằm trong cụm thử áp chính.',
       actionRequired: 'Đối chiếu ranh giới đỏ trên P&ID và cột Comment trong P01-A để đặt Blind đúng ranh giới.',
       affectedItems: [...nohIsos.map((i) => i.isoDrawing), ...fowSpools.map((s) => s.spoolNo)],
       sourcePages: Array.from(new Set([...nohIsos.map((i) => i.sourcePage), ...fowSpools.map((s) => s.sourcePage)])),
@@ -132,7 +132,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       category: 'Cổng Chống Cháy GRE Hệ A12',
       title: 'Hệ A12: Kiểm soát PSX-111 / RP-10 mép dán & Flange Cover Pitt-Char XP',
       description:
-        'Ống GRE 2000M-FP-PP-G/B có vỏ chống cháy 7mm (KHÔNG sơn ngoài thân ống GRE, chỉ sơn RAL 3000 cho nhánh Cu-Ni). Fitting FP-PP-G dùng PSX-111 (3oz, WFT >= 7mm); Fitting FP-PP-B dùng RP-10 (6oz, WFT >= 2mm).',
+        'Pipe GRE 2000M-FP-PP-G/B có lớp chống cháy 7mm (KHÔNG sơn ngoài pipe GRE, chỉ sơn RAL 3000 cho branch Cu-Ni). Fitting FP-PP-G dùng PSX-111 (3oz, WFT >= 7mm); Fitting FP-PP-B dùng RP-10 (6oz, WFT >= 2mm).',
       actionRequired:
         'P02-A: KHÔNG bọc Flange Cover để còn soi rò rỉ flange. P05-A: Bắt buộc xác nhận 100% flange A12 đã bọc Flange Cover (Pitt-Char XP, cure 5–6h).',
       affectedItems: isos.filter((i) => i.flags.hasFpPpG || i.flags.hasFpPpB).slice(0, 10).map((i) => i.isoDrawing),
@@ -144,12 +144,12 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
     id: 'trap-gre-support',
     severity: 'WARNING',
     phase: 'SUPPORT',
-    category: 'Gối đỡ GRE & Weep Hole',
+    category: 'Support GRE & Weep Hole',
     title: 'Support GRE: hàn hay không hàn đế tuỳ loại, và bẫy đường kính -FP',
     description:
-      'Gối đỡ ống GRE bắt buộc lót cao su (Rubber Lined), và phải đúng cách giữ theo Pipe Support Standard 00003-00: A01, A03, G02, FA phải HÀN đế 6 mm kín chu vi; R03, G07, FG, FGR, FR KHÔNG hàn đế; A02, G05 bắt bulong. Mọi Weep Hole trên gối đỡ SPS/STD phải bịt Mastic (CẤM hàn kín) và mài vát cạnh 2mm (ISO 8501-3 P3).',
+      'Support của pipe GRE bắt buộc có Rubber Lined, và phải đúng cách giữ theo Pipe Support Standard 00003-00: A01, A03, G02, FA phải HÀN đế 6 mm kín chu vi; R03, G07, FG, FGR, FR KHÔNG hàn đế; A02, G05 bắt bolt. Mọi Weep Hole trên support SPS/STD phải bịt Mastic (CẤM seal weld) và mài vát cạnh 2mm (ISO 8501-3 P3).',
     actionRequired:
-      'Đối chiếu đúng mã kẹp 2000M vs 2000M-FP (chênh +7mm lớp chống cháy), hướng nhìn Orientation (N/S/E/W) và rà soát độ võng ống khi đầy nước.',
+      'Đối chiếu đúng mã clamp 2000M vs 2000M-FP (chênh +7mm lớp chống cháy), hướng nhìn Orientation (N/S/E/W) và rà soát độ võng pipe khi đầy nước.',
     affectedItems: supports.slice(0, 10).map((s) => `${s.tag} (${s.supportCode})`),
     sourcePages: Array.from(new Set(supports.map((s) => s.sourcePage))).slice(0, 8),
   });
@@ -184,7 +184,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       category: 'Hệ Dầu Nóng Hot Oil (CPPT-56)',
       title: 'Hệ Hot Oil: mục P05-A 1.04 phải có hồ sơ, không chọn N/A',
       description: 'P05-A 1.04 yêu cầu xác nhận Hot Oil Flushing và Chemical Cleaning đã xong. Gói này thuộc hệ Hot Oil nên mục đó áp dụng.',
-      actionRequired: 'Xem hồ sơ nghiệm thu flushing và chemical cleaning trước khi đóng P05-A. Bulong từ 1" siết bằng tensioner theo 50010-00 Table 1.',
+      actionRequired: 'Xem hồ sơ nghiệm thu flushing và chemical cleaning trước khi đóng P05-A. Bolt từ 1" siết bằng tensioner theo 50010-00 Table 1.',
       affectedItems: pack.lineList.slice(0, 8).map((l) => l.lineNo),
       sourcePages: pack.lineList.slice(0, 4).map((l) => l.sourcePage),
     });
@@ -200,7 +200,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       category: 'Thử Áp Khí Nén (Pneumatic AIR/N2)',
       title: `CẢNH BÁO AN TOÀN THỬ KHÍ (${cover.testMedium}) — Năng lượng tích trữ cao`,
       description:
-        'Môi chất thử là khí nén có rủi ro nổ vỡ cao hơn thử thủy lực. Phải cô lập bán kính an toàn, áp dụng cấp tăng áp từng bước và kiểm tra rò rỉ bằng dung dịch xà phòng 100% mối nối.',
+        'Môi chất thử là khí nén có rủi ro nổ vỡ cao hơn thử thủy lực. Phải cô lập bán kính an toàn, áp dụng cấp tăng áp từng bước và kiểm tra rò rỉ bằng dung dịch xà phòng 100% các joint.',
       actionRequired:
         'Xác nhận P&ID cô lập bằng Double Isolation / Blind chịu áp và biên bản cho phép thử khí (Pneumatic Test Clearance) tại P02-A 2.09.',
       affectedItems: [cover.testPackNo],
@@ -218,7 +218,7 @@ export function runTrapEngine(pack: TestPackData): JuniorTrapAlert[] {
       severity: 'CRITICAL',
       phase: 'BOTH',
       category: 'Flange Áp Cao (>= 600# / RTJ)',
-      title: `${hpRtjFlanges.length} mối flange áp cao / rãnh RTJ cần kiểm soát gasket & Tensioner`,
+      title: `${hpRtjFlanges.length} flange joint áp cao, RTJ cần kiểm soát gasket & Tensioner`,
       description:
         'Flange áp cao 600#–2500# / RTJ tuyệt đối không dùng lại gasket kim loại (Ring Joint) đã nén ở P02-A. Bắt buộc kiểm rãnh sạch, không xước dọc bán kính.',
       actionRequired:
@@ -278,14 +278,14 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
       const cuni = pack.isos.filter((i) => i.flags.hasCuNiHybrid);
       items.push({
         label: `Hệ GRE Bondstrand (${specs})`,
-        detail: `Tổng ${pack.isos.reduce((a, b) => a + b.jointStats.shopJoints + b.jointStats.fieldJoints + b.jointStats.fieldFitJoints, 0)} mối dán GRE (SJ/FJ/FFJ) — Kiểm tra PSX-60 fully cured`,
+        detail: `Tổng ${pack.isos.reduce((a, b) => a + b.jointStats.shopJoints + b.jointStats.fieldJoints + b.jointStats.fieldFitJoints, 0)} bonded joint GRE (SJ/FJ/FFJ) — Kiểm tra PSX-60 fully cured`,
         page: pack.isos[0]?.sourcePage,
         highlightType: 'NORMAL',
       });
       if (cuni.length) {
         items.push({
           label: `Bẫy vật liệu lai Cu-Ni 90/10 (${cuni.length} ISO)`,
-          detail: `Kiểm tra NDT/PMI cho ${pack.isos.reduce((a, b) => a + b.jointStats.shopWelds + b.jointStats.fieldWelds, 0)} mối hàn SW/FW nhánh Cu-Ni`,
+          detail: `Kiểm tra NDT/PMI cho ${pack.isos.reduce((a, b) => a + b.jointStats.shopWelds + b.jointStats.fieldWelds, 0)} weld SW/FW branch Cu-Ni`,
           page: cuni[0].sourcePage,
           highlightType: 'CRITICAL',
           lineNo: cuni[0].lineNo,
@@ -326,7 +326,7 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
     case 'FLANGE_DB': {
       const rfOrUnk = pack.flanges.filter((f) => f.facing === 'RF' || f.facing === 'UNKNOWN');
       items.push({
-        label: `Tổng ${pack.flanges.length} mối bích (P-05A Attachment)`,
+        label: `Tổng ${pack.flanges.length} flange joint (P-05A Attachment)`,
         detail: `FF: ${pack.flanges.filter((f) => f.facing === 'FF').length} | RF: ${pack.flanges.filter((f) => f.facing === 'RF').length} | Thiếu FF/RF: ${pack.flanges.filter((f) => f.facing === 'UNKNOWN').length}`,
         page: pack.flanges[0]?.sourcePage,
         highlightType: rfOrUnk.length ? 'CRITICAL' : 'NORMAL',
@@ -334,7 +334,7 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
       rfOrUnk.slice(0, 8).forEach((f) =>
         items.push({
           label: `${f.uniqueTag} (${f.sizeClassType})`,
-          detail: f.facing === 'RF' ? 'Flange Raised Face (RF) — Chú ý đúng gasket SPW RF & lực siết kim loại!' : 'Chưa ghi rõ FF/RF trên P-05A — Mở ISO kiểm tra bảng vật tư!',
+          detail: f.facing === 'RF' ? 'Flange RF: mối GRE FF–RF dùng gasket Flat Ring và bảng KUKIL INNTOT; mối kim loại dùng gasket SPW và App. 7.' : 'Chưa ghi rõ FF/RF trên P-05A — Mở ISO kiểm tra bảng vật tư!',
           page: f.sourcePage,
           highlightType: 'CRITICAL',
         })
@@ -347,8 +347,8 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
       items.push({
         label: isA12 ? 'Cảnh báo GRE Hệ A12 (Chống cháy 7mm)' : 'Hệ GRE Spec A10 (Bondstrand 2420)',
         detail: isA12
-          ? 'P02-A: Không bọc Flange Cover & Không sơn màu thân ống GRE. P05-A: Phủ PSX-111/RP-10 mép dán & BẮT BUỘC bọc 100% Flange Cover Pitt-Char XP!'
-          : 'Sơn hoàn thiện BD-12 (RAL 3000) cho ống A10 & nhánh Cu-Ni.',
+          ? 'P02-A: Không bọc Flange Cover & Không sơn màu pipe GRE. P05-A: Phủ PSX-111/RP-10 mép dán & BẮT BUỘC bọc 100% Flange Cover Pitt-Char XP!'
+          : 'Sơn hoàn thiện BD-12 (RAL 3000) cho pipe A10 & branch Cu-Ni.',
         page: pack.isos[0]?.sourcePage,
         highlightType: isA12 ? 'CRITICAL' : 'NORMAL',
       });
@@ -360,7 +360,7 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
       pack.pids.forEach((p) => {
         if (p.lockingValves.length > 0) {
           items.push({
-            label: `P&ID ${p.pidNo} (${p.lockingValves.length} van khóa/trạng thái)`,
+            label: `P&ID ${p.pidNo} (${p.lockingValves.length} valve khóa/trạng thái)`,
             detail: p.lockingValves
               .slice(0, 10)
               .map((v) => `${v.tag} [${v.state}]`)
@@ -377,7 +377,7 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
     case 'GAGS_REMOVED':
     case 'FULL_REINSTALL': {
       items.push({
-        label: `Tổng ${pack.supports.length} gối đỡ (${pack.supports.filter((s) => s.category === 'STD').length} STD + ${pack.supports.filter((s) => s.category !== 'STD').length} SPS)`,
+        label: `Tổng ${pack.supports.length} support (${pack.supports.filter((s) => s.category === 'STD').length} STD + ${pack.supports.filter((s) => s.category !== 'STD').length} SPS)`,
         detail: 'Kiểm tra Rubber Lined, hàn hay không hàn đế đúng loại support, bịt weep hole bằng Mastic.',
         page: pack.supports[0]?.sourcePage,
         highlightType: 'WARNING',
@@ -399,8 +399,8 @@ export function getClauseEvidence(pack: TestPackData, clause: ChecksheetClauseDe
         .slice(0, 10)
         .forEach((i) =>
           items.push({
-            label: `${i.isoDrawing} — Cổ xuyên sàn: ${i.deckPenetrations.join(', ')}`,
-            detail: 'Kiểm tra collar/seal chống cháy & không cọ xát kim loại vào ống GRE',
+            label: `${i.isoDrawing} — Penetration collar: ${i.deckPenetrations.join(', ')}`,
+            detail: 'Kiểm tra collar/seal chống cháy & không cọ xát kim loại vào pipe GRE',
             page: i.sourcePage,
             highlightType: 'WARNING',
             lineNo: i.lineNo,

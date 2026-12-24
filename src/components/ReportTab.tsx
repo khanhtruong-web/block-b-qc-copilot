@@ -148,7 +148,7 @@ export default function ReportTab(p: Props) {
 
       <section className={`${CARD} p-3.5`}>
         <h2 className="text-[15px] font-bold text-slate-950">Đối chiếu mô hình 3D (cần mạng)</h2>
-        <p className="mt-0.5 text-xs text-slate-600">Mở riêng bản đồ 3D theo gói test để kiểm tra từng ISO, spool, support, van và phụ kiện nhỏ.</p>
+        <p className="mt-0.5 text-xs text-slate-600">Mở riêng bản đồ 3D theo gói test để kiểm tra từng ISO, spool, support, valve và fitting nhỏ.</p>
         <div className="mt-2.5">
           <button type="button" onClick={p.onMap3d} className={`${btn} w-full border border-sky-300 bg-sky-50 text-sky-900`}>
             <Box className="h-4.5 w-4.5" /> Mở Map 3D theo gói

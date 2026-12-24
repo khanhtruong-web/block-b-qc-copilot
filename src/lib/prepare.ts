@@ -2,15 +2,17 @@
  * Dựng sẵn ảnh bản vẽ để ra công trường mở tức thì, không cần PDF và không cần mạng.
  * Chạy nền từng trang một; trang inspector đang mở luôn được ưu tiên.
  */
-import { PageImage, getImage, getPdf, getPidMaps, getText, listImagePages, saveImage, savePidMaps, saveSheets, stdPack } from '@/lib/db';
-import { IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
+import { PageImage, getImage, getPdf, getPidMaps, getSheets, getText, listImagePages, saveImage, savePidMaps, saveSheets, stdPack } from '@/lib/db';
+import { ISO_TRACE_V, IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
 import { unpack } from '@/lib/page-text';
-import { readPageText, renderPage, sessionFor, tracePid } from '@/lib/pdf-session';
+import { readPageText, renderPage, sessionFor, traceIso, tracePid } from '@/lib/pdf-session';
 import { PID_MAP_V, PidMap, readPidMap } from '@/lib/pid-map';
 import { hostedPage } from '@/lib/std-pages';
 import { TestPackData } from '@/types/qc';
 
 let urgent = 0;
+/** tờ ISO inspector vừa mở, được đọc lại trước */
+let viewing = 0;
 let chain: Promise<unknown> = Promise.resolve();
 
 function exclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -81,8 +83,43 @@ export async function ensurePidMaps(pack: TestPackData, hasPdf: boolean, signal:
   }
 }
 
+/** Tờ ISO do bản app trước đọc: điểm bấm còn lệch, chưa biết phạm vi cờ đỏ */
+export const oldSheet = (s: IsoSheet) => (s.v ?? 0) < ISO_TRACE_V;
+
+/**
+ * Đọc lại nét vẽ của các tờ ISO cũ từ PDF để điểm bấm và phạm vi cờ đỏ đúng.
+ * Không dựng lại ảnh; mã từng vị trí giữ nguyên nên kết quả đã kiểm không mất.
+ */
+export async function ensureIsoSheets(pack: TestPackData, signal: AbortSignal, onSheet: (s: IsoSheet) => void): Promise<void> {
+  const images = new Set(await listImagePages(pack.id));
+  const todo = new Map((await getSheets(pack.id)).filter((s) => images.has(s.page) && oldSheet(s)).map((s) => [s.page, s]));
+  while (todo.size) {
+    const page = todo.has(viewing) ? viewing : [...todo.keys()][0];
+    const old = todo.get(page)!;
+    todo.delete(page);
+    while (urgent > 0 && !signal.aborted) await new Promise((r) => setTimeout(r, 120));
+    if (signal.aborted) return;
+    const sheet = await exclusive(async () => {
+      const doc = signal.aborted ? null : await sessionFor(pack.id, () => getPdf(pack.id));
+      if (!doc) return null;
+      const p = await doc.getPage(page);
+      const t = await readPageText(p);
+      const made = buildIsoSheet({ page, w: t.w, h: t.h, toks: t.toks, segs: await traceIso(p) });
+      // PDF trên máy là Rev khác với bản vẽ đang dùng (nhận từ đồng nghiệp) thì giữ bản đang dùng.
+      // Trường hợp nào cũng ghi số phiên bản, để lần sau mở gói không thử lại nữa
+      const same = made.isoDrawing === old.isoDrawing && made.rev === old.rev && made.traced;
+      return { ...(same ? made : old), v: ISO_TRACE_V };
+    }).catch(() => null);
+    if (!sheet || signal.aborted) continue;
+    await saveSheets(pack.id, [sheet]);
+    onSheet(sheet);
+    await new Promise((r) => setTimeout(r, 30));
+  }
+}
+
 /** Lấy ảnh một trang; chưa có thì dựng ngay, chen trước hàng đợi nền */
 export async function ensurePage(packId: string, page: number, kind: PageKind): Promise<BuiltPage | null> {
+  if (kind === 'ISO') viewing = page;
   const cached = await getImage(packId, page);
   if (cached) return { image: cached, sheet: null };
   urgent++;

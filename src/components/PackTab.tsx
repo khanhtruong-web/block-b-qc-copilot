@@ -9,7 +9,9 @@ import { Bar, CARD, Fold, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
 import type { IsoMarks } from '@/lib/db';
 import { PackContext, Phase } from '@/lib/iso-checks';
+import { runTrapEngine } from '@/lib/rules-engine';
 import type { IsoSheet } from '@/lib/iso-parser';
+import { oldSheet } from '@/lib/prepare';
 import type { packProgress } from '@/lib/progress';
 import { AppSettings, CheckItemState, Map3DTarget, PunchItem, TestPackData } from '@/types/qc';
 
@@ -18,6 +20,8 @@ export interface PrepState {
   done: number;
   total: number;
   error?: string;
+  /** số ISO đang chờ đọc lại theo cách đọc của bản app mới */
+  left?: number;
 }
 
 interface Props {
@@ -68,10 +72,14 @@ export default function PackTab(p: Props) {
   const a = p.active;
   const prep = p.prep && a && p.prep.packId === a.id ? p.prep : null;
   const ready = Boolean(prep && prep.total > 0 && prep.done >= prep.total);
+  // Bản này đọc lại ISO để đặt đúng điểm bấm và cờ đỏ. Máy đã xoá PDF thì không đọc lại được, phải nói cho người dùng biết
+  const unread = ready && !prep?.left ? p.sheets.filter(oldSheet).length : 0;
   const pid = p.findings.filter((f) => f.group === 'P&ID');
   const errors = p.findings.filter((f) => f.level === 'ERROR' && f.group !== 'P&ID');
   const confirms = p.findings.filter((f) => f.level === 'CONFIRM');
   const others = p.packs.filter((k) => k.id !== a?.id);
+  // Tính lại mỗi lần mở, gói nạp từ bản trước vẫn dùng quy tắc và chữ của bản đang chạy
+  const traps = useMemo(() => (a ? runTrapEngine(a) : []), [a]);
   const filteredOthers = useMemo(() => {
     const q = packQuery.trim().toLowerCase();
     if (!q) return others;
@@ -147,7 +155,7 @@ export default function PackTab(p: Props) {
             {[
               'Nạp file PDF gói test pack, hoặc file .qcpack đồng nghiệp gửi.',
               'Mở bản vẽ ISO, đối chiếu Rev và từng vị trí theo đúng vật tư ISO & quy trình.',
-              'Đi dọc ống: đúng bấm ✓, sai bấm ✕ là tự lập Punch kèm mã thiết bị.',
+              'Đi dọc line: đúng bấm ✓, sai bấm ✕ là tự lập Punch kèm mã thiết bị.',
               'Xuất báo cáo P02-A, P05-A, Punch List và file Excel chuẩn dự án.',
             ].map((t, i) => (
               <li key={t} className="flex gap-2.5">
@@ -177,7 +185,7 @@ export default function PackTab(p: Props) {
         </p>
       )}
 
-      {/* Thẻ Gói đang mở + Thanh thao tác nhanh */}
+      {/* Tag Gói đang mở + Thanh thao tác nhanh */}
       {a && (
         <section className={`${CARD} p-3.5`} data-testid="active-pack">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -280,12 +288,23 @@ export default function PackTab(p: Props) {
                       ? `Đang dựng sẵn bản vẽ ${prep.done}/${prep.total}. Vẫn kiểm bình thường.`
                       : `Mới có ${prep.done}/${prep.total} trang bản vẽ. Nạp PDF gốc để dựng phần còn lại.`}
               </p>
+              {prep.left ? (
+                <p className="mt-2 rounded-xl border border-sky-300 bg-sky-50 p-2.5 text-sm text-sky-950" data-testid="reread">
+                  <b>Đang đọc lại bản vẽ theo bản app mới, còn {prep.left} ISO.</b> Xong thì điểm bấm và phạm vi cờ đỏ mới đúng. Kết quả đã kiểm giữ nguyên.
+                </p>
+              ) : (
+                unread > 0 && (
+                  <p className="mt-2 rounded-xl border border-amber-400 bg-amber-50 p-2.5 text-sm text-amber-950" data-testid="reread">
+                    <b>{unread} ISO còn đọc theo bản app cũ:</b> chưa biết phạm vi cờ đỏ, một số điểm bấm còn lệch. Nạp lại PDF gốc của gói, hoặc xin đồng nghiệp gửi lại file .qcpack từ bản app mới. Kết quả đã kiểm vẫn giữ nguyên.
+                  </p>
+                )
+              )}
             </div>
           )}
         </section>
       )}
 
-      {/* Command Dashboard: Thẻ KPI viền màu + Bảng tiến độ tiêu đề xanh navy */}
+      {/* Command Dashboard: Tag KPI viền màu + Bảng tiến độ tiêu đề xanh navy */}
       {a && (
         <PackDashboard
           pack={a}
@@ -303,7 +322,7 @@ export default function PackTab(p: Props) {
         />
       )}
 
-      {/* Nhóm thẻ đối chiếu hồ sơ, bẫy công trường, P&ID, Line list */}
+      {/* Nhóm tag đối chiếu hồ sơ, bẫy công trường, P&ID, Line list */}
       {a && (
         <div className="space-y-2">
           <Fold title="Sai khác hồ sơ, cần hỏi nhà thầu" count={p.findings.length}>
@@ -312,9 +331,9 @@ export default function PackTab(p: Props) {
             {errors.length > 0 && <FindingList title="Hai tài liệu ghi khác nhau" list={errors} onOpen={p.onFinding} />}
             {confirms.length > 0 && <FindingList title="Cần xác nhận" list={confirms} onOpen={p.onFinding} />}
           </Fold>
-          <Fold title="Điểm dễ sót của gói này" count={a.traps.length}>
+          <Fold title="Điểm dễ sót của gói này" count={traps.length}>
             <ul className="space-y-2.5 text-sm">
-              {a.traps.map((t) => (
+              {traps.map((t) => (
                 <li key={t.id} className="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
                   <p className={`font-bold ${t.severity === 'CRITICAL' ? 'text-rose-800' : 'text-slate-900'}`}>{t.title}</p>
                   <p className="mt-0.5 text-xs text-slate-700">{t.actionRequired}</p>

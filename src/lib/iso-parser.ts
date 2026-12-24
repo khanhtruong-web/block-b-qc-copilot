@@ -5,6 +5,9 @@
  * Toạ độ dùng trong toàn bộ module: point PDF, gốc ở góc TRÊN-TRÁI, trục y hướng xuống.
  */
 
+import { Anchor, bindLeaders, leadersOf } from '@/lib/iso-leader';
+import { isBeyond, isOutside, offTape, onPipe, packScope, pipeRuns } from '@/lib/iso-scope';
+
 export interface Tok {
   s: string;
   /** góc trái */
@@ -114,6 +117,10 @@ export interface IsoSpot {
   piece?: string;
   /** id vị trí liên quan (mặt bích có bulong ở phía kia của van, thiết bị phải tháo...) */
   mate?: string;
+  /** nằm ngoài cờ đỏ: gói test khác kiểm, không tính vào gói này */
+  out?: boolean;
+  /** van, thiết bị không thử áp nhưng vẫn của gói này: 2 là nằm giữa hai cờ đỏ, 1 là gắn ngay sau một cờ */
+  gate?: 1 | 2;
 }
 
 export interface IsoSheet {
@@ -135,7 +142,16 @@ export interface IsoSheet {
   traced: boolean;
   /** các ô thông số ở khung tên: nhiệt độ, áp suất, sơn, bảo ôn… */
   fields?: TitleField[];
+  /** phiên bản của bước đọc nét vẽ; tờ do bản app trước đọc thì được đọc lại từ PDF */
+  v?: number;
+  /** phần ống ngoài cờ đỏ, mỗi đoạn là x0, y0, x1, y1 */
+  outside?: Box[];
+  /** ống không tô phạm vi thử mà cũng không có cờ đỏ chặn */
+  unclear?: Box[];
 }
+
+/** Tăng khi cách đọc nét vẽ trên ISO thay đổi */
+export const ISO_TRACE_V = 2;
 
 export type FieldKey =
   | 'tmax' | 'tmin' | 'top' | 'dp' | 'op' | 'medium' | 'tp' | 'stress' | 'calc' | 'insCode' | 'insThk' | 'tracing' | 'paint' | 'chem' | 'pwht' | 'ndt';
@@ -432,7 +448,8 @@ function blocksOf(toks: Tok[]): Block[] {
     let cur = t;
     for (;;) {
       const nx = flat.find(
-        (u) => !used.has(u) && Math.abs(u.x - cur.x) < 0.9 && u.y - cur.y > 2.8 && u.y - cur.y < 7.2 && Math.abs(u.h - cur.h) < 0.8
+        // Callout nhà thầu gõ lại thì số S.. trong khung lệch trái 1 pt so với dòng dưới
+        (u) => !used.has(u) && Math.abs(u.x - cur.x) < (/^S\d+$/.test(cur.s) ? 1.5 : 0.9) && u.y - cur.y > 2.8 && u.y - cur.y < 7.2 && Math.abs(u.h - cur.h) < 0.8
       );
       if (!nx) break;
       chain.push(nx);
@@ -463,6 +480,47 @@ function distToBox(x: number, y: number, b: Box): number {
 }
 
 const FGB_RE = /^(?:F\d+\s*)?(?:G\d+\s*)?(?:B\d+)?$/;
+
+/**
+ * Ghép nhãn FLJ-nn với ô F.. G.. B.. của nó. Nhãn nằm ngay trên ô (cách 4,9 pt), ngay dưới ô hoặc ở cạnh bên;
+ * canh giữa, canh trái hoặc canh phải theo ô. Hai mối bích sát nhau thì chọn tổ hợp có tổng sai lệch nhỏ nhất.
+ */
+function pairLabels(labels: Tok[], frames: Tok[], k: number): [number, number][] {
+  const cost = labels.map((f) =>
+    frames.map((g) => {
+      const dy = (f.y - g.y) / k;
+      const dx = Math.max(0, f.x - g.x - g.w, g.x - f.x - f.w) / k;
+      const off = Math.abs(f.x + f.w / 2 - g.x - g.w / 2) / k;
+      const stacked = dx * 3 + Math.min(Math.abs(dy + 4.9), Math.abs(dy - 4.4) + 1) * 2;
+      const beside = 3 + Math.abs(dy) * 2 + dx * 0.3;
+      // Mỗi mối bích chỉ có một bộ bulong nên nhãn thường đứng ở ô có B
+      const c = Math.min(stacked, beside) + off * 0.1 + (/B\d/.test(g.s) ? 0 : 4);
+      return c < 45 ? c : Infinity;
+    })
+  );
+  const MISS = 60;
+  const at = labels.map(() => -1);
+  const price = (l: number, g: number) => (g < 0 ? MISS : cost[l][g] === Infinity ? 1e6 : cost[l][g]);
+  const all = labels.flatMap((_, l) => frames.map((_g, g) => ({ l, g, c: cost[l][g] }))).filter((o) => o.c < Infinity).sort((a, b) => a.c - b.c);
+  for (const o of all) if (at[o.l] < 0 && !at.includes(o.g)) at[o.l] = o.g;
+  // Đổi chỗ từng cặp cho tới khi không giảm thêm được
+  for (let round = 0, moved = true; moved && round < 20; round++) {
+    moved = false;
+    for (let a = 0; a < labels.length; a++)
+      for (let g = 0; g < frames.length; g++) {
+        const b = at.indexOf(g);
+        if (b === a) continue;
+        const now = price(a, at[a]) + (b < 0 ? 0 : price(b, g));
+        const then = price(a, g) + (b < 0 ? 0 : price(b, at[a]));
+        if (then < now - 0.01) {
+          if (b >= 0) at[b] = at[a];
+          at[a] = g;
+          moved = true;
+        }
+      }
+  }
+  return at.flatMap((g, l): [number, number][] => (g < 0 ? [] : [[l, g]]));
+}
 
 function hasFrame(t: Tok, segs: Seg[]): boolean {
   // Số PT được đóng khung chữ nhật; kích thước thì không
@@ -573,13 +631,27 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
 
   const black = segs.filter((s) => s.c === '#000000' && (s.x0 < right || s.x1 < right));
   const long = black.filter((s) => dist(s.x0, s.y0, s.x1, s.y1) > 3.3);
+  /** tỉ lệ khổ giấy so với A3 */
+  const k = h / 842;
+  const pipes = pipeRuns(black, k);
   const spots: IsoSpot[] = [];
   const ids = new Map<string, number>();
-  const push = (sp: Omit<IsoSpot, 'id'> & { id: string }) => {
+  const push = (sp: IsoSpot): IsoSpot => {
     const n = (ids.get(sp.id) ?? 0) + 1;
     ids.set(sp.id, n);
-    spots.push(n > 1 ? { ...sp, id: `${sp.id}#${n}` } : sp);
+    const made = n > 1 ? { ...sp, id: `${sp.id}#${n}` } : sp;
+    spots.push(made);
+    return made;
   };
+  /** callout đang chờ ghép với đường dẫn của nó; fallback: cách dò cũ khi bản vẽ không theo quy luật vẽ của E3D */
+  const anchors: (Anchor & { fallback: () => [number, number] | undefined })[] = [];
+  const point = (spot: IsoSpot, from: Pick<Anchor, 'toks' | 'round' | 'label'> & { box?: Box }, search: Box, reach: number) =>
+    anchors.push({
+      ...from,
+      box: from.box ?? spot.box,
+      set: (tip) => (spot.at = tip),
+      fallback: () => (spot.at = leaderEnd(search, long, reach)),
+    });
 
   /* Spool label + chuỗi cấu tạo ẩn */
   const spools: SpoolLabel[] = [];
@@ -613,39 +685,15 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     .map((t) => ({ b: { toks: [t], lines: [t.s], box: tokBox(t) } }));
   const blocks = blocksOf(small.filter((t) => !isFgb(t)));
 
-  const pairs = fgb
-    .flatMap((g) =>
-      flj.map((f) => {
-        const [cx] = centre(g.b.box);
-        const dx = Math.abs(f.x + f.w / 2 - cx);
-        const dy = Math.abs(f.y - g.b.toks[0].y);
-        // Nhãn FLJ luôn canh giữa, nằm ngay trên hoặc dưới ô; ưu tiên ô có bulong vì mỗi mối chỉ có một bộ bulong
-        return { g, f, dx, dy, score: dx * 3 + dy + (/B\d/.test(g.b.lines[0]) ? 0 : 6) };
-      })
-    )
-    .filter((o) => o.dx < 10 && o.dy > 1.5 && o.dy < 10)
-    .sort((p, q) => p.score - q.score);
-  for (const o of pairs) {
-    if (o.g.f || fljUsed.has(o.f)) continue;
-    o.g.f = o.f;
-    fljUsed.add(o.f);
-  }
-  for (const f of flj) {
-    if (fljUsed.has(f)) continue;
-    const o = fgb
-      .filter((g) => !g.f)
-      .map((g) => ({ g, d: dist(centre(g.b.box)[0], centre(g.b.box)[1], f.x + f.w / 2, f.y) }))
-      .sort((p, q) => p.d - q.d)[0];
-    if (o && o.d < 32) {
-      o.g.f = f;
-      fljUsed.add(f);
-    }
+  for (const [f, g] of pairLabels(flj, fgb.map((g) => g.b.toks[0]), k)) {
+    fgb[g].f = flj[f];
+    fljUsed.add(flj[f]);
   }
   for (const { b, f } of fgb) {
     const s = b.lines.join(' ').replace(/\s+/g, ' ').trim();
     const refs = [...s.matchAll(/[FGB](\d+)/g)].map((m) => Number(m[1]));
     const box = f ? unionBox([b.box, tokBox(f)]) : b.box;
-    push({
+    const spot = push({
       id: f ? f.s : `FG-${s.replace(/\s+/g, '')}`,
       kind: 'FLANGE',
       title: f ? `${f.s} · ${s}` : s,
@@ -653,12 +701,12 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
       lines: [s],
       refs,
       box,
-      at: leaderEnd([b.box[0] - 1.2, b.box[1] - 0.8, b.box[2] + 1.6, b.box[3] + 0.8], long, 1.2),
     });
+    point(spot, { toks: b.toks, box: b.box }, [b.box[0] - 1.2, b.box[1] - 0.8, b.box[2] + 1.6, b.box[3] + 0.8], 1.2);
   }
   for (const f of flj) {
     if (!fljUsed.has(f))
-      push({ id: f.s, kind: 'FLANGE', title: f.s, tag: f.s, lines: [], refs: [], box: tokBox(f), at: undefined });
+      point(push({ id: f.s, kind: 'FLANGE', title: f.s, tag: f.s, lines: [], refs: [], box: tokBox(f) }), { toks: [f] }, tokBox(f), 1.2);
   }
 
   /* 2) Mối dán / mối hàn: số trong bong bóng tròn */
@@ -669,18 +717,18 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     const j = jointByNo.get(m[1])!;
     const [cx, cy] = centre(tokBox(t));
     const r = 7.2;
-    push({
+    const spot = push({
       id: `J${j.no}`,
       kind: 'JOINT',
-      title: `Mối ${j.no} · ${j.type}`,
+      title: `Joint ${j.no} · ${j.type}`,
       tag: j.no,
       jointType: j.type,
       spool: j.spool,
       lines: [j.desc],
       refs: [],
       box: [cx - r, cy - r, cx + r, cy + r],
-      at: leaderEnd([cx - 5, cy - 5, cx + 5, cy + 5], long, 3.4),
     });
+    point(spot, { toks: [t], round: true }, [cx - 5, cy - 5, cx + 5, cy + 5], 3.4);
   }
 
   /* 3) Các khối callout còn lại */
@@ -688,18 +736,16 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     const L = b.lines;
     const all = L.join(' ');
     const first = L[0];
-    const at = leaderEnd([b.box[0] - 1.6, b.box[1] - 1, b.box[2] + 1.6, b.box[3] + 1], long, 1.6);
+    const call = (sp: Omit<IsoSpot, 'box'>) => point(push({ ...sp, box: b.box }), { toks: b.toks }, [b.box[0] - 1.6, b.box[1] - 1, b.box[2] + 1.6, b.box[3] + 1], 1.6);
 
     if (/^CON[TN]\. (ON|TO)$/.test(first)) {
       const target = L.slice(1).filter((s) => !/^(E|N|EL)\s*\+?-?\d/.test(s));
-      push({
+      call({
         id: `CT-${target[0] ?? all}`.replace(/\s+/g, ''),
         kind: 'CONTINUATION',
-        title: `Nối tiếp ${target[0] ?? ''}`.trim(),
+        title: `Continuation ${target[0] ?? ''}`.trim(),
         lines: L,
         refs: [],
-        box: b.box,
-        at,
       });
       continue;
     }
@@ -707,30 +753,26 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     const supTag = all.match(SUPPORT_TAG_RE)?.[0];
     const sRefs = L.flatMap((s) => (/^S\d+(\s+S\d+)*$/.test(s) ? [...s.matchAll(/S(\d+)/g)].map((m) => Number(m[1])) : []));
     if (supTag || (sRefs.length && sRefs.every((n) => bom.some((r) => r.pt === n && r.cat === 'SUPPORTS')))) {
-      push({
+      call({
         id: supTag ?? `S${sRefs.join('-')}`,
         kind: 'SUPPORT',
         title: supTag ?? `Support S${sRefs.join(', S')}`,
         tag: supTag,
         lines: L,
         refs: sRefs,
-        box: b.box,
-        at,
       });
       continue;
     }
 
     if (/(DECK|PLATFORM) PENETRATION/.test(all) || /^P-[A-Z]{2}-[A-Z]-\d{3}$/.test(first)) {
       const code = all.match(/P-[A-Z]{2}-[A-Z]-\d{3}/)?.[0];
-      push({
+      call({
         id: `PN-${code ?? 'x'}`,
         kind: 'PENETRATION',
-        title: `Xuyên sàn ${code ?? ''}`.trim(),
+        title: `Penetration ${code ?? ''}`.trim(),
         tag: code,
         lines: L,
         refs: [],
-        box: b.box,
-        at,
       });
       continue;
     }
@@ -743,15 +785,13 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     if (vt || it) {
       const tag = (vt ?? it) as string;
       const refs = framed || (numFirst && L.length > 1) ? [numFirst] : bomForTag(tag, bom).map((r) => r.pt);
-      push({
+      call({
         id: tag,
         kind: vt ? 'VALVE' : 'ITEM',
         title: tag,
         tag,
         lines: L.filter((_, i) => !(i === 0 && numFirst)),
         refs,
-        box: b.box,
-        at,
       });
       continue;
     }
@@ -759,25 +799,23 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     if (numFirst && framed) {
       const row = bom.find((r) => r.pt === numFirst);
       const isValve = row?.cat === 'VALVES' || L.some((s) => /SPINDLE ORI|H-WHEEL ORI/.test(s));
-      push({
+      call({
         id: `P${numFirst}`,
         kind: isValve ? 'VALVE' : row?.cat === 'SUPPORTS' ? 'SUPPORT' : 'ITEM',
-        title: `Vật tư số ${numFirst}`,
+        title: `Item ${numFirst}`,
         lines: L.slice(1),
         refs: [numFirst],
-        box: b.box,
-        at,
       });
       continue;
     }
 
     if (/^(SPINDLE|LEVER)/.test(first)) {
-      push({ id: `V-${Math.round(b.box[0])}`, kind: 'VALVE', title: 'Hướng tay van', lines: L, refs: [], box: b.box, at });
+      call({ id: `V-${Math.round(b.box[0])}`, kind: 'VALVE', title: 'Hướng handwheel', lines: L, refs: [] });
       continue;
     }
 
     if (L.some((s) => /(CLAMP SHOE|GUIDE |SECONDARY SUPPORT|WING PLATE|INSTALLED IN|OPEN DRAIN|FLAT SIDE|OFFSET|SITE CONDITION)/.test(s))) {
-      push({ id: `NT-${all.slice(0, 24).replace(/\s+/g, '_')}`, kind: 'NOTE', title: L[0], lines: L, refs: [], box: b.box, at });
+      call({ id: `NT-${all.slice(0, 24).replace(/\s+/g, '_')}`, kind: 'NOTE', title: L[0], lines: L, refs: [] });
     }
   }
 
@@ -793,19 +831,27 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
         pt = n ? Number(n.s) : 0;
       }
       const row = bom.find((r) => r.pt === pt && r.cat === 'PIPE') ?? bom.find((r) => r.cat === 'PIPE' && c && r.code === c.code);
-      push({
+      const spot = push({
         id: `C${m[1].replace(/[<>]/g, '')}`,
         kind: 'PIPE',
-        title: `Đoạn ống ${m[1]}`,
+        title: `Pipe ${m[1]}`,
         piece: m[1],
         spool: c?.spool,
         lines: [],
         refs: row ? [row.pt] : [],
         box: tokBox(t),
-        at: centre(tokBox(t)),
       });
+      const mid = centre(spot.box);
+      const set = (tip: [number, number]) => (spot.at = tip);
+      // Nhãn viết ngang thì có đường dẫn tới ống; nhãn viết dọc theo ống thì hạ vuông góc xuống ống
+      if (Math.abs(t.a) < 3) anchors.push({ box: spot.box, toks: [t], set, fallback: () => set(onPipe(mid, pipes, 40 * k) ?? mid) });
+      else set(onPipe(mid, pipes, 30 * k, t.a) ?? mid);
     } else if (/FALL\s*\d+:\d+/i.test(t.s)) {
-      push({ id: `FALL-${t.s.replace(/\D+/g, '-')}`, kind: 'SLOPE', title: t.s, lines: [t.s], refs: [], box: tokBox(t), at: centre(tokBox(t)) });
+      const spot = push({ id: `FALL-${t.s.replace(/\D+/g, '-')}`, kind: 'SLOPE', title: t.s, lines: [t.s], refs: [], box: tokBox(t) });
+      const mid = centre(spot.box);
+      const set = (tip: [number, number]) => (spot.at = tip);
+      if (Math.abs(t.a) < 3) anchors.push({ box: spot.box, toks: [t], set, fallback: () => set(onPipe(mid, pipes, 40 * k) ?? mid) });
+      else set(onPipe(mid, pipes, 30 * k, t.a) ?? mid);
     }
   }
 
@@ -843,34 +889,45 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     }
   }
 
-  /* 6) Cờ đỏ cắm trên tuyến: đa giác kín 4 cạnh, cán cờ 11–24pt, đỉnh đầu là chân cờ */
+  /* 6) Cờ đỏ cắm trên tuyến: đa giác kín 4 cạnh, cạnh đầu là cán cờ 8–26 pt, đỉnh đầu là chân cờ; khung chữ thì hai cạnh đối bằng nhau */
+  const poles: { len: number; spot: IsoSpot }[] = [];
   for (let i = 0; i + 3 < red.length; i++) {
     const q = red.slice(i, i + 4);
-    const joined = q.every((s, k) => dist(s.x1, s.y1, q[(k + 1) % 4].x0, q[(k + 1) % 4].y0) < 0.4);
+    const joined = q.every((s, n) => dist(s.x1, s.y1, q[(n + 1) % 4].x0, q[(n + 1) % 4].y0) < 0.4 * k);
     if (!joined) continue;
-    const L = q.map((s) => dist(s.x0, s.y0, s.x1, s.y1));
-    if (L[0] < 11 || L[0] > 26 || L[1] > 12 || L[2] > 12 || L[3] > L[0]) continue;
+    const L = q.map((s) => dist(s.x0, s.y0, s.x1, s.y1) / k);
+    if (L[0] < 7 || L[0] > 26 || L[1] > 12 || L[2] > 12 || L[2] > L[0] * 0.8 || L[3] > L[0]) continue;
     const xs = q.map((s) => s.x0);
     const ys = q.map((s) => s.y0);
-    push({
-      id: 'LM',
-      kind: 'LIMIT',
-      title: 'Cờ đỏ – ranh giới thử áp',
-      lines: [],
-      refs: [],
-      box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
-      at: [q[0].x0, q[0].y0],
+    poles.push({
+      len: L[0],
+      spot: { id: 'LM', kind: 'LIMIT', title: 'Cờ đỏ: gói test kết thúc', lines: [], refs: [], box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], at: [q[0].x0, q[0].y0] },
     });
     i += 3;
   }
+  // Cờ cán ngắn (bản app trước chưa nhận ra) xếp sau, để mã LM, LM#2… của các cờ cũ không đổi
+  for (const small of [false, true]) for (const f of poles) if (f.len < 11 === small) push(f.spot);
+
+  const spoolSpots = spools.map((s): IsoSpot => ({ id: `SP-${s.spool}`, kind: 'SPOOL', title: s.spool, spool: s.spool, lines: s.seq ? [s.seq] : [], refs: [], box: s.box }));
+  for (const s of spoolSpots) point(s, { toks: [], label: true }, [s.box[0] - 3, s.box[1] - 3, s.box[2] + 3, s.box[3] + 3], 3);
+  for (const a of bindLeaders(leadersOf(black, k), anchors, k)) (a as (typeof anchors)[number]).fallback();
 
   /* Gộp callout "23 / SPINDLE ORI" với callout "CPPT-VB-80044 / CSC" cùng chỉ vào một van */
   mergeValves(spots);
   linkSpots(spots, bom);
+  for (const s of spoolSpots) push(s);
 
-  for (const s of spools) {
-    push({ id: `SP-${s.spool}`, kind: 'SPOOL', title: s.spool, spool: s.spool, lines: s.seq ? [s.seq] : [], refs: [], box: s.box, at: leaderEnd([s.box[0] - 3, s.box[1] - 3, s.box[2] + 3, s.box[3] + 3], long, 3) });
+  const scope = packScope(segs, pipes, spots.flatMap((s) => (s.kind === 'LIMIT' && s.at ? [s.at] : [])), k);
+  const flags = spots.filter((s) => s.kind === 'LIMIT' && s.at);
+  for (const s of spots) {
+    if (!s.at || s.kind === 'LIMIT') continue;
+    if (isOutside(s.at, scope, k)) s.out = true;
+    if ((s.kind !== 'VALVE' && s.kind !== 'ITEM') || offTape(s.at, scope) <= 4 * k) continue;
+    const near = flags.filter((f) => isBeyond(f.at!, s.at!, scope, k));
+    for (const f of near) f.mate ??= s.id;
+    if (near.length && !s.out) s.gate = near.length > 1 ? 2 : 1;
   }
+  const flat = (list: typeof pipes): Box[] | undefined => (list.length ? list.map((r) => [r.a[0], r.a[1], r.b[0], r.b[1]]) : undefined);
 
   return {
     page,
@@ -889,6 +946,7 @@ export function buildIsoSheet(input: { page: number; w: number; h: number; toks:
     spots,
     traced: segs.length > 0,
     fields: titleFields(toks, medium, h),
+    ...(segs.length ? { v: ISO_TRACE_V, outside: flat(scope.out), unclear: flat(scope.bare) } : {}),
   };
 }
 

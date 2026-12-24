@@ -222,26 +222,26 @@ export const VALVE_CODE_RE = /\b(VBI|VNI|VGL|VB|VW|VG|VC|VN|VD)-(\d{1,3})((?:N|-
 
 /** Loại van theo Valve Material Specification 00001-00 mục 5.0 */
 export const VALVE_TYPE: Record<string, { vi: string; en: RegExp }> = {
-  VG: { vi: 'Van cổng (gate)', en: /GATE/ },
-  VB: { vi: 'Van bi (ball)', en: /BALL|ORBIT/ },
-  VGL: { vi: 'Van cầu (globe)', en: /GLOBE/ },
-  VC: { vi: 'Van một chiều (check)', en: /CHECK/ },
-  VN: { vi: 'Van kim (needle)', en: /NEEDLE/ },
-  VW: { vi: 'Van bướm (butterfly)', en: /BUTTERFLY/ },
-  VNI: { vi: 'Van kim DBB (needle, double block and bleed)', en: /NEEDLE|DBB/ },
-  VBI: { vi: 'Van bi DBB (double block and bleed)', en: /DBB/ },
-  VD: { vi: 'Van màng (diaphragm)', en: /DIAPHRAGM/ },
+  VG: { vi: 'Gate valve', en: /GATE/ },
+  VB: { vi: 'Ball valve', en: /BALL|ORBIT/ },
+  VGL: { vi: 'Globe valve', en: /GLOBE/ },
+  VC: { vi: 'Check valve', en: /CHECK/ },
+  VN: { vi: 'Needle valve', en: /NEEDLE/ },
+  VW: { vi: 'Butterfly valve', en: /BUTTERFLY/ },
+  VNI: { vi: 'Needle valve DBB (double block and bleed)', en: /NEEDLE|DBB/ },
+  VBI: { vi: 'Ball valve DBB (double block and bleed)', en: /DBB/ },
+  VD: { vi: 'Diaphragm valve', en: /DIAPHRAGM/ },
 };
 
 const SUFFIX: Record<string, string> = {
-  ED: 'gioăng chống nổ giải nén (ED)',
+  ED: 'seal chống explosive decompression (ED)',
   FB: 'full bore',
   HP: 'thử khí áp cao',
-  HT: 'gioăng nhiệt độ cao',
+  HT: 'seal nhiệt độ cao',
   N: 'vật liệu NACE',
   M: 'seat kim loại',
   MO: 'dẫn động motor',
-  LT: 'gioăng nhiệt độ thấp',
+  LT: 'seal nhiệt độ thấp',
   WO: 'weld overlay',
 };
 
@@ -272,7 +272,7 @@ export function checkValve(row: BomLike, spec: PipingSpec | null, cls: string, p
   if (!spec) return out;
   if (!c) return [...out, { level: 'WARN', text: `Không thấy class ${cls || '?'} trong Piping Material Specification` }];
   const valves = c.rows.filter((r) => r.sec === 'VALVES');
-  if (!code) return [...out, { level: 'INFO', text: 'ISO không ghi mã loại van (VB-…, VW-…), chưa so được với class' }];
+  if (!code) return [...out, { level: 'INFO', text: 'ISO không ghi mã loại valve (VB-…, VW-…), chưa so được với class' }];
   const same = valves.filter((r) => r.code === code);
   const size = sizeOf(row.ns);
   if (!same.length) {
@@ -280,17 +280,17 @@ export function checkValve(row: BomLike, spec: PipingSpec | null, cls: string, p
     const said = c.pages.flatMap((p) => (spec.comments?.[p] ?? []).map((t) => ({ p, t }))).find((x) => x.t.includes(code));
     if (said) return [...out, { level: 'WARN', text: `${code} chưa có trong class ${cls} của Rev ${spec.rev}, COMPANY đã ghi ý kiến`, detail: said.t, page: said.p }];
     const alike = valves.filter((r) => r.code.startsWith(`${code.split('-')[0]}-`) && fits(r, size)).map((r) => r.code);
-    out.push({ level: 'NG', text: `${code} không có trong class ${cls}`, detail: alike.length ? `Class ${cls} cho phép: ${[...new Set(alike)].join(', ')}.` : `Class ${cls} không có loại này ở cỡ ${row.ns}".`, page: valves[0]?.page });
+    out.push({ level: 'NG', text: `${code} không có trong class ${cls}`, detail: alike.length ? `Class ${cls} cho phép: ${[...new Set(alike)].join(', ')}.` : `Class ${cls} không có loại này ở size ${row.ns}".`, page: valves[0]?.page });
     return out;
   }
   const hit = same.find((r) => fits(r, size));
-  if (size && !hit) out.push({ level: 'NG', text: `${code} trong class ${cls} chỉ dùng cho ${same.map(range).join(', ')}, van này ${row.ns}"`, page: same[0].page });
+  if (size && !hit) out.push({ level: 'NG', text: `${code} trong class ${cls} chỉ dùng cho ${same.map(range).join(', ')}, valve này ${row.ns}"`, page: same[0].page });
   else out.push({ level: 'OK', text: `${code} đúng class ${cls}, dùng cho ${range(hit ?? same[0])}`, detail: (hit ?? same[0]).desc, page: same[0].page });
   const ref = hit ?? same[0];
   const rating = ratingOf(d);
   if (rating && ref.rating && rating !== ref.rating) out.push({ level: 'NG', text: `ISO ghi ${rating}#, class yêu cầu ${ref.rating}#`, page: ref.page });
   const body = (s: string) => s.match(/BODY:\s*([A-Z0-9-]+)/)?.[1];
-  if (body(d) && body(ref.desc.toUpperCase()) && body(d) !== body(ref.desc.toUpperCase())) out.push({ level: 'NG', text: `ISO ghi thân ${body(d)}, class yêu cầu ${body(ref.desc.toUpperCase())}`, page: ref.page });
+  if (body(d) && body(ref.desc.toUpperCase()) && body(d) !== body(ref.desc.toUpperCase())) out.push({ level: 'NG', text: `ISO ghi body ${body(d)}, class yêu cầu ${body(ref.desc.toUpperCase())}`, page: ref.page });
   const face = d.match(/;\s*(FF|RF|RTJ)\b/)?.[1];
   if (face && ref.ends && !ref.ends.includes(face)) out.push({ level: 'NG', text: `ISO ghi flange ${face}, class yêu cầu ${ref.ends}`, page: ref.page });
   return out;
@@ -303,7 +303,7 @@ export const GASKET_VI: Record<Exclude<GasketType, ''>, string> = {
   'FLAT RING': 'Flat Ring neoprene',
   SPW: 'Spiral Wound (SPW)',
   RTJ: 'Ring Joint (RTJ)',
-  KIT: 'Bộ cách điện (insulating kit)',
+  KIT: 'Insulating kit',
 };
 
 export function gasketType(desc: string): GasketType {
@@ -374,10 +374,10 @@ export function checkBolt(row: BomLike, spec: PipingSpec | null, cls: string, fl
   const out: SpecVerdict[] = [];
   const a = stud(d);
   const b = stud(e);
-  if (a && b && a !== b) out.push({ level: 'NG', text: `Bulong ${a}, class ${cls} yêu cầu ${b}`, page: ref.page });
-  if (nut(d) && nut(e) && nut(d) !== nut(e)) out.push({ level: 'NG', text: `Đai ốc A194-${nut(d)}, class ${cls} yêu cầu A194-${nut(e)}`, page: ref.page });
-  if (/WASHER/.test(e) && !/WASHER/.test(d)) out.push({ level: gre ? 'NG' : 'WARN', text: `Class ${cls} yêu cầu long-đền phẳng SS cho flange ${ref.nps}", ISO không ghi`, detail: 'PMS Note 7: flange GRE dưới 12" dùng long-đền kim loại, từ 12" dùng backing ring.', page: ref.page });
-  if (!out.length && a) out.push({ level: 'OK', text: `Bulong ${a}, đai ốc ${nut(d) ?? '?'} đúng class ${cls}`, detail: ref.desc, page: ref.page });
+  if (a && b && a !== b) out.push({ level: 'NG', text: `Bolt ${a}, class ${cls} yêu cầu ${b}`, page: ref.page });
+  if (nut(d) && nut(e) && nut(d) !== nut(e)) out.push({ level: 'NG', text: `Nut A194-${nut(d)}, class ${cls} yêu cầu A194-${nut(e)}`, page: ref.page });
+  if (/WASHER/.test(e) && !/WASHER/.test(d)) out.push({ level: gre ? 'NG' : 'WARN', text: `Class ${cls} yêu cầu flat washer SS cho flange ${ref.nps}", ISO không ghi`, detail: 'PMS Note 7: flange GRE dưới 12" dùng washer kim loại, từ 12" dùng backing ring.', page: ref.page });
+  if (!out.length && a) out.push({ level: 'OK', text: `Bolt ${a}, nut ${nut(d) ?? '?'} đúng class ${cls}`, detail: ref.desc, page: ref.page });
   return out;
 }
 
@@ -388,12 +388,12 @@ export function checkFlange(row: BomLike, spec: PipingSpec | null, cls: string):
   const kind = (s: string) => (/FIBRE|FIBER|EPOXY RESIN|FILAMENT|BONDSTRAND/.test(s) ? 'GRE' : /CUNI|C7060/.test(s) ? 'Cu-Ni 90/10' : /DUPLEX|F51|S31803/.test(s) ? 'Duplex' : /F316|SS316|\bSS\b/.test(s) ? 'SS316/316L' : /LF2|LTCS/.test(s) ? 'LTCS' : /A105|\bCS\b/.test(s) ? 'CS' : '');
   const size = sizeOf(row.ns);
   const rows = c.rows.filter((r) => r.sec === 'FLANGES' && (!size || fits(r, size)));
-  if (!rows.length) return [{ level: 'WARN', text: `Class ${cls} không có flange cỡ ${row.ns}"`, page: c.pages[c.pages.length - 1] }];
+  if (!rows.length) return [{ level: 'WARN', text: `Class ${cls} không có flange size ${row.ns}"`, page: c.pages[c.pages.length - 1] }];
   const same = rows.filter((r) => kind(r.desc.toUpperCase()) === kind(d));
   if (!kind(d)) return [];
   // Ví dụ A10 không có bích Cu-Ni 1" nhưng class anh em A10CN thì có
   const kin = same.length ? undefined : Object.values(spec.classes).find((k) => k.code !== cls && k.code.startsWith(cls) && k.rows.some((r) => r.sec === 'FLANGES' && fits(r, size) && kind(r.desc.toUpperCase()) === kind(d)));
-  if (kin) return [{ level: 'WARN', text: `Flange ${kind(d)} ${row.ns}" nằm ở class ${kin.code}, không phải ${cls}`, detail: 'Hỏi nhà thầu vì sao item code vẫn ghi class của tuyến.', page: kin.pages[kin.pages.length - 1] }];
+  if (kin) return [{ level: 'WARN', text: `Flange ${kind(d)} ${row.ns}" nằm ở class ${kin.code}, không phải ${cls}`, detail: 'Hỏi nhà thầu vì sao item code vẫn ghi class của line.', page: kin.pages[kin.pages.length - 1] }];
   if (!same.length) return [{ level: 'NG', text: `Flange ${kind(d)} ${row.ns}" không có trong class ${cls}`, detail: `Class cho phép: ${[...new Set(rows.map((r) => kind(r.desc.toUpperCase())).filter(Boolean))].join(', ')}.`, page: rows[0].page }];
   const rating = ratingOf(d);
   const face = d.match(/;\s*(FF|RF|RTJ)\b/)?.[1];

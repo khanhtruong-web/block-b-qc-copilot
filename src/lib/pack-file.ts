@@ -28,6 +28,7 @@ import {
   savePhoto,
   savePidMaps,
   savePunchItem,
+  saveSheets,
   saveStd,
   saveTestPack,
   stampRev,
@@ -201,6 +202,11 @@ export async function importPackFile(file: Blob, onStep: (pct: number) => void =
     await saveTestPack(h.pack);
     await replaceSheets(id, h.sheets);
     if (h.texts) await replaceTexts(id, h.texts);
+  }
+  // Bản vẽ giống hệt nhau mà người gửi đọc nét ISO bằng bản app mới hơn thì lấy điểm bấm của họ
+  if (use === 'SAME') {
+    const mine = new Map(oldSheets.map((s) => [s.page, s]));
+    await saveSheets(id, h.sheets.filter((s) => (s.v ?? 0) > (mine.get(s.page)?.v ?? 0)));
   }
   // Bản vẽ trên máy giống hệt mà máy chưa đọc được nét P&ID thì lấy bản của người gửi
   if (h.pids?.length && use !== 'MINE') {

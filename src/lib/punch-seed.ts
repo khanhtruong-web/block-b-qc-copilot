@@ -57,7 +57,7 @@ export function seedForPair(pair: PidPair, sheet: IsoSheet | undefined, phase: P
     lineNo: sheet?.lineNo,
     tagNo: pair.tag ?? pair.name,
     sourcePage: pair.page ?? sheet?.page,
-    discipline: pair.group === 'Van' || pair.group === 'Thiết bị' ? 'VALVE_INST' : 'PIPING',
+    discipline: pair.group === 'Valve' || pair.group === 'Instrument' ? 'VALVE_INST' : 'PIPING',
     clauseId: clauseId(phase, pairClause(pair, phase)),
     title: pair.punch?.title,
     description: pair.punch?.description,

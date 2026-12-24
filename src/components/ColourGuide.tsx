@@ -21,8 +21,8 @@ export default function ColourGuide({ lines }: { lines: string[] }) {
   return (
     <div className="space-y-3" data-testid="colour-guide">
       <section className="rounded-xl border border-slate-300 bg-white p-3">
-        <h3 className="text-base font-bold">Màu bulong nói lên mác vật liệu</h3>
-        <p className="text-sm text-slate-700">50001-00, Table 11-3. Nhìn màu trước khi siết: sai mác thì lực siết trong bảng không còn đúng. Hãng có thể dùng dải màu riêng nếu COMPANY đã chấp thuận, nên màu lạ thì đọc dấu đóng rồi mới kết luận.</p>
+        <h3 className="text-base font-bold">Màu bolt cho biết mác vật liệu</h3>
+        <p className="text-sm text-slate-700">50001-00, Table 11-3. Nhìn màu trước khi siết: sai mác thì lực siết trong bảng không còn đúng. Hãng có thể dùng dải màu riêng nếu COMPANY đã chấp thuận, nên màu lạ thì đọc mác đóng rồi mới kết luận.</p>
         <ul className="mt-2 divide-y divide-slate-200">
           {BOLT_COLOURS.map((b) => (
             <li key={b.ral} className="flex items-center gap-3 py-2 text-sm">
@@ -38,15 +38,15 @@ export default function ColourGuide({ lines }: { lines: string[] }) {
           ))}
         </ul>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-          <li>Bulong đỏ còn là bulong tạm dùng khi thử áp. Gặp màu đỏ phải đọc dấu đóng: B7M / 2HM mới là bulong chính thức.</li>
-          <li>Xám 7048 và bạc 7001 rất gần nhau. Đọc dấu đóng trên đầu bulong và đai ốc.</li>
-          <li>Màu trên màn hình chỉ gần đúng. Ngoài hiện trường so bằng thẻ RAL.</li>
+          <li>Bolt đỏ còn là bolt tạm dùng khi thử áp. Gặp màu đỏ phải đọc mác đóng: B7M / 2HM mới là bolt chính thức.</li>
+          <li>Xám 7048 và bạc 7001 rất gần nhau. Đọc mác đóng trên đầu bolt và nut.</li>
+          <li>Màu trên màn hình chỉ gần đúng. Ngoài hiện trường so bằng RAL card.</li>
         </ul>
       </section>
 
       <section className="rounded-xl border border-slate-300 bg-white p-3">
         <h3 className="text-base font-bold">Băng sơn theo hệ thống</h3>
-        <p className="text-sm text-slate-700">50001-00, Table 11-2. Mã môi chất nằm sau cỡ ống trong số line: 10&quot;-<b>FW</b>-80084.</p>
+        <p className="text-sm text-slate-700">50001-00, Table 11-2. Mã môi chất nằm sau pipe size trong số line: 10&quot;-<b>FW</b>-80084.</p>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder='FW, Glycol hoặc 8"-OW-36034' aria-label="Tìm môi chất" autoCapitalize="characters" autoCorrect="off" className="mt-2 h-12 w-full rounded-lg border border-slate-400 px-3 text-base" />
         <ul className="mt-2 divide-y divide-slate-200">
           {list.map((b) => (
@@ -70,11 +70,11 @@ export default function ColourGuide({ lines }: { lines: string[] }) {
         </ul>
         <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
           <div className="rounded-lg bg-slate-100 p-2">
-            <dt>Ống tới 6&quot;</dt>
+            <dt>Pipe tới 6&quot;</dt>
             <dd className="font-bold">Băng 150 mm, chữ 75 mm</dd>
           </div>
           <div className="rounded-lg bg-slate-100 p-2">
-            <dt>Ống từ 8&quot;</dt>
+            <dt>Pipe từ 8&quot;</dt>
             <dd className="font-bold">Băng 250 mm, chữ 125 mm</dd>
           </div>
         </dl>

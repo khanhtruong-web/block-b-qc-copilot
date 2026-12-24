@@ -1,6 +1,7 @@
 /** Danh sách đi dọc ống của một tờ ISO: thứ quan trọng đi từng cái, mối nối và phụ kiện gom theo nhóm */
 import { KEY_KINDS, Phase } from '@/lib/iso-checks';
 import { IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
+import { isKey } from '@/lib/progress';
 import { routeOrder } from '@/lib/route';
 
 /** Dấu xác nhận bản in, lưu chung kho với các vị trí của ISO */
@@ -42,17 +43,20 @@ export interface WalkItem {
   also: IsoSpot[];
 }
 
+/** Vị trí ngoài cờ đỏ: gói test khác kiểm, ở đây chỉ để tra */
+export const beyondOf = (sheet: IsoSheet): IsoSpot[] => sheet.spots.filter((s) => s.out && KEY_KINDS.includes(s.kind)).sort(byRoute(sheet));
+
 export function walkOf(sheet: IsoSheet, phase: Phase): { singles: WalkItem[]; groups: WalkGroup[] } {
-  const key = sheet.spots.filter((s) => KEY_KINDS.includes(s.kind)).sort(byRoute(sheet));
+  const key = sheet.spots.filter(isKey).sort(byRoute(sheet));
   const rest = key.filter((s) => !isSingle(s, sheet));
   const p02 = phase === 'P02';
   const bond = rest.filter((s) => s.kind === 'JOINT' && /^(SJ|FJ|FFJ)$/.test(s.jointType ?? ''));
   const weld = rest.filter((s) => s.kind === 'JOINT' && !bond.includes(s));
   const fit = rest.filter((s) => s.kind === 'ITEM');
   const groups: WalkGroup[] = [
-    { key: 'bond', kind: 'JOINT' as const, title: `${bond.length} mối dán`, text: `Mối ${range(bond)}. ${p02 ? 'Kín keo, không nứt, thẳng tâm, có hồ sơ dán keo' : 'Không rò rỉ, đã phủ keo chống cháy nếu là line A12'}`, spots: bond },
-    { key: 'weld', kind: 'JOINT' as const, title: `${weld.length} mối hàn`, text: `Mối ${range(weld)}. ${p02 ? 'Đạt ngoại quan, có hồ sơ NDE' : 'Không rò rỉ, không hư hại'}`, spots: weld },
-    { key: 'fit', kind: 'ITEM' as const, title: `${fit.length} phụ kiện`, text: p02 ? 'Tê, co, côn đúng loại, đúng cỡ, đúng hướng' : 'Tê, co, côn còn nguyên, đã sơn dặm', spots: fit },
+    { key: 'bond', kind: 'JOINT' as const, title: `${bond.length} bonded joint`, text: `Joint ${range(bond)}. ${p02 ? 'Kín keo, không nứt, thẳng tâm, có hồ sơ bonding' : 'Không rò rỉ, đã phủ keo chống cháy nếu là line A12'}`, spots: bond },
+    { key: 'weld', kind: 'JOINT' as const, title: `${weld.length} weld`, text: `Joint ${range(weld)}. ${p02 ? 'Đạt visual, có hồ sơ NDE' : 'Không rò rỉ, không hư hại'}`, spots: weld },
+    { key: 'fit', kind: 'ITEM' as const, title: `${fit.length} fitting`, text: p02 ? 'Tee, Elbow, Reducer đúng loại, đúng size, đúng hướng' : 'Tee, Elbow, Reducer còn nguyên, đã touch-up', spots: fit },
   ].filter((g) => g.spots.length);
   const alone = key.filter((s) => isSingle(s, sheet));
   const mateOf = new Map(alone.filter((s) => s.kind === 'REMOVE' && s.mate).map((s) => [s.mate!, s.id]));

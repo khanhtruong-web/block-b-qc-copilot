@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { FIELD, Fold } from '@/components/ui';
 import type { StdDoc } from '@/lib/lookup';
 import { ClassRow, ClassSection, PipingSpec, classOfLine, explainValveCode, sizeNumber } from '@/lib/piping-class';
+import { sectionTitle } from '@/lib/support-standard';
 
 interface Props {
   spec: PipingSpec | null;
@@ -15,12 +16,12 @@ interface Props {
 }
 
 const SECTION: { id: ClassSection; title: string }[] = [
-  { id: 'VALVES', title: 'Van' },
+  { id: 'VALVES', title: 'Valve' },
   { id: 'FLANGES', title: 'Flange' },
   { id: 'GASKETS', title: 'Gasket' },
-  { id: 'BOLTING', title: 'Bulong' },
-  { id: 'PIPE', title: 'Ống' },
-  { id: 'FITTINGS', title: 'Phụ kiện' },
+  { id: 'BOLTING', title: 'Bolt' },
+  { id: 'PIPE', title: 'Pipe' },
+  { id: 'FITTINGS', title: 'Fitting' },
 ];
 
 const SIZES = ['1/2', '3/4', '1', '1 1/2', '2', '3', '4', '6', '8', '10', '12', '14', '16', '18', '20', '24', '26', '28', '30', '32', '36'];
@@ -32,7 +33,7 @@ function Row({ r, notes, onOpen }: { r: ClassRow; notes: Record<string, string>;
   return (
     <li className="py-2.5 text-sm">
       <p className="flex items-baseline justify-between gap-2">
-        <b className="text-base">{code || r.item || (r.sec === 'PIPE' ? 'Ống' : r.sec === 'GASKETS' ? 'Gasket' : '')}</b>
+        <b className="text-base">{code || r.item || (r.sec === 'PIPE' ? 'Pipe' : r.sec === 'GASKETS' ? 'Gasket' : '')}</b>
         <span className="shrink-0 font-bold tabular-nums">{r.nps}&quot;</span>
       </p>
       {code && <p>{explainValveCode(code)}</p>}
@@ -109,9 +110,9 @@ export default function ClassGuide({ spec, coded, lines, onStd }: Props) {
             </select>
           </label>
           <label className="block text-sm font-bold">
-            Cỡ ống
+            Pipe size
             <select value={size} onChange={(e) => setSize(e.target.value)} className={FIELD}>
-              <option value="">Mọi cỡ</option>
+              <option value="">Mọi size</option>
               {SIZES.map((x) => (
                 <option key={x} value={x}>
                   {x}&quot;
@@ -182,7 +183,7 @@ export default function ClassGuide({ spec, coded, lines, onStd }: Props) {
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm">Class {code} không có mục này ở cỡ {size}&quot;.</p>
+                <p className="text-sm">Class {code} không có mục này ở size {size}&quot;.</p>
               )}
             </Fold>
           );
@@ -193,7 +194,7 @@ export default function ClassGuide({ spec, coded, lines, onStd }: Props) {
               {spec.sections.map((x) => (
                 <li key={x.title}>
                   <button type="button" onClick={() => onStd('PMS', x.pages[0])} className="flex min-h-12 w-full items-center py-1.5 text-left text-base font-bold text-sky-900">
-                    {x.title}
+                    {sectionTitle(x.title)}
                   </button>
                 </li>
               ))}

@@ -13,6 +13,7 @@ import { PHASE_LINE, PhaseSwitch, ToolButton } from '@/components/ui';
 import { Finding, findingsForSpot } from '@/lib/cross-check';
 import { IsoMarks, PageImage, PhotoInfo, getPdf } from '@/lib/db';
 import { KEY_KINDS, KIND_LABEL, PackContext, Phase, Verdict, isoKey } from '@/lib/iso-checks';
+import { around, boxGap } from '@/lib/hit';
 import { Box, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
 import { findSupport } from '@/lib/sps';
 import { LookupLink, LookupResult, StdDoc, lookup, packTexts } from '@/lib/lookup';
@@ -66,10 +67,6 @@ interface Props {
 
 const MORE: SpotKind[] = ['PIPE', 'SPOOL', 'CONTINUATION', 'REVISION', 'SLOPE', 'NOTE'];
 
-function dist2Box(x: number, y: number, b: Box): number {
-  return Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]));
-}
-
 function dist2Seg(x: number, y: number, a: [number, number], b: [number, number]): number {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -82,10 +79,12 @@ export function hitTest(spots: IsoSpot[], x: number, y: number, r: number): { s:
   return spots
     .map((s) => {
       const c: [number, number] = [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2];
-      let d = dist2Box(x, y, s.box);
+      // Hai hộp chữ chồng nhau: ngón tay gần tâm hộp nào hơn thì là hộp đó
+      const gap = boxGap(x, y, s.box);
+      let d = gap + Math.hypot(x - c[0], y - c[1]) * 0.03;
       if (s.at) d = Math.min(d, Math.hypot(x - s.at[0], y - s.at[1]), dist2Seg(x, y, c, s.at) + r * 0.35);
       // Cờ đỏ và đoạn ống thường đè lên mối bích: ưu tiên mối bích, van, support
-      const bias = MORE.includes(s.kind) ? r * 0.3 : s.kind === 'LIMIT' ? r * 0.12 : 0;
+      const bias = MORE.includes(s.kind) ? (gap ? r * 0.3 : 0) : s.kind === 'LIMIT' ? r * 0.12 : 0;
       return { s, d: d + bias };
     })
     .filter((o) => o.d < r * 1.7)
@@ -189,7 +188,7 @@ export default function IsoViewer(p: Props) {
       const singles = walk.singles.map((x) => x.spot);
       const s = id ? byId.get(id) : undefined;
       const only = kind ?? (s && !singles.includes(s) ? s.kind : null);
-      return only ? sheet.spots.filter((x) => x.kind === only).sort(byRoute(sheet)) : singles;
+      return only ? sheet.spots.filter((x) => x.kind === only && !x.out).sort(byRoute(sheet)) : singles;
     },
     [walk, byId, kind, sheet]
   );
@@ -197,6 +196,7 @@ export default function IsoViewer(p: Props) {
   const counts = useMemo(() => {
     const m = new Map<SpotKind, { n: number; done: number; ng: number }>();
     for (const s of sheet.spots) {
+      if (s.out) continue;
       const c = m.get(s.kind) ?? { n: 0, done: 0, ng: 0 };
       c.n++;
       const st = status(s.id);
@@ -227,9 +227,7 @@ export default function IsoViewer(p: Props) {
   useEffect(() => {
     const s = here ? byId.get(here) : undefined;
     if (!s || !image) return;
-    const b = s.box;
-    const box: Box = s.at ? [Math.min(b[0], s.at[0]), Math.min(b[1], s.at[1]), Math.max(b[2], s.at[0]), Math.max(b[3], s.at[1])] : b;
-    const t = setTimeout(() => draw.current?.focus(box, sel ? 3 : 2.2), 60);
+    const t = setTimeout(() => draw.current?.focus(around(s.box, s.at), sel ? 3 : 2.2), 60);
     return () => clearTimeout(t);
     // Chỉ chạy khi đổi vị trí, không chạy lại khi tick từng mục
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -382,8 +380,8 @@ export default function IsoViewer(p: Props) {
   const markers = useMemo<CanvasMarker[]>(
     () =>
       sheet.spots
-        .filter((s) => (kind ? s.kind === kind || s.id === sel : isKey(s) || s.id === sel))
-        .map((s) => ({ id: s.id, box: s.box, at: s.at, status: status(s.id), round: s.kind === 'JOINT' })),
+        .filter((s) => s.id === sel || (kind ? s.kind === kind : KEY_KINDS.includes(s.kind)))
+        .map((s) => ({ id: s.id, box: s.box, at: s.at, status: s.out ? ('NONE' as const) : status(s.id), round: s.kind === 'JOINT', flag: s.kind === 'LIMIT', off: s.out })),
     [sheet, kind, sel, status]
   );
 
@@ -569,7 +567,7 @@ export default function IsoViewer(p: Props) {
               data-testid="iso-home-btn"
               aria-label="Về trang chủ"
               title="Về trang chủ"
-              className="flex h-9 shrink-0 items-center gap-1 rounded-xl bg-amber-400 px-2 text-xs font-bold text-slate-950 shadow-xs transition hover:bg-amber-300 active:scale-95"
+              className="relative flex h-9 shrink-0 items-center gap-1 rounded-xl bg-amber-400 px-2 text-xs font-bold text-slate-950 shadow-xs transition before:absolute before:-inset-x-0.5 before:-inset-y-1 hover:bg-amber-300 active:scale-95"
             >
               <Home className="h-4 w-4" aria-hidden />
               <span className="hidden sm:inline">Home</span>
@@ -583,7 +581,7 @@ export default function IsoViewer(p: Props) {
               onClick={() => no > 0 && p.onGo(p.sheets[no - 1].isoDrawing)}
               aria-label="ISO trước"
               title="ISO trước"
-              className="flex h-9 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 text-slate-200 disabled:opacity-30"
+              className="relative flex h-9 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 text-slate-200 before:absolute before:-inset-x-0.5 before:-inset-y-1 disabled:opacity-30"
             >
               <ChevronLeft className="h-4.5 w-4.5" />
             </button>
@@ -595,20 +593,20 @@ export default function IsoViewer(p: Props) {
             data-testid="iso-switcher-btn"
             aria-expanded={pickerOpen}
             aria-label="Chọn đổi bản vẽ ISO khác"
-            className="min-w-0 flex-1 rounded-xl px-2 py-1 text-left transition hover:bg-slate-800/80 active:bg-slate-800"
+            className="min-w-0 flex-1 rounded-xl px-1 py-1 text-left transition hover:bg-slate-800/80 active:bg-slate-800 min-[400px]:px-2"
           >
             <p className="flex items-center gap-1.5 truncate text-[15px] leading-tight font-bold tabular-nums sm:text-base" data-testid="iso-title">
-              <span className="truncate">{isoKey(sheet.isoDrawing)}</span>
-              <span className="shrink-0 text-[11px] font-normal text-slate-300">Rev {sheet.rev || '?'}</span>
+              <span className="shrink-0">{isoKey(sheet.isoDrawing)}</span>
               {p.sheets.length > 1 && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                <span className="hidden shrink-0 items-center gap-0.5 rounded-md bg-sky-600 px-1.5 py-0.5 text-[11px] font-bold text-white min-[400px]:inline-flex">
                   {no + 1}/{p.sheets.length}
                   <ChevronDown className="h-3 w-3" aria-hidden />
                 </span>
               )}
             </p>
-            <p className="truncate text-[11px] text-slate-300">
-              {prog.done}/{prog.total} xong{prog.ng ? `, ${prog.ng} lỗi` : ''} · {sheet.lineNo}
+            <p className="truncate text-[11px] text-slate-300 tabular-nums">
+              {p.sheets.length > 1 && <span className="min-[400px]:hidden">{no + 1}/{p.sheets.length} · </span>}
+              <b className="text-white">Rev {sheet.rev || '?'}</b> · {prog.done}/{prog.total} xong{prog.ng ? `, ${prog.ng} lỗi` : ''} · {sheet.lineNo}
             </p>
           </button>
 
@@ -619,7 +617,7 @@ export default function IsoViewer(p: Props) {
               onClick={() => no >= 0 && no < p.sheets.length - 1 && p.onGo(p.sheets[no + 1].isoDrawing)}
               aria-label="ISO sau"
               title="ISO sau"
-              className="flex h-9 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 text-slate-200 disabled:opacity-30"
+              className="relative flex h-9 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 text-slate-200 before:absolute before:-inset-x-0.5 before:-inset-y-1 disabled:opacity-30"
             >
               <ChevronRight className="h-4.5 w-4.5" />
             </button>
@@ -632,10 +630,11 @@ export default function IsoViewer(p: Props) {
             aria-pressed={fullView}
             aria-label="Zoom full màn hình bản vẽ"
             title="Zoom full màn hình bản vẽ"
-            className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2 text-xs font-bold text-slate-100 hover:bg-slate-700 active:scale-95"
+            // Điện thoại đã có nút này trong cột nút trên bản vẽ, nhường chỗ cho số ISO
+            className="hidden h-9 shrink-0 items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2 text-xs font-bold text-slate-100 hover:bg-slate-700 active:scale-95 sm:flex"
           >
             <Maximize2 className="h-3.5 w-3.5 text-amber-300" aria-hidden />
-            <span className="hidden sm:inline">Full</span>
+            <span>Full</span>
           </button>
 
           <PhaseSwitch short value={phase} onChange={p.onPhase} />
@@ -813,6 +812,7 @@ export default function IsoViewer(p: Props) {
             markers={markers}
             selectedId={here}
             highlight={highlight}
+            away={sheet.outside}
             fitBox={fitBox}
             insetBottom={fullView ? 0 : cover}
             insetRight={fullView ? 0 : wide}
@@ -822,7 +822,7 @@ export default function IsoViewer(p: Props) {
               if (fullView) setFullView(false);
               tap(x, y, r);
             }}
-            label={`Bản vẽ ISO ${sheet.isoDrawing}. Chạm vào flange, mối nối, van, support hoặc dòng vật tư ISO để mở bảng kiểm. Chạm đúp để phóng to bằng 1 tay.`}
+            label={`Bản vẽ ISO ${sheet.isoDrawing}. Chạm vào flange, joint, valve, support hoặc dòng vật tư ISO để mở bảng kiểm. Chạm đúp để phóng to bằng 1 tay.`}
           />
         ) : (
           <p className="absolute inset-x-6 top-1/4 rounded-lg bg-white p-4 text-center text-sm font-bold text-slate-800" role="status">
@@ -869,13 +869,15 @@ export default function IsoViewer(p: Props) {
         {image && (fullView || wide > 0 || snap !== 'FULL') && (
           <div
             data-testid="iso-zoom-bar"
-            className="absolute flex flex-col gap-1.5"
+            // Máy thấp thì cột nút tự tách thành hai cột, không tràn lên header che nút P02/P05.
+            // Khung không nhận chạm, chỉ các nút nhận, để phần trống vẫn bấm được vào bản vẽ
+            className={`pointer-events-none absolute flex flex-col flex-wrap-reverse content-start items-start gap-1.5 *:pointer-events-auto ${wide > 0 && !fullView ? '' : 'justify-end'}`}
             style={
               fullView
-                ? { right: 10, bottom: 16 }
+                ? { right: 10, top: 10, bottom: 16 }
                 : wide > 0
-                  ? { right: wide + 8, top: 10 }
-                  : { right: 8, bottom: `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` }
+                  ? { right: wide + 8, top: 10, bottom: 8 }
+                  : { right: 8, top: 8, bottom: `calc(${snap === 'PEEK' ? `${PEEK_PX}px` : `${HALF * 100}%`} + 8px)` }
             }
           >
             <ToolButton label="Phóng to" onClick={() => draw.current?.zoomBy(1.65)}>

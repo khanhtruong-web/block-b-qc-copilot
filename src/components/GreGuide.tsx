@@ -33,8 +33,8 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
   return (
     <div data-testid="gre-guide">
       <section className="bg-white px-3 py-3">
-        <h1 className="text-lg font-bold">Keo chống cháy mép mối dán (A12)</h1>
-        <p className="mt-1 text-base">Nhìn nhãn trên fitting để chọn keo. Cả hai loại đều không dùng để dán ống.</p>
+        <h1 className="text-lg font-bold">Keo chống cháy mép bonded joint (A12)</h1>
+        <p className="mt-1 text-base">Nhìn nhãn trên fitting để chọn keo. Cả hai loại đều không dùng để dán pipe.</p>
         <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Loại keo">
           {(['PSX-111', 'RP-10'] as const).map((c) => (
             <button key={c} type="button" aria-pressed={coat === c} onClick={() => setCoat(c)} className={seg(coat === c)}>
@@ -43,7 +43,7 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
           ))}
         </div>
         <p className="mt-2 text-base">
-          {coat} ({NEED[coat].look}), bề dày ướt ít nhất <b>{NEED[coat].mm} mm</b>.
+          {coat} ({NEED[coat].look}), WFT ít nhất <b>{NEED[coat].mm} mm</b>.
         </p>
       </section>
 
@@ -51,7 +51,7 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
         <h2 className="text-lg font-bold">Cần bao nhiêu kit</h2>
         <div className="mt-1 grid grid-cols-3 gap-2">
           <label className="text-sm font-bold">
-            Cỡ ống
+            Pipe size
             <select value={size} onChange={(e) => setSize(e.target.value)} className={FIELD}>
               {Object.keys(A12_FIRE_KIT_TABLE).map((s) => (
                 <option key={s}>{s}</option>
@@ -59,19 +59,19 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
             </select>
           </label>
           <label className="text-sm font-bold">
-            Dòng ống
+            Pipe series
             <select value={series} onChange={(e) => setSeries(e.target.value as '2000M' | '2420')} className={FIELD}>
               <option value="2000M">2000M</option>
               <option value="2420">2420</option>
             </select>
           </label>
           <label className="text-sm font-bold">
-            Số mối
+            Số joint
             <input inputMode="numeric" value={joints} onChange={(e) => setJoints(e.target.value.replace(/\D/g, ''))} className={FIELD} />
           </label>
         </div>
         <p className="mt-3 text-xl font-bold tabular-nums" aria-live="polite" data-testid="kit-answer">
-          {kit.perJoint === null ? 'Bảng không có cỡ này cho dòng ống đã chọn' : `${kit.roundedUp} kit (${kit.perJoint} kit mỗi mối)`}
+          {kit.perJoint === null ? 'Bảng không có size này cho pipe series đã chọn' : `${kit.roundedUp} kit (${kit.perJoint} kit mỗi joint)`}
         </p>
         <p className="text-sm text-slate-700">50006-00 {coat === 'PSX-111' ? 'Appendix 7' : 'Appendix 8'}</p>
       </section>
@@ -95,8 +95,8 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
             ))}
           </ul>
         </Fold>
-        <Fold title="Màu sơn ống A10 và A12">
-          <p className="text-base">Ống GRE A12 có sẵn vỏ chống cháy 7 mm, không sơn phủ màu lên thân ống. Nhánh Cu-Ni trong A12 và ống A10 sơn đỏ RAL 3000 (BD-12).</p>
+        <Fold title="Màu sơn pipe A10 và A12">
+          <p className="text-base">Pipe GRE A12 có sẵn lớp chống cháy 7 mm, không sơn phủ màu. Branch Cu-Ni trong A12 và pipe A10 sơn đỏ RAL 3000 (BD-12).</p>
         </Fold>
         <Fold title="Keo dán PSX-60: thời gian dùng được sau khi trộn">
           <ul className="grid grid-cols-5 gap-1 text-center text-sm tabular-nums">
@@ -111,12 +111,12 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
             Quy trình 50006-00 ghi hai bảng khác nhau: Table 2.4 trang 19 cho 40 phút ở 21°C, 30 phút ở 27°C, 20 phút ở 32°C; tờ hướng dẫn của hãng ở trang 33 ngắn hơn. App dùng số ngắn hơn. Quá giờ phải bỏ keo.
           </p>
         </Fold>
-        <Fold title="Gia nhiệt mối dán PSX-60">
+        <Fold title="Gia nhiệt bonded joint PSX-60">
           <p className="text-base font-bold text-red-800">Line chữa cháy phải gia nhiệt cưỡng bức, để khô tự nhiên là không đạt (50006-00 trang 33).</p>
           <table className="mt-2 w-full text-left text-sm tabular-nums">
             <thead>
               <tr className="border-b-2 border-slate-400">
-                <th className="py-2">Cỡ</th>
+                <th className="py-2">Size</th>
                 <th>Quấn bên trong</th>
                 <th>Quấn bên ngoài</th>
               </tr>
@@ -131,19 +131,19 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-base">Bảng trên cho mối taper. Mối Quick-Lock: ít nhất 30 phút khi quấn bên trong, 45 phút khi quấn bên ngoài. Mọi trường hợp không quá 4 giờ.</p>
+          <p className="mt-2 text-base">Bảng trên cho Taper joint. Quick-Lock: ít nhất 30 phút khi quấn bên trong, 45 phút khi quấn bên ngoài. Mọi trường hợp không quá 4 giờ.</p>
           <p className="text-sm text-slate-700">50006-00 Table 2.1 và mục Quick-Lock</p>
         </Fold>
         <Fold title="So sánh nhanh Quick-Lock (1&quot;–6&quot;) vs Taper Joint (2&quot;–40&quot;)">
           <div className="space-y-2 text-sm">
             <ul className="list-disc space-y-1.5 pl-5">
               <li><b>Cắt &amp; độ vuông góc:</b> 1&quot;–4&quot; ≤ <b>1.5 mm</b> · 6&quot;–16&quot; ≤ <b>3.0 mm</b> · 18&quot;–40&quot; ≤ <b>5.0 mm</b>.</li>
-              <li><b>Dụng cụ vát (Shaver):</b> Quick-Lock dùng <b>B-1F</b> (1&quot;–4&quot;), <b>M-74</b> / máy tiện (2&quot;–6&quot;). Taper dùng <b>M86</b> (2&quot;–6&quot;), <b>M-87</b> (6&quot;–16&quot;), <b>M-87XL</b> (16&quot;–24&quot;), <b>M-88</b> (26&quot;–40&quot;). Ống FP phải bóc bỏ lớp vỏ chống cháy bằng chiều dài cắm trước khi vát.</li>
+              <li><b>Dụng cụ vát (Shaver):</b> Quick-Lock dùng <b>B-1F</b> (1&quot;–4&quot;), <b>M-74</b> / máy tiện (2&quot;–6&quot;). Taper dùng <b>M86</b> (2&quot;–6&quot;), <b>M-87</b> (6&quot;–16&quot;), <b>M-87XL</b> (16&quot;–24&quot;), <b>M-88</b> (26&quot;–40&quot;). Pipe FP phải bóc lớp chống cháy, dài bằng insertion length, trước khi vát.</li>
               <li><b>Đánh nhám &amp; sấy:</b> Đĩa nhám <b>40–60 grit</b> trong vòng <b>2 giờ</b> trước khi dán, sạch khô. Nếu ẩm/RH &gt; 85%, sấy bằng chăn nhiệt 2–3 phút rồi đánh nhám lại.</li>
               <li><b>Vạch dấu độ sâu cắm (Scribe line):</b> Quick-Lock cách mép bell <b>50 ± 3 mm</b>; Taper cách mép bell <b>50 +6/-12 mm</b> (flange đo trực tiếp từ đầu flange).</li>
-              <li><b>Ép lắp (Assembly):</b> Cỡ nhỏ dùng búa cao su + khối gỗ; từ <b>≥ 6&quot; (Quick-Lock)</b> và <b>≥ 8&quot; (Taper)</b> bắt buộc dùng <b>tời cóc trên giá gỗ</b>. <b>CẤM xoay spigot</b> khi đẩy vào, cấm dùng búa kim loại.</li>
-              <li><b>Dung sai căn chỉnh (50006-00 Table 1.3, 2.5, 8.2):</b> Lệch góc mối nối <b>±0.5°</b>; khoảng hở tối thiểu giữa 2 phụ kiện/tới flange <b>≥ 10 mm</b>; lệch flange: ≤ 16&quot; (<b>A ≤ 1.6 mm, B ≤ 3.2 mm</b>), 18&quot;–40&quot; (<b>A ≤ 2.4 mm, B ≤ 4.8 mm</b>); dung sai tổng thể <b>±6 mm</b>.</li>
-              <li><b>Dry-fit (§6.1):</b> Spool phải lắp thử (dry-fit), bắt bulong &amp; đặt lên gối đỡ tự nhiên trước khi dán field joint, không tạo lực ứng suất cưỡng bức.</li>
+              <li><b>Ép lắp (Assembly):</b> Size nhỏ dùng búa cao su + khối gỗ; từ <b>≥ 6&quot; (Quick-Lock)</b> và <b>≥ 8&quot; (Taper)</b> bắt buộc dùng <b>tời cóc trên giá gỗ</b>. <b>CẤM xoay spigot</b> khi đẩy vào, cấm dùng búa kim loại.</li>
+              <li><b>Dung sai căn chỉnh (50006-00 Table 1.3, 2.5, 8.2):</b> Lệch góc joint <b>±0.5°</b>; khoảng hở tối thiểu giữa 2 fitting/tới flange <b>≥ 10 mm</b>; lệch flange: ≤ 16&quot; (<b>A ≤ 1.6 mm, B ≤ 3.2 mm</b>), 18&quot;–40&quot; (<b>A ≤ 2.4 mm, B ≤ 4.8 mm</b>); dung sai tổng thể <b>±6 mm</b>.</li>
+              <li><b>Dry-fit (§6.1):</b> Spool phải dry-fit, bắt bolt &amp; đặt lên support tự nhiên trước khi bonding field joint, không kéo ép.</li>
             </ul>
             <p className="text-xs text-slate-600">Nguồn: PQ-CPC0-CNS-PCD-MPC-50006-00 Rev N01 (§5–§7) &amp; Bảng tra cứu GRE v3.</p>
           </div>
@@ -152,14 +152,14 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b-2 border-slate-400 text-slate-700">
-                <th className="py-1.5 pr-2">Khuyết tật ngoại quan</th>
+                <th className="py-1.5 pr-2">Visual defect</th>
                 <th className="py-1.5 pr-2">Tiêu chuẩn chấp nhận</th>
                 <th className="py-1.5">Xử lý</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               <tr>
-                <td className="py-1.5 pr-2 font-bold">Túi nhựa (Resin pocket)</td>
+                <td className="py-1.5 pr-2 font-bold">Resin pocket</td>
                 <td className="py-1.5 pr-2">Đường kính tối đa ≤ <b>3.0 mm</b></td>
                 <td className="py-1.5">Lớn hơn phải mài sửa</td>
               </tr>
@@ -169,19 +169,19 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
                 <td className="py-1.5">Mài 40–60 grit phủ lại</td>
               </tr>
               <tr>
-                <td className="py-1.5 pr-2 font-bold">Bọt khí (Air pocket)</td>
+                <td className="py-1.5 pr-2 font-bold">Air pocket</td>
                 <td className="py-1.5 pr-2 font-bold text-red-800">Không cho phép</td>
                 <td className="py-1.5">Mài 40–60 grit phủ lại</td>
               </tr>
               <tr>
-                <td className="py-1.5 pr-2 font-bold">Nứt chân chim bề mặt</td>
+                <td className="py-1.5 pr-2 font-bold">Surface crazing</td>
                 <td className="py-1.5 pr-2 font-bold text-red-800">Không cho phép</td>
                 <td className="py-1.5">Mài 40–60 grit phủ lại</td>
               </tr>
             </tbody>
           </table>
           <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-sm">
-            <li><b>Flange Cover A12 (§6.4 &amp; App. 6 tr. 56–57):</b> Giữ hở flange khi thử áp. Sau khi thử áp đạt (P05-A), lắp 100% Flange Cover, buộc dây <b>SS316</b>, trét kín khe bằng <b>Pitt-Char XP</b> và để đóng rắn <b>5–6 giờ</b>.</li>
+            <li><b>Flange Cover A12 (§6.4 &amp; App. 6 tr. 56–57):</b> Giữ hở flange khi thử áp. Sau khi thử áp đạt (P05-A), lắp 100% Flange Cover, buộc dây <b>SS316</b>, trét kín khe bằng <b>Pitt-Char XP</b> và để curing <b>5–6 giờ</b>.</li>
             <li><b>Điểm ITP chính (PQ-CPC0-QAC-ITP-MPC-50007-00 Rev N01):</b> QC-P5 (Fit-up), QC-P6/P7 (Curing &amp; Visual), QC-P11 (Spool Installation), QC-P12 (Flange Tightening), QC-P13 (Line Check P02-A), QC-P14 (Flushing P03-A), QC-P15 (Hydrotest P04-A), QC-P16 (Reinstatement P05-A).</li>
           </ul>
         </Fold>
@@ -212,7 +212,7 @@ function CoatForm({ pack, coat, records, onSave }: { pack: TestPackData; coat: C
     const f = new FormData(e.currentTarget);
     const v = (k: string) => String(f.get(k) ?? '').trim();
     const num = (k: string) => Number(v(k).replace(',', '.'));
-    if (!v('iso') || !v('joint') || !v('wft') || !v('temp') || !v('hum')) return setError('Còn thiếu ISO, số mối, bề dày, nhiệt độ hoặc độ ẩm.');
+    if (!v('iso') || !v('joint') || !v('wft') || !v('temp') || !v('hum')) return setError('Còn thiếu ISO, số joint, WFT, nhiệt độ hoặc độ ẩm.');
     if (POINTS.some(([k]) => ok[k] === undefined)) return setError('Chọn Đạt hoặc Không đạt cho cả bốn điểm kiểm.');
     setError('');
     const pass = num('wft') >= need.mm && num('temp') <= 40 && num('hum') <= 85 && POINTS.every(([k]) => ok[k]);
@@ -250,13 +250,13 @@ function CoatForm({ pack, coat, records, onSave }: { pack: TestPackData; coat: C
 
   return (
     <div className="mt-2 border-t border-slate-300">
-      <Fold title="Ghi nhận bề dày từng mối" count={records.length || undefined}>
+      <Fold title="Ghi nhận WFT từng joint" count={records.length || undefined}>
         <form onSubmit={submit}>
           <div className="grid grid-cols-2 gap-2">
             {text('iso', 'ISO', { list: 'a12-iso' })}
-            {text('joint', 'Mối số')}
-            {text('size', 'Cỡ ống')}
-            {text('wft', `Bề dày ướt (≥ ${need.mm} mm)`, { inputMode: 'decimal' })}
+            {text('joint', 'Joint No.')}
+            {text('size', 'Pipe size')}
+            {text('wft', `WFT (≥ ${need.mm} mm)`, { inputMode: 'decimal' })}
             {text('temp', 'Nhiệt độ (≤ 40°C)', { inputMode: 'decimal' })}
             {text('hum', 'Độ ẩm (≤ 85%)', { inputMode: 'decimal' })}
             {text('batch', 'Batch no.')}
@@ -292,7 +292,7 @@ function CoatForm({ pack, coat, records, onSave }: { pack: TestPackData; coat: C
             </p>
           )}
           <button type="submit" className="mt-3 h-13 w-full rounded-xl bg-sky-900 text-base font-bold text-white">
-            Lưu mối này
+            Lưu joint này
           </button>
         </form>
         {records.length > 0 && (
@@ -301,7 +301,7 @@ function CoatForm({ pack, coat, records, onSave }: { pack: TestPackData; coat: C
               <li key={r.id} className="flex items-center justify-between gap-2 py-2.5">
                 <span>
                   <b>
-                    {r.isoDrawing} mối {r.jointNo}
+                    {r.isoDrawing} joint {r.jointNo}
                   </b>{' '}
                   {r.sizeInch}, {r.coatingMaterial} {r.measuredWftMm} mm (cần {r.requiredWftMm})
                 </span>

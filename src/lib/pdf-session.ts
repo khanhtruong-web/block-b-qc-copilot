@@ -171,7 +171,8 @@ function createTracer(OPS: Record<string, number>, base: number[]) {
           const y0 = m[1] * x + m[3] * y + m[5];
           const x1 = m[0] * nx + m[2] * ny + m[4];
           const y1 = m[1] * nx + m[3] * ny + m[5];
-          if (Math.abs(x1 - x0) + Math.abs(y1 - y0) > 2.5) segs.push({ x0, y0, x1, y1, c: color, lw: lw * scale });
+          // Cánh mũi tên của đường dẫn dài 2,2 pt: bỏ mất thì không biết callout chỉ vào đâu
+          if (Math.abs(x1 - x0) + Math.abs(y1 - y0) > 2) segs.push({ x0, y0, x1, y1, c: color, lw: lw * scale });
           x = nx;
           y = ny;
         } else if (op === 2) {
@@ -239,6 +240,21 @@ export async function renderPage(page: PDFPageProxy, opts: { maxSide?: number; t
     return { blob, w: base.width, h: base.height, segs: (tracing && iso?.segs) || [], lines: (tracing && pid?.lines) || [] };
   } finally {
     canvas.width = canvas.height = 0;
+    page.cleanup();
+  }
+}
+
+/** Chỉ lần nét của tờ ISO, không dựng ảnh: cho gói do bản app trước đọc */
+export async function traceIso(page: PDFPageProxy): Promise<Seg[]> {
+  const lib = await getPdfJs();
+  const list = (await page.getOperatorList()) as unknown as OpList;
+  const t = createTracer(lib.OPS as unknown as Record<string, number>, page.getViewport({ scale: 1 }).transform);
+  try {
+    for (let i = 0; i < list.fnArray.length; i++) t.step(i, list);
+    return t.segs;
+  } catch {
+    return [];
+  } finally {
     page.cleanup();
   }
 }

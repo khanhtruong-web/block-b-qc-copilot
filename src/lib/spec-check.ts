@@ -80,7 +80,7 @@ export function specGroups(spot: IsoSpot, sheet: IsoSheet, ctx: PackContext): Sp
     const { faces, other } = facesAt(spot, sheet, facts.size);
     for (const r of [...own, ...borrowed]) {
       const cls = classOfRow(r, sheet.lineNo);
-      if (r.cat === 'GASKETS') put('GASKET', r, checkGasket(r, pms, cls, faces).map((v) => (other && /ghép RF với FF/.test(v.text) ? { ...v, detail: `${other} là mặt RF, bích ống là FF. ${v.detail ?? ''}`.trim() } : v)));
+      if (r.cat === 'GASKETS') put('GASKET', r, checkGasket(r, pms, cls, faces).map((v) => (other && /ghép RF với FF/.test(v.text) ? { ...v, detail: `${other} là mặt RF, flange của pipe là FF. ${v.detail ?? ''}`.trim() } : v)));
       if (r.cat === 'BOLTS') put('BOLT', r, checkBolt(r, pms, cls, facts.size, facts.gre));
       if (r.cat === 'FLANGES') put('FLANGE', r, checkFlange(r, pms, cls));
     }

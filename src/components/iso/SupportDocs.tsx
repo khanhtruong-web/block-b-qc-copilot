@@ -19,9 +19,9 @@ export type OpenPage = (page: number, query?: string, packId?: string) => void;
 export const WELD_LABEL: Record<WeldRule, { t: string; c: string }> = {
   WELD: { t: 'PHẢI HÀN', c: 'bg-slate-900 text-white' },
   FREE: { t: 'KHÔNG HÀN ĐẾ', c: 'bg-amber-300 text-slate-950' },
-  BOLT: { t: 'BẮT BULONG', c: 'bg-sky-100 text-sky-950' },
-  PIPE: { t: 'HÀN VÀO ỐNG', c: 'bg-sky-100 text-sky-950' },
-  NONE: { t: 'TẤM LÓT', c: 'bg-slate-200 text-slate-900' },
+  BOLT: { t: 'BẮT BOLT', c: 'bg-sky-100 text-sky-950' },
+  PIPE: { t: 'HÀN VÀO PIPE', c: 'bg-sky-100 text-sky-950' },
+  NONE: { t: 'LINER PLATE', c: 'bg-slate-200 text-slate-900' },
 };
 
 /** Đang xem support trên ISO: tải luôn bản vẽ chuẩn của nó để bấm là có, kể cả khi sau đó mất mạng */
@@ -108,8 +108,8 @@ export function SupportDocs({ spot, sheet, ctx, page, onStd, onPage }: { spot: I
       <ul className="mt-1 divide-y divide-slate-200">
         {framePage && doc && (
           <DocLine
-            label={`Bản vẽ khung ${doc.supportCode}`}
-            value={f ? [(['L', 'L1', 'H', 'H1', 'H2'] as const).filter((k) => f[k]).map((k) => `${k} ${f[k]}`).join(', '), f.plate && `đế ${f.plate}`, f.stiffener && `tăng cứng ${f.stiffener}`].filter(Boolean).join('; ') : undefined}
+            label={`Bản vẽ frame ${doc.supportCode}`}
+            value={f ? [(['L', 'L1', 'H', 'H1', 'H2'] as const).filter((k) => f[k]).map((k) => `${k} ${f[k]}`).join(', '), f.plate && `base plate ${f.plate}`, f.stiffener && `stiffener ${f.stiffener}`].filter(Boolean).join('; ') : undefined}
             onOpen={() => onStd('SUP', framePage)}
           />
         )}

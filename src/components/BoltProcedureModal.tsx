@@ -4,18 +4,20 @@ import { AlertTriangle, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, FileT
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { boltColour } from '@/data/colour-codes';
 import {
+  PROJECT_SHORE,
+  RUBBER_DOC,
   STAINLESS_ROWS,
   cuniTorqueTable,
   decimal,
   formatInch,
   kitTorqueTable,
-  rubberTorqueTable,
   tensionTableExact,
   torqueTableExact,
 } from '@/data/bolting';
 import { GRE_TORQUE_TABLE } from '@/data/project-standards';
+import RubberTable from '@/components/RubberTable';
 import { getPdf, savePdf } from '@/lib/db';
-import { PackContext, flangeFacts, flangeRefs, inch, isoKey } from '@/lib/iso-checks';
+import { PackContext, faceClash, flangeFacts, flangeRefs, inch, isoKey } from '@/lib/iso-checks';
 import type { IsoSheet, IsoSpot } from '@/lib/iso-parser';
 import { openPdf } from '@/lib/pdf-session';
 import { BOLT_DOC_NO, BOLT_DOC_REV, BOLT_DOC_TITLE } from '@/lib/torque';
@@ -132,17 +134,17 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
     if (!rec) return { status: 'MISSING' as const, msg: 'Chưa thấy dòng này trong bảng P-05A của gói.' };
     const issues: string[] = [];
     if (facts.size && rec.sizeInch && Math.abs(inch(rec.sizeInch) - facts.size) > 0.01) {
-      issues.push(`Cỡ ống lệch: ISO ${facts.sizeText} vs P-05A ${rec.sizeInch}`);
+      issues.push(`Size lệch: ISO ${facts.sizeText}, P-05A ${rec.sizeInch}"`);
     }
-    if (facts.facing && rec.facing !== 'UNKNOWN' && rec.facing !== facts.facing) {
-      issues.push(`Flange lệch: ISO ${facts.facing} vs P-05A ${rec.facing}`);
-    }
+    if (faceClash(facts)) issues.push(`Mặt flange lệch: ISO ${facts.pairing}, P-05A ${rec.facing}`);
     const p05Nm = rec.torqueLoadSpec.match(/(\d+(?:\.\d+)?)\s*N\.?m/i)?.[1];
     if (p05Nm && torque.nm !== undefined && Math.abs(Number(p05Nm) - torque.nm) > 2) {
-      issues.push(`Lực siết lệch: 50010-00 yêu cầu ${torque.nm} Nm vs P-05A ghi ${p05Nm} Nm`);
+      issues.push(`Lực siết lệch: ${torque.proc.tableKind === 'RUBBER' ? 'bảng KUKIL INNTOT' : '50010-00'} là ${torque.nm} Nm, P-05A ghi ${p05Nm} Nm`);
     }
     if (issues.length) return { status: 'WARN' as const, msg: issues.join(' · ') };
-    return { status: 'OK' as const, msg: 'Thông số P-05A phù hợp với ISO & 50010-00.' };
+    const gaps = [!p05Nm && 'lực siết', rec.facing === 'UNKNOWN' && 'mặt flange FF/RF'].filter(Boolean).join(' và ');
+    if (gaps) return { status: 'EMPTY' as const, msg: `P-05A chưa ghi ${gaps}.${!p05Nm && torque.nm !== undefined ? ` Khi điền phải là ${torque.nm} Nm.` : ''}` };
+    return { status: 'OK' as const, msg: 'P-05A khớp với ISO và bảng lực siết.' };
   }, [rec, facts, torque]);
 
   // Primary flange Item Code summary
@@ -164,7 +166,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
   );
   const kitRows = useMemo(() => (proc.tableKind === 'KIT' ? kitTorqueTable(proc.rating) : []), [proc]);
   const cuniRows = useMemo(() => (proc.tableKind === 'CUNI' ? cuniTorqueTable() : []), [proc]);
-  const rubberRows = useMemo(() => (proc.tableKind === 'RUBBER' ? rubberTorqueTable() : []), [proc]);
+  const maker = proc.tableKind === 'RUBBER';
 
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-slate-950/85 backdrop-blur-xs" data-testid="bolt-50010-modal">
@@ -193,7 +195,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
               </span>
             </div>
             <h2 className="mt-1 text-base leading-tight font-bold text-white">
-              Đối chiếu lực siết mối {isoKey(sheet.isoDrawing)}-{spot.tag ?? spot.title}
+              Đối chiếu lực siết {isoKey(sheet.isoDrawing)}-{spot.tag ?? spot.title}
             </h2>
             <p className="text-xs text-slate-300">{BOLT_DOC_TITLE} (Code 1)</p>
           </div>
@@ -215,7 +217,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                 1. Vật tư &amp; Item Code từ ISO {isoKey(sheet.isoDrawing)}
               </h3>
               <span className="rounded bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-950">
-                {[facts.sizeText, facts.rating || '150#', facts.facing, facts.gre ? 'GRE' : facts.cuni ? 'Cu-Ni 90/10' : 'Kim loại']
+                {[facts.sizeText, facts.rating || '150#', facts.pairing, facts.material]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
@@ -252,16 +254,16 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
             </div>
 
             <p className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs text-sky-950">
-              <b>Cơ sở chọn bảng 50010-00:</b>{' '}
+              <b>Cơ sở chọn bảng:</b>{' '}
               {itemCodes.length ? `Item Code (${itemCodes.join(', ')})` : `ISO ${flangeBom ? `F${flangeBom.pt}` : ''} ${gasketBom ? `G${gasketBom.pt}` : ''} ${boltBom ? `B${boltBom.pt}` : ''}`}{' '}
-              → <b>{proc.tableTitle}</b> ({proc.appendix}).
+              → <b>{proc.tableTitle}</b> ({proc.appendix}).{facts.ring ? ' Gasket Flat Ring dùng cho mối RF/FF (PMS Note 40).' : ''}
             </p>
           </section>
 
           {/* 2. Target Torque 50010-00 vs P-05A Cross-Check */}
           <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="rounded-xl border-2 border-slate-900 bg-slate-900 p-3 text-white" data-testid="bolt-50010-target">
-              <div className="text-xs font-bold text-amber-300 uppercase">Chuẩn {BOLT_DOC_NO} ({proc.appendix})</div>
+              <div className="text-xs font-bold text-amber-300 uppercase">{maker ? RUBBER_DOC : `Chuẩn ${BOLT_DOC_NO} (${proc.appendix})`}</div>
               <p className="mt-1 text-2xl leading-tight font-bold tabular-nums">
                 {torque.nm !== undefined ? `${torque.nm} Nm` : 'Theo khuyến cáo hãng'}
               </p>
@@ -281,7 +283,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                 )}
                 {(torque.bolts || torque.dia) && (
                   <div className="rounded bg-slate-800 px-2 py-1">
-                    <dt className="text-slate-400">Bulong chuẩn</dt>
+                    <dt className="text-slate-400">Stud bolt chuẩn</dt>
                     <dd className="font-bold tabular-nums">
                       {torque.bolts ?? '?'} × {torque.dia ?? '?'}&quot;
                     </dd>
@@ -296,6 +298,8 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                   </div>
                 )}
               </dl>
+              {(facts.faceNote || torque.warn) && <p className="mt-2 rounded bg-red-700 px-2 py-1 text-sm font-bold">{facts.faceNote ?? torque.warn}</p>}
+              {torque.other && !facts.ring && <p className="mt-2 text-sm font-bold text-amber-300">{torque.other.text}</p>}
               <p className="mt-2 text-xs leading-snug text-slate-200">{torque.note}</p>
             </div>
 
@@ -326,7 +330,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                     ) : (
                       <AlertTriangle className="h-3.5 w-3.5" />
                     )}
-                    {p05Check.status === 'OK' ? 'Khớp' : p05Check.status === 'WARN' ? 'Cần xem lệch' : 'Chưa có'}
+                    {p05Check.status === 'OK' ? 'Khớp' : p05Check.status === 'WARN' ? 'Lệch' : p05Check.status === 'EMPTY' ? 'Chưa ghi đủ' : 'Chưa có'}
                   </span>
                 </div>
 
@@ -375,7 +379,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                 <div>
                   <h3 className="text-sm font-bold text-slate-950">{proc.tableTitle}</h3>
                   <p className="text-xs text-slate-600">
-                    Nguồn: {BOLT_DOC_NO} Rev {BOLT_DOC_REV} — {proc.appendix}
+                    {maker ? `Nguồn: ${RUBBER_DOC}, flange RF, N.m, 24" trở xuống. 50010-00 tr. 45 NOTE: gasket cao su lấy số của hãng` : `Nguồn: ${BOLT_DOC_NO} Rev ${BOLT_DOC_REV} — ${proc.appendix}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -448,7 +452,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                 <table className="w-full text-left text-xs tabular-nums">
                   <thead className="sticky top-0 bg-slate-100 text-slate-700">
                     <tr className="border-b border-slate-300">
-                      <th className="px-3 py-2">Cỡ bích GRE</th>
+                      <th className="px-3 py-2">Size</th>
                       <th className="px-2 py-2">Initial (Nm)</th>
                       <th className="px-2 py-2">Bước tăng (Nm)</th>
                       <th className="px-2 py-2 text-emerald-800">Recommended (Nm)</th>
@@ -466,7 +470,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                         >
                           <td className="px-3 py-2 font-bold">
                             {r.sizeLabel}
-                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Mối này</span>}
+                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Joint này</span>}
                           </td>
                           <td className="px-2 py-2">{r.initialNm}</td>
                           <td className="px-2 py-2">+{r.incrementNm}</td>
@@ -502,7 +506,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                         >
                           <td className="px-3 py-2 font-bold">
                             {formatInch(r.size)}
-                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Mối này</span>}
+                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Joint này</span>}
                           </td>
                           <td className="px-2 py-2">{r.bolts}</td>
                           <td className="px-2 py-2">{r.dia}&quot;</td>
@@ -538,7 +542,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                         >
                           <td className="px-3 py-2 font-bold">
                             {r.dia}&quot;
-                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Mối này</span>}
+                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Joint này</span>}
                           </td>
                           <td className="px-2 py-2">{r.kn}</td>
                           <td className="px-2 py-2 font-bold text-emerald-800">{r.nm}</td>
@@ -572,7 +576,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                         >
                           <td className="px-3 py-2 font-bold">
                             {formatInch(r.size)}
-                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Mối này</span>}
+                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Joint này</span>}
                           </td>
                           <td className="px-2 py-2">{r.bolts}</td>
                           <td className="px-2 py-2">{r.dia}&quot;</td>
@@ -604,7 +608,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                         >
                           <td className="px-3 py-2 font-bold">
                             {formatInch(r.size)}
-                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Mối này</span>}
+                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Joint này</span>}
                           </td>
                           <td className="px-2 py-2">{r.dia}&quot;</td>
                           <td className="px-2 py-2 font-bold text-emerald-800">{r.nm}</td>
@@ -615,36 +619,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                 </table>
               )}
 
-              {proc.tableKind === 'RUBBER' && (
-                <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="sticky top-0 bg-slate-100 text-slate-700">
-                    <tr className="border-b border-slate-300">
-                      <th className="px-3 py-2">Flange Size</th>
-                      <th className="px-2 py-2">150# (Nm)</th>
-                      <th className="px-2 py-2">300# (Nm)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {rubberRows.map((r) => {
-                      const hit = isNearSize(r.size);
-                      return (
-                        <tr
-                          key={r.size}
-                          ref={hit ? activeRowRef : undefined}
-                          className={hit ? 'bg-amber-100 font-bold text-slate-950' : ''}
-                        >
-                          <td className="px-3 py-2 font-bold">
-                            {formatInch(r.size)}
-                            {hit && <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] text-slate-950">Mối này</span>}
-                          </td>
-                          <td className="px-2 py-2">{r.nm150}</td>
-                          <td className="px-2 py-2">{r.nm300}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
+              {maker && <RubberTable size={proc.size} rating={proc.rating} shore={facts.shore ?? PROJECT_SHORE} rowRef={activeRowRef} />}
             </div>
           </section>
 
@@ -689,7 +664,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
                         <tr key={r.size} className={hit ? 'bg-amber-100 font-bold text-slate-950' : ''}>
                           <td className="px-3 py-2 font-bold">
                             {formatInch(r.size)}
-                            {hit && <span className="ml-1 rounded bg-amber-500 px-1 py-0.5 text-[10px]">Mối này</span>}
+                            {hit && <span className="ml-1 rounded bg-amber-500 px-1 py-0.5 text-[10px]">Joint này</span>}
                           </td>
                           <td className="px-2 py-2">{r.bolts} × {r.dia}&quot;</td>
                           <td className="px-2 py-2">{r.tool}</td>
@@ -709,7 +684,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
           <div className="flex items-start gap-2 rounded-xl border-l-4 border-red-700 bg-red-50 p-3 text-xs text-red-950">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
             <div>
-              <b>Quy tắc bắt buộc ({BOLT_DOC_NO} §5.9–5.11):</b> Xả áp về 0 barg trước khi siết lại nếu rò rỉ. Ren nhô khỏi đai ốc tối thiểu 6 mm hoặc 2 bước ren (tensioner: tối thiểu 1×D). Siết chéo theo trình tự, không vượt 75% giới hạn chảy.
+              <b>Quy tắc bắt buộc ({BOLT_DOC_NO} §5.9–5.11):</b> Xả áp về 0 barg trước khi siết lại nếu rò rỉ. Thread nhô khỏi nut tối thiểu 6 mm hoặc 2 thread (tensioner: tối thiểu 1×D). Siết chéo theo trình tự, không vượt 75% giới hạn chảy.
             </div>
           </div>
         </div>

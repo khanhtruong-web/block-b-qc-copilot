@@ -8,7 +8,7 @@ import { Fold, LazyList } from '@/components/ui';
 import { sizeText } from '@/data/support-codes';
 import type { StdDoc } from '@/lib/lookup';
 import type { FarSupport } from '@/lib/sps';
-import { SUPPORT_FAMILIES, SupportStandard, WeldRule, codeFields, decodeSupport, familyOf } from '@/lib/support-standard';
+import { SUPPORT_FAMILIES, SupportStandard, WeldRule, codeFields, decodeSupport, familyOf, sectionTitle } from '@/lib/support-standard';
 import type { PipeSupportRecord } from '@/types/qc';
 
 interface Props {
@@ -21,15 +21,15 @@ interface Props {
 }
 
 const FAMILY: { title: string; re: RegExp }[] = [
-  { title: 'Kẹp ống GRE (A, G, R)', re: /^(A0|G0|R0)/ },
-  { title: 'Khung flange GRE (F)', re: /^F/ },
+  { title: 'GRE pipe clamp (A, G, R)', re: /^(A0|G0|R0)/ },
+  { title: 'GRE flange frame (F)', re: /^F/ },
   { title: 'Guide, stop, hold down (GU)', re: /^GU/ },
   { title: 'Shoe (SH)', re: /^SH/ },
   { title: 'Trunnion, wear pad, lug (VA, LG)', re: /^(VA|LG)/ },
   { title: 'Clamp, rod, U-bolt (CL)', re: /^CL/ },
-  { title: 'Khung thép (SP)', re: /^SP/ },
+  { title: 'Steel frame (SP)', re: /^SP/ },
   { title: 'I-Rod, PTFE, doubler plate (PL)', re: /^PL/ },
-  { title: 'Bracing cho nhánh nhỏ (BR)', re: /^BR/ },
+  { title: 'Small bore bracing (BR)', re: /^BR/ },
 ];
 
 /** Trang đầu của 10 tờ Pictorial Selection Chart */
@@ -38,17 +38,17 @@ const PICTURES = 38;
 const flat = (s: string) => s.toUpperCase().replace(/[\s"“”-]/g, '');
 
 const GROUP: { title: string; note: string; codes: string[] }[] = [
-  { title: 'Kẹp ống GRE', note: 'Có tấm lót cao su hoặc PVC 3 mm, thép không chạm ống', codes: ['A01', 'A02', 'A03', 'G02', 'G05', 'G07', 'R03'] },
-  { title: 'Khung flange GRE', note: 'Bắt vào flange CL150 bằng chính bulong của mối', codes: ['FA', 'FG', 'FGR', 'FR'] },
+  { title: 'GRE pipe clamp', note: 'Có liner cao su hoặc PVC 3 mm, thép không chạm pipe', codes: ['A01', 'A02', 'A03', 'G02', 'G05', 'G07', 'R03'] },
+  { title: 'GRE flange frame', note: 'Bắt vào flange CL150 bằng chính bolt của flange joint', codes: ['FA', 'FG', 'FGR', 'FR'] },
   { title: 'Guide và stop', note: 'Đo khe hai bên, so với số cuối của mã hàng', codes: ['GU31', 'GU32', 'GU33', 'GU34', 'GU37', 'GU39'] },
-  { title: 'U-bolt và shoe kẹp ống kim loại', note: 'Có vỏ neoprene, thanh I-Rod dưới ống', codes: ['CL45', 'CL46', 'CL47', 'CL48', 'SH23'] },
+  { title: 'U-bolt và clamped shoe cho pipe kim loại', note: 'Có neoprene sheath, I-Rod dưới pipe', codes: ['CL45', 'CL46', 'CL47', 'CL48', 'SH23'] },
 ];
 
 const RULE_ORDER: WeldRule[] = ['WELD', 'FREE', 'BOLT'];
 const RULE_TITLE: Partial<Record<WeldRule, string>> = {
   WELD: 'Phải hàn đế vào thép đỡ, 6 mm kín chu vi',
   FREE: 'Không hàn đế, chỉ hàn guide',
-  BOLT: 'Bắt bulong vào thép đỡ',
+  BOLT: 'Bắt bolt vào thép đỡ',
 };
 
 function StdRow({ code, title, pages, onOpen }: { code?: string; title: string; pages: number[]; onOpen: () => void }) {
@@ -122,8 +122,8 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
             <p>
               {sizeText(item)}
               {item.h && !fields.length ? `, chiều cao H ${item.h} mm` : ''}
-              {item.series ? `, kẹp cho ống ${item.series}` : ''}
-              {item.slope !== undefined && !fields.length ? `, ${item.slope ? 'ống có độ dốc' : 'ống không dốc'}` : ''}
+              {item.series ? `, clamp cho pipe ${item.series}` : ''}
+              {item.slope !== undefined && !fields.length ? `, ${item.slope ? 'pipe có slope' : 'pipe không có slope'}` : ''}
               {item.ori && !fields.length ? `, hướng ${item.ori}` : ''}
             </p>
             {fields.length > 0 && (
@@ -233,7 +233,7 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
             <ul className="divide-y divide-slate-200">
               {std.sections.map((x) => (
                 <li key={x.title}>
-                  <StdRow title={x.title} pages={x.pages} onOpen={() => onStd('SUP', x.pages[0])} />
+                  <StdRow title={sectionTitle(x.title)} pages={x.pages} onOpen={() => onStd('SUP', x.pages[0])} />
                 </li>
               ))}
             </ul>
@@ -256,9 +256,9 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
           </div>
         ))}
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
-          <li>Kẹp cho ống A12 (mã có -FP) rộng hơn kẹp ống trơn vì có lớp chống cháy. Lắp nhầm sẽ bóp nát lớp FP.</li>
-          <li>Lỗ thoát trên pad để hở khi thử áp. Sau thử áp trám bằng mastic, không hàn kín.</li>
-          <li>Chữ N, S, E, W trên ISO và Support schedule là hướng nhìn vào khung.</li>
+          <li>Clamp cho pipe A12 (mã có -FP) rộng hơn vì pipe có lớp chống cháy 7 mm. Lắp nhầm sẽ bóp nát lớp FP.</li>
+          <li>Vent hole trên pad để hở khi thử áp. Sau thử áp trám bằng mastic, không seal weld.</li>
+          <li>Chữ N, S, E, W trên ISO và Support schedule là hướng nhìn vào frame.</li>
         </ul>
       </section>
 

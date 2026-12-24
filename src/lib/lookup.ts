@@ -57,7 +57,7 @@ const PAGE_NAME: Record<string, string> = {
   P03_A: 'P03-A',
   P04_A: 'P04-A',
   P05_A: 'P05-A',
-  P05_A_BOLT: 'P-05A siết bulong',
+  P05_A_BOLT: 'P-05A siết bolt',
   LINE_LIST: 'Line list',
   PID: 'P&ID',
   ISO: 'ISO',
@@ -140,13 +140,13 @@ function aboutLine(env: LookupEnv, raw: string): LookupResult {
       ['Đến', rec.to],
       ['Áp suất thiết kế / thử', `${rec.designPressureBarg ?? '?'} / ${rec.testPressureBarg ?? '?'} barg, ${rec.testMedium}, ${rec.testDuration}`],
       ['Nhiệt độ thiết kế', `${rec.designTempMinC ?? '?'} … ${rec.designTempMaxC ?? '?'} °C`],
-      ['Bề dày ống', rec.wallThickness],
+      ['Wall thickness', rec.wallThickness],
       ['Bảo ôn', rec.insulation || 'Không'],
       ['Mã sơn', rec.paintingCode]
     );
     r.links.push({ label: 'Mở line list', page: rec.sourcePage, query: rec.lineNo });
     if (rec.pipeSpec && cls && rec.pipeSpec !== cls) r.verdicts.push({ level: 'NG', text: `Số line ghi class ${cls}, cột spec trong line list ghi ${rec.pipeSpec}` });
-  } else r.verdicts.push({ level: 'WARN', text: 'Line này không có trong line list của gói', detail: 'Có thể là tuyến kế bên, nằm ngoài phạm vi gói thử.' });
+  } else r.verdicts.push({ level: 'WARN', text: 'Line này không có trong line list của gói', detail: 'Có thể là line kế bên, nằm ngoài phạm vi gói thử.' });
   if (mine.length) {
     const spools = pack.spools.filter((s) => s.spoolNo.includes(short)).length;
     r.facts.push(['ISO', mine.map((s) => isoKey(s.isoDrawing)).join(', ')], ['Spool ở P01-A', String(spools)]);
@@ -165,7 +165,7 @@ function aboutLine(env: LookupEnv, raw: string): LookupResult {
 function aboutValve(env: LookupEnv, tag: string): LookupResult {
   const { ctx, sheets, pack } = env;
   const bare = tag.replace(/^CPPT-/, '');
-  const r = empty(bare, 'Van');
+  const r = empty(bare, 'Valve');
   const type = ctx.valveTypes.get(bare);
   const pid = ctx.pidLocks.get(bare);
   const on = sheets.flatMap((s) => s.spots.filter((q) => q.tag?.replace(/^CPPT-/, '') === bare).map((q) => ({ s, q })));
@@ -176,11 +176,11 @@ function aboutValve(env: LookupEnv, tag: string): LookupResult {
     const code = row?.desc.toUpperCase().match(VALVE_CODE_RE)?.[0];
     const state = lockStateOf(q);
     if (row) r.facts.push([`Vật tư ISO ${isoKey(s.isoDrawing)}`, `${row.desc} (${row.ns}")`]);
-    if (code && type) r.verdicts.push(code === type.code ? { level: 'OK', text: `Loại van khớp: ${code}` } : { level: 'NG', text: `ISO ghi loại ${code}, P&ID ghi ${type.code}` });
+    if (code && type) r.verdicts.push(code === type.code ? { level: 'OK', text: `Loại valve khớp: ${code}` } : { level: 'NG', text: `ISO ghi loại ${code}, P&ID ghi ${type.code}` });
     if (state && pid) r.verdicts.push(state === pid.state ? { level: 'OK', text: `Trạng thái khớp: ${state}` } : { level: 'NG', text: `ISO ghi ${state}, P&ID ghi ${pid.state}` });
-    r.links.push({ label: `Tới van trên ISO ${isoKey(s.isoDrawing)}`, iso: s.isoDrawing, spot: q.id });
+    r.links.push({ label: `Tới valve trên ISO ${isoKey(s.isoDrawing)}`, iso: s.isoDrawing, spot: q.id });
   }
-  if (!on.length) r.verdicts.push({ level: 'WARN', text: 'Không có trên ISO nào của gói', detail: 'Van nằm ngoài phạm vi gói thử, hoặc ISO thiếu tag.' });
+  if (!on.length) r.verdicts.push({ level: 'WARN', text: 'Không có trên ISO nào của gói', detail: 'Valve nằm ngoài phạm vi gói thử, hoặc ISO thiếu tag.' });
   const p = pack.pids.find((x) => x.lockingValves.some((v) => v.tag === bare) || x.valveTypes?.some((v) => v.tag === bare) || x.delugeValves.some((v) => v.replace(/\s/g, '-') === bare));
   if (p) r.links.push({ label: `P&ID ${p.pidNo.replace(/^.*-MPC-/, '')}`, page: p.sourcePage, query: bare });
   else if (on.length) r.verdicts.push({ level: 'WARN', text: 'Không thấy tag này trên P&ID kèm gói' });
@@ -192,7 +192,7 @@ export function spsFacts(rec: PipeSupportRecord): [string, string][] {
   if (!d) return [];
   return ([
     ['Bản vẽ', `${d.drawingNo} Rev ${d.rev || '?'}`],
-    ['Ống trên support', d.lines.map((l) => l.line).join('; ')],
+    ['Pipe trên support', d.lines.map((l) => l.line).join('; ')],
     ['Cao độ', d.levels.join(', ')],
     ['Gắn vào', d.existing.join(', ')],
   ] as [string, string][]).filter(([, v]) => v);
@@ -207,8 +207,8 @@ function aboutSupport(env: LookupEnv, tag: string): LookupResult {
   const on = sheets.flatMap((s) => s.spots.filter((q) => q.kind === 'SUPPORT' && q.tag === tag).map((q) => ({ s, q })));
   if (rec) {
     const f = rec.frame;
-    if (!rec.sps) r.facts.push(['Khung', rec.supportCode]);
-    if (rec.memberSizes.length) r.facts.push(['Thép', rec.memberSizes.join(' · ')]);
+    if (!rec.sps) r.facts.push(['Frame', rec.supportCode]);
+    if (rec.memberSizes.length) r.facts.push(['Steel', rec.memberSizes.join(' · ')]);
     if (f) r.facts.push(['L / L1 / H / H1', [f.L, f.L1, f.H, f.H1].map((x) => x ?? '–').join(' / ')]);
     if (rec.datum) r.facts.push(['Toạ độ', `E ${rec.datum.east} · N ${rec.datum.north} · EL ${rec.datum.vertical}`]);
     if (rec.orientation) r.facts.push(['Nhìn về hướng', rec.orientation]);
@@ -224,14 +224,14 @@ function aboutSupport(env: LookupEnv, tag: string): LookupResult {
     const page = std && ctx.std.sup?.index[std]?.pages[0];
     if (page) r.links.push({ label: `Bản vẽ chuẩn ${std}`, std: { doc: 'SUP', page } });
   } else if (pack.supportPages?.[tag]) r.links.push({ label: 'Mở bản vẽ support', page: pack.supportPages[tag], query: tag });
-  else r.verdicts.push({ level: /-ANC-/.test(tag) ? 'INFO' : 'WARN', text: /-ANC-/.test(tag) ? 'Loại ANC gắn thẳng vào kết cấu có sẵn, không có khung riêng' : 'Gói không kèm bản vẽ của support này' });
+  else r.verdicts.push({ level: /-ANC-/.test(tag) ? 'INFO' : 'WARN', text: /-ANC-/.test(tag) ? 'Loại ANC gắn thẳng vào kết cấu có sẵn, không có frame riêng' : 'Gói không kèm bản vẽ của support này' });
   for (const { s, q } of on) {
     r.links.push({ label: `Tới support trên ISO ${isoKey(s.isoDrawing)}`, iso: s.isoDrawing, spot: q.id });
     const listed = rec?.sps ? spsHasLine(rec.sps, s.lineNo) : undefined;
     if (rec?.sps)
       r.verdicts.push(
         listed === false
-          ? { level: 'WARN', text: `Tờ SPS không ghi line ${shortLine(s.lineNo)} của ISO ${isoKey(s.isoDrawing)}`, detail: 'Hỏi nhà thầu support này có tính cho ống của ISO không.' }
+          ? { level: 'WARN', text: `Tờ SPS không ghi line ${shortLine(s.lineNo)} của ISO ${isoKey(s.isoDrawing)}`, detail: 'Hỏi nhà thầu support này có tính cho pipe của ISO không.' }
           : { level: 'OK', text: `Tờ SPS có ghi line của ISO ${isoKey(s.isoDrawing)}` }
       );
     else if (rec?.lineNo && !rec.lineNo.includes(shortLine(s.lineNo))) r.verdicts.push({ level: 'NG', text: `Support schedule ghi cho line ${shortLine(rec.lineNo)}, ISO là ${shortLine(s.lineNo)}` });
@@ -244,7 +244,7 @@ function aboutSupport(env: LookupEnv, tag: string): LookupResult {
 function aboutFlange(env: LookupEnv, sheet: IsoSheet, spot: IsoSpot): LookupResult {
   const f = flangeFacts(spot, sheet, env.ctx);
   const r = empty(`${isoKey(sheet.isoDrawing)}-${spot.tag}`, 'Flange');
-  r.facts.push(['Cỡ, rating', [f.sizeText, f.rating, f.facing].filter(Boolean).join(' ')], ['Lực siết', torqueText(f)]);
+  r.facts.push(['Size, rating', [f.sizeText, f.rating, f.facing].filter(Boolean).join(' ')], ['Lực siết', torqueText(f)]);
   r.verdicts.push(f.record ? { level: 'OK', text: `Có trong bảng P-05A: ${f.record.sizeClassType}` } : { level: 'NG', text: 'Không có trong bảng P-05A' });
   r.links.push({ label: 'Tới flange trên ISO', iso: sheet.isoDrawing, spot: spot.id });
   if (f.record) r.links.push({ label: 'Bảng P-05A', page: f.record.sourcePage, query: f.record.uniqueTag });
@@ -293,12 +293,12 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
     // Bấm vào mã loại trên P&ID: tìm tag van sát bên
     const near = pack.pids.find((p) => p.sourcePage === page)?.valveTypes?.filter((v) => v.code === typeOnly).map((v) => ({ v, d: Math.hypot(v.x - hit.x, v.y - hit.y) })).sort((a, b) => a.d - b.d)[0];
     if (near && near.d < 40) return done(aboutValve(env, near.v.tag), near.v.tag);
-    const r = empty(typeOnly, 'Mã loại van');
+    const r = empty(typeOnly, 'Mã loại valve');
     r.facts.push(['Nghĩa', explainValveCode(typeOnly)]);
     const classes = Object.values(ctx.std.pms?.classes ?? {}).filter((c) => c.rows.some((q) => q.code === typeOnly));
     if (classes.length) {
       const q = classes[0].rows.find((x) => x.code === typeOnly)!;
-      r.facts.push(['Mô tả', q.desc], ['Cỡ', `${q.nps}"`], ['Dùng cho class', classes.map((c) => c.code).join(', ')]);
+      r.facts.push(['Mô tả', q.desc], ['Size', `${q.nps}"`], ['Dùng cho class', classes.map((c) => c.code).join(', ')]);
       r.links.push({ label: 'Trang trong PMS', std: { doc: 'PMS', page: q.page } });
     } else if (ctx.std.pms) r.verdicts.push({ level: 'NG', text: 'Mã này không có trong class nào của PMS' });
     return done(r);
@@ -347,7 +347,7 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
 
   const lock = text.match(/^\(?(CSO|CSC|LO|LC|NO|NC)\)?$/)?.[1];
   if (lock) {
-    const r = empty(lock, 'Trạng thái van');
+    const r = empty(lock, 'Trạng thái valve');
     r.facts.push(['Nghĩa', LOCK_TEXT[lock]]);
     const v = pack.pids.find((p) => p.sourcePage === page)?.lockingValves.filter((q) => q.x !== undefined).map((q) => ({ q, d: Math.hypot(q.x! - hit.x, q.y! - hit.y) })).sort((a, b) => a.d - b.d)[0];
     if (v && v.d < 45) {
@@ -360,7 +360,7 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
   const tag = text.match(/^(?:CPPT-)?([A-Z]{2,5})-?(\d{3,5}[A-Z]?)$/);
   if (tag) {
     const bare = `${tag[1]}-${tag[2]}`;
-    const r = empty(bare, 'Thiết bị, dụng cụ');
+    const r = empty(bare, 'Equipment, instrument');
     const on = sheets.flatMap((s) => s.spots.filter((q) => q.tag?.replace(/^CPPT-/, '').startsWith(bare)).map((q) => ({ s, q })));
     for (const { s, q } of on) r.links.push({ label: `Tới vị trí trên ISO ${isoKey(s.isoDrawing)}`, iso: s.isoDrawing, spot: q.id });
     const inBom = sheets.flatMap((s) => s.bom.filter((b) => flat(`${b.desc}${b.code}`).includes(flat(bare))).map((b) => `${isoKey(s.isoDrawing)} PT ${b.pt}: ${b.desc}`));
@@ -373,19 +373,19 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
     const piece = text.match(/^<[\d.]+>$/)?.[0];
     const cut = here.cuts.find((c) => c.piece === piece) ?? here.cuts.find((c) => c.length === text);
     if (cut) {
-      const r = empty(`Đoạn ống ${cut.piece}`, piece ? 'Bảng cắt ống' : 'Chiều dài trùng một đoạn cắt');
-      r.facts.push(['Dài', `${cut.length} mm`], ['Cỡ', `${cut.ns}"`], ['Vật liệu', cut.material], ['Spool', cut.spool]);
+      const r = empty(`Pipe ${cut.piece}`, piece ? 'Cut pipe length' : 'Chiều dài trùng một cut pipe');
+      r.facts.push(['Dài', `${cut.length} mm`], ['Size', `${cut.ns}"`], ['Vật liệu', cut.material], ['Spool', cut.spool]);
       const spot = here.spots.find((s) => s.piece === cut.piece);
-      if (spot) r.links.push({ label: 'Tới đoạn ống trên hình', iso: here.isoDrawing, spot: spot.id });
+      if (spot) r.links.push({ label: 'Tới pipe trên hình', iso: here.isoDrawing, spot: spot.id });
       return r;
     }
     const joint = hit.x > here.w * 0.7 && /^\d{1,3}[A-Z]?$/.test(text) ? here.joints.find((j) => j.no === text) : undefined;
     if (joint) {
-      const r = empty(`Mối ${joint.no}`, 'Bảng mối nối');
+      const r = empty(`Joint ${joint.no}`, 'Joint table');
       r.facts.push(['Loại', `${joint.type} – ${joint.desc}`], ['Spool', joint.spool]);
       const spot = here.spots.find((s) => s.kind === 'JOINT' && s.tag === joint.no);
       r.verdicts.push(spot ? { level: 'OK', text: 'Có trên hình' } : { level: 'NG', text: 'Có trong bảng nhưng không thấy trên hình' });
-      if (spot) r.links.push({ label: 'Tới mối nối trên hình', iso: here.isoDrawing, spot: spot.id });
+      if (spot) r.links.push({ label: 'Tới joint trên hình', iso: here.isoDrawing, spot: spot.id });
       return r;
     }
     if (/^\d{2,5}$/.test(text)) {
@@ -408,8 +408,8 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
 
   const size = text.match(/^(\d+\/\d+|\d+(?:\s\d+\/\d+)?)"\s*(?:x|NS|$)/i);
   if (size) {
-    const r = empty(text, 'Cỡ ống danh nghĩa');
-    if (cat === 'PID') r.facts.push(['Cách kiểm', 'So với cỡ ghi trong số line và bảng vật tư ISO tương ứng.']);
+    const r = empty(text, 'Nominal pipe size');
+    if (cat === 'PID') r.facts.push(['Cách kiểm', 'So với size ghi trong số line và bảng vật tư ISO tương ứng.']);
     return r;
   }
 

@@ -17,7 +17,7 @@ import type { A12CoatingRecord, TestPackData } from '@/types/qc';
 const TABS = [
   ['BOLT', 'Lực siết', Wrench],
   ['SUP', 'Support', Compass],
-  ['VALVE', 'Van', CircleGauge],
+  ['VALVE', 'Valve', CircleGauge],
   ['CLASS', 'Class', Layers],
   ['COLOUR', 'Màu', Palette],
   ['GRE', 'GRE', Flame],

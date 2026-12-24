@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, GitCompareArrows, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Flag, GitCompareArrows, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PhotoStrip from '@/components/iso/PhotoStrip';
 import VerdictButtons from '@/components/iso/Verdict';
@@ -11,7 +11,7 @@ import { IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
 import { PidPair, summaryOf } from '@/lib/pid-compare';
 import { SpotStatus } from '@/lib/progress';
 import { briefOf } from '@/lib/quick';
-import { WalkGroup, WalkItem, byRoute, findSpots, walkOf } from '@/lib/walk';
+import { WalkGroup, WalkItem, beyondOf, byRoute, findSpots, walkOf } from '@/lib/walk';
 
 interface Props {
   sheet: IsoSheet;
@@ -56,11 +56,12 @@ export default function QuickList(p: Props) {
     if (q.trim()) return findSpots(sheet, q).map((spot) => ({ spot, also: [] }));
     if (!p.kind) return walk.singles;
     return sheet.spots
-      .filter((s) => s.kind === p.kind)
+      .filter((s) => s.kind === p.kind && !s.out)
       .sort(byRoute(sheet))
       .map((spot) => ({ spot, also: [] }));
   }, [q, p.kind, sheet, walk]);
   const plain = !q.trim() && !p.kind;
+  const beyond = useMemo(() => beyondOf(sheet), [sheet]);
   const box = useRef<HTMLDivElement>(null);
 
   // Tick xong một dòng thì dòng kế tự lên giữa danh sách
@@ -77,7 +78,7 @@ export default function QuickList(p: Props) {
         <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-400 px-2.5">
           <Search className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
           <span className="sr-only">Tìm số in trên bản giấy</span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm số trên bản in: FLJ, STD, van, mối" autoComplete="off" autoCorrect="off" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm số trên bản in: FLJ, STD, valve, joint" autoComplete="off" autoCorrect="off" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
           {q && (
             <button type="button" onClick={() => setQ('')} aria-label="Xoá ô tìm" className="-mr-1.5 flex h-11 w-9 items-center justify-center">
               <X className="h-5 w-5" />
@@ -94,7 +95,7 @@ export default function QuickList(p: Props) {
                 <p className="text-base leading-snug font-bold text-slate-950">
                   Bản in đúng Rev <span className="rounded bg-slate-900 px-1.5 py-0.5 text-sm font-bold text-amber-300">{sheet.rev || '?'}</span>?
                 </p>
-                <p className="text-sm text-slate-700">Xem khung tên tờ giấy</p>
+                <p className="text-sm text-slate-700">Xem title block trên bản in</p>
               </div>
               <VerdictButtons name="Bản in đúng Rev" value={p.print} onOk={() => p.onPrint('OK')} onNg={() => p.onPrint('NG')} />
             </div>
@@ -142,6 +143,28 @@ export default function QuickList(p: Props) {
         </ul>
         {q.trim() && !items.length && <p className="px-3 py-6 text-center text-base text-slate-800">Tờ ISO này không có “{q.trim()}”.</p>}
 
+        {plain && beyond.length > 0 && (
+          <details className="border-t border-slate-300 bg-slate-100" data-testid="beyond">
+            <summary className="flex min-h-13 cursor-pointer items-center gap-2 px-3 py-2 text-base font-bold text-slate-800">
+              <Flag className="h-5 w-5 shrink-0 fill-red-600 text-red-600" aria-hidden />
+              <span className="min-w-0 flex-1">
+                {beyond.length} vị trí ngoài cờ đỏ
+                <span className="block text-sm font-normal text-slate-700">Gói test khác kiểm, bấm để tra cứu</span>
+              </span>
+              <ChevronDown className="h-5 w-5 shrink-0" aria-hidden />
+            </summary>
+            <ul className="flex flex-wrap gap-2 px-3 pb-3">
+              {beyond.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => p.onOpen(s.id)} className="min-h-11 rounded-lg border border-slate-400 bg-white px-3 text-sm font-bold text-slate-800">
+                    {s.kind === 'JOINT' ? `Joint ${s.tag ?? ''}` : briefOf(s, sheet, phase, ctx).title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
         {plain && (
           <div className="border-t border-slate-300 px-3 pb-4">
             {p.findings.map((f) => (
@@ -161,7 +184,7 @@ export default function QuickList(p: Props) {
         </button>
         {p.kind ? (
           <button type="button" onClick={() => p.onKind(null)} className="h-12 min-w-0 flex-1 rounded-xl border-2 border-sky-900 px-2 text-base font-bold text-sky-900">
-            Về danh sách đi tuyến
+            Về danh sách line walk
           </button>
         ) : (
           <button type="button" onClick={p.onRest} data-testid="rest" className={`h-12 min-w-0 flex-1 rounded-xl px-2 text-base leading-tight font-bold ${p.left ? 'bg-emerald-700 text-white' : p.must ? 'bg-amber-400 text-slate-950' : 'bg-sky-900 text-white'}`}>
@@ -196,7 +219,7 @@ function SpotRow({ spot, sheet, phase, ctx, status, here, onOk, onNg, onOpen }: 
           {b.text}
         </span>
       </button>
-      <VerdictButtons name={b.title} value={VERDICT[status]} onOk={onOk} onNg={onNg} />
+      {spot.out ? <span className="w-24 shrink-0 text-right text-sm font-bold text-slate-600">Gói khác kiểm</span> : <VerdictButtons name={b.title} value={VERDICT[status]} onOk={onOk} onNg={onNg} />}
     </li>
   );
 }

@@ -8,6 +8,7 @@ import { ToolButton } from '@/components/ui';
 import LookupPanel from '@/components/LookupPanel';
 import PairRow from '@/components/PairRow';
 import { PageImage } from '@/lib/db';
+import { around, reach } from '@/lib/hit';
 import { PackContext, isoKey } from '@/lib/iso-checks';
 import { Box, IsoSheet, tokBox } from '@/lib/iso-parser';
 import { LookupLink, LookupResult, StdDoc, flat, lookup, packTexts } from '@/lib/lookup';
@@ -40,7 +41,7 @@ interface Props {
 const GROUPS: { label: string; cats: string[] }[] = [
   { label: 'P&ID', cats: ['PID'] },
   { label: 'Biểu mẫu', cats: ['COVER', 'P02_A', 'P03_A', 'P04_A', 'P05_A'] },
-  { label: 'P-05A siết bulong', cats: ['P05_A_BOLT'] },
+  { label: 'P-05A siết bolt', cats: ['P05_A_BOLT'] },
   { label: 'Support', cats: ['SUPPORT_SPS', 'SUPPORT_STD'] },
   { label: 'P01-A', cats: ['P01_A'] },
   { label: 'Line list', cats: ['LINE_LIST'] },
@@ -108,7 +109,7 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
       const k = x.pidBox!.join();
       const status = isBad(x) ? 'NG' : x.state === 'NOTE' ? 'PART' : 'DONE';
       const old = at.get(k);
-      if (!old || status === 'NG' || (status === 'PART' && old.status === 'DONE')) at.set(k, { id: x.id, box: x.pidBox!, status, quiet: true });
+      if (!old || status === 'NG' || (status === 'PART' && old.status === 'DONE')) at.set(k, { id: x.id, box: x.pidBox!, at: x.pidAt, status, quiet: true });
     }
     return [...at.values()];
   }, [pairs]);
@@ -118,13 +119,13 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
   const covered = Boolean(shown || listed.length);
   const show = (x: PidPair) => {
     setNear((v) => ({ page, ids: v?.ids ?? [x.id], on: x.id }));
-    setTimeout(() => draw.current?.focus(x.pidBox!, 1.9), 60);
+    setTimeout(() => draw.current?.focus(around(x.pidBox!, x.pidAt), 1.9), 60);
   };
 
   /** Chạm vào van, thiết bị, số line trên P&ID: mở ngay phần so với ISO */
   const tap = (x: number, y: number, r: number) => {
     const hit = markers
-      .map((m) => ({ m, d: Math.hypot(Math.max(m.box[0] - x, 0, x - m.box[2]), Math.max(m.box[1] - y, 0, y - m.box[3])) }))
+      .map((m) => ({ m, d: reach(x, y, m.box, m.at) }))
       .filter((o) => o.d < r * 0.8)
       .sort((a, b) => a.d - b.d)[0]?.m;
     if (!hit) {
@@ -136,7 +137,7 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
     setInfo(null);
     setNear({ page, ids: pairs.filter((q) => q.pidBox!.join() === k).map((q) => q.id), on: hit.id });
     setSnap((v) => (v === 'PEEK' ? 'HALF' : v));
-    setTimeout(() => draw.current?.focus(hit.box, 1.9), 60);
+    setTimeout(() => draw.current?.focus(around(hit.box, hit.at), 1.9), 60);
   };
 
   const ask = async (x: number, y: number, r: number) => {
@@ -222,7 +223,7 @@ export default function PageViewer({ pack, sheets, ctx, page, query, onPage, onS
               if (!target.length) return;
               setNear({ page, ids: target.map((x) => x.id), on: target[0].id });
               setSnap('HALF');
-              if (target[0].pidBox) setTimeout(() => draw.current?.focus(target[0].pidBox!, 1.9), 60);
+              if (target[0].pidBox) setTimeout(() => draw.current?.focus(around(target[0].pidBox!, target[0].pidAt), 1.9), 60);
             }}
             className={`absolute bottom-[calc(12px+env(safe-area-inset-bottom))] left-3 min-h-12 max-w-[calc(100%-5.5rem)] rounded-xl px-3 py-1 text-left text-sm font-bold text-white shadow-lg ${bad.length ? 'bg-red-700' : 'bg-emerald-800'}`}
           >

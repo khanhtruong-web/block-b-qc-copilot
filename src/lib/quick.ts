@@ -56,58 +56,58 @@ export interface QuickRow {
 }
 
 const FAIL: Record<string, [string, string]> = {
-  colour: ['Màu bulong', 'stud bolt colour not as per spec'],
-  washer: ['Thiếu long-đền', 'flat washers missing'],
+  colour: ['Màu bolt', 'stud bolt colour not as per spec'],
+  washer: ['Thiếu washer', 'flat washers missing'],
   face: ['Lệch, hở flange', 'flange misaligned or gasket off-centre'],
-  thread: ['Ren dư', 'stud bolt thread projection not enough'],
+  thread: ['Thread dư', 'stud bolt thread projection not enough'],
   torque: ['Lực siết', 'bolt tightening not completed or not recorded'],
-  tag: ['Thẻ, tag', 'tag missing or incorrect'],
+  tag: ['Tag', 'tag missing or incorrect'],
   nocover: ['Đã bọc cover', 'flange cover installed before leak test, to be removed'],
   newgasket: ['Dùng lại gasket cũ', 'old gasket reused, new gasket required'],
-  perm: ['Bulong tạm hoặc thiếu', 'temporary or missing bolts'],
+  perm: ['Bolt tạm hoặc thiếu', 'temporary or missing bolts'],
   cover: ['Thiếu cover', 'fire protection flange cover not installed'],
-  visual: ['Nhìn ngoài không đạt', 'joint visual defect'],
-  trace: ['Thiếu hồ sơ dán', 'bonding traceability record missing'],
+  visual: ['Visual không đạt', 'joint visual defect'],
+  trace: ['Thiếu hồ sơ bonding', 'bonding traceability record missing'],
   nde: ['Thiếu hồ sơ NDE', 'NDE and weld map record missing'],
   leak: ['Rò rỉ, hư hại', 'leak or damage found after hydrotest'],
   fp: ['Keo chống cháy', 'fire protection coating at joint missing or too thin'],
   intact: ['Hư hại', 'damaged after hydrotest'],
   type: ['Sai loại, vị trí, hướng', 'type, location or orientation not as per ISO'],
   complete: ['Sai loại, thiếu bộ phận', 'type not as per ISO or parts missing'],
-  note: ['Chưa làm ghi chú ISO', 'ISO note not followed'],
-  clamp: ['Thiếu lớp lót', 'clamp liner missing'],
+  note: ['Chưa làm note ISO', 'ISO note not followed'],
+  clamp: ['Thiếu liner', 'clamp liner missing'],
   temp: ['Còn support tạm', 'temporary support not replaced before hydrotest'],
   notemp: ['Còn support tạm', 'temporary support, wood block or rope not removed'],
-  weld: ['Mối hàn', 'weld incomplete or not accepted'],
+  weld: ['Weld', 'weld incomplete or not accepted'],
   paint: ['Sơn', 'touch-up painting not completed'],
   gag: ['Gag', 'spring support gag not as required'],
-  pad: ['Đệm lót', 'liner pad missing or not covering the pipe in the clamp'],
+  pad: ['Liner pad', 'liner pad missing or not covering the pipe in the clamp'],
   saddle: ['Blank saddle', 'blank saddle missing or gap to clamp out of 0-3 mm'],
-  shoeweld: ['Đế chưa hàn', 'shoe not welded to supporting steel'],
-  shoefree: ['Đế bị hàn, bị kẹt', 'shoe welded or not free to slide'],
-  bolt: ['Bulong kẹp', 'clamp bolts missing or loose'],
-  framebolt: ['Bulong khung', 'frame bolts missing or over-tightened'],
-  contact: ['Đế kênh', 'support base not in full contact'],
+  shoeweld: ['Shoe chưa hàn', 'shoe not welded to supporting steel'],
+  shoefree: ['Shoe bị hàn, bị kẹt', 'shoe welded or not free to slide'],
+  bolt: ['Bolt clamp', 'clamp bolts missing or loose'],
+  framebolt: ['Bolt frame', 'frame bolts missing or over-tightened'],
+  contact: ['Đế bị kênh', 'support base not in full contact'],
   gap: ['Khe hở', 'gap not as per standard'],
   topgap: ['Khe hở', 'gap above pipe not as per standard'],
-  slide: ['Khe trượt', 'sliding gap not as per standard'],
+  slide: ['Khe slide', 'sliding gap not as per standard'],
   guide: ['Guide', 'guide missing or not as per standard'],
-  liner: ['Lớp lót', 'liner missing'],
-  strip: ['Tấm lót', 'liner strip under pipe missing'],
+  liner: ['Liner', 'liner missing'],
+  strip: ['Liner strip', 'liner strip under pipe missing'],
   grip: ['U-bolt', 'U-bolt not gripping the pipe or I-Rod missing'],
-  sheath: ['Vỏ neoprene', 'U-bolt neoprene sheath missing'],
-  nuts: ['Đai ốc', 'double nuts missing or thread projection not enough'],
+  sheath: ['Neoprene sheath', 'U-bolt neoprene sheath missing'],
+  nuts: ['Nut', 'double nuts missing or thread projection not enough'],
   irod: ['I-Rod', 'I-Rod missing'],
   edge: ['Cách mép', 'edge distance not as per standard'],
   set: ['Thiếu bộ', 'set incomplete'],
-  vent: ['Lỗ thoát', 'weep hole not sealed as required'],
-  plate: ['Tấm lót', 'liner plate wrong type or displaced'],
-  brace: ['Giằng', 'bracing not as per standard'],
-  pos: ['Trạng thái van', 'valve position not as required for hydrotest'],
-  lock: ['Trạng thái van', 'valve status not as per P&ID'],
-  vtype: ['Sai loại van', 'wrong valve type, size or rating'],
-  flow: ['Sai chiều dòng', 'installed against flow direction'],
-  spindle: ['Tay van', 'handwheel or lever orientation not as per ISO'],
+  vent: ['Vent hole', 'weep hole not sealed as required'],
+  plate: ['Liner plate', 'liner plate wrong type or displaced'],
+  brace: ['Bracing', 'bracing not as per standard'],
+  pos: ['Trạng thái valve', 'valve position not as required for hydrotest'],
+  lock: ['Trạng thái valve', 'valve status not as per P&ID'],
+  vtype: ['Sai loại valve', 'wrong valve type, size or rating'],
+  flow: ['Sai flow direction', 'installed against flow direction'],
+  spindle: ['Handwheel, lever', 'handwheel or lever orientation not as per ISO'],
   out: ['Chưa tháo', 'not removed before hydrotest'],
   plug: ['Chưa bịt kín', 'open ends not blinded'],
   log: ['Chưa ghi sổ', 'not recorded in the temporary item log'],
@@ -117,14 +117,14 @@ const FAIL: Record<string, [string, string]> = {
   red: ['Vật tư tạm chưa đánh dấu', 'temporary items not painted red or not tagged'],
   gone: ['Còn blind tạm', 'temporary blind or spade not removed'],
   fit: ['Sai loại, sai hướng', 'fitting type, angle or orientation not as per ISO'],
-  pipe: ['Sai ống, hư hại', 'wrong pipe or surface damage'],
+  pipe: ['Sai pipe, hư hại', 'wrong pipe or surface damage'],
   band: ['Băng màu', 'colour band missing or incorrect'],
   iso: ['Chưa cô lập', 'branch not isolated from the test'],
   alt: ['Thiếu hồ sơ', 'alternative test record missing'],
   pen: ['Chạm mép thép', 'penetration location not as per ISO or pipe touching steel'],
   collar: ['Collar', 'penetration collar missing or not sealed'],
   cont: ['Nối sai', 'tie-in line or coordinates not as per ISO'],
-  slope: ['Sai độ dốc', 'slope not as per ISO'],
+  slope: ['Sai slope', 'slope not as per ISO'],
   drain: ['Còn nước', 'test water not drained'],
   rev: ['Chưa sửa theo Rev', 'work not updated to latest ISO revision'],
   spool: ['Sai spool', 'spool number or assembly sequence not as per ISO'],
@@ -132,13 +132,13 @@ const FAIL: Record<string, [string, string]> = {
 
 /** Câu gọn thay cho câu đầy đủ của các mục kẹp, đế hay gặp */
 const SHORT: Record<string, string> = {
-  pad: 'Đệm 3 mm ôm hết ống trong kẹp, kim loại không chạm ống',
-  saddle: 'Blank saddle dán hai phía kẹp, khe 0–3 mm',
-  shoeweld: 'Đế ĐÃ HÀN vào thép đỡ, 6 mm kín chu vi',
-  shoefree: 'Đế KHÔNG HÀN, trượt được trên thép đỡ',
-  bolt: 'Đủ bulong kẹp, đã siết',
-  framebolt: 'Khung bắt bulong vào flange, không ép nứt flange',
-  contact: 'Đế khung nằm phẳng, không chèn tạm',
+  pad: 'Liner pad 3 mm ôm hết pipe trong clamp, kim loại không chạm pipe',
+  saddle: 'Blank saddle dán hai phía clamp, khe 0–3 mm',
+  shoeweld: 'Shoe ĐÃ HÀN vào thép đỡ, 6 mm kín chu vi',
+  shoefree: 'Shoe KHÔNG HÀN, trượt được trên thép đỡ',
+  bolt: 'Đủ bolt clamp, đã siết',
+  framebolt: 'Frame bắt bolt vào flange, không ép nứt flange',
+  contact: 'Đế frame nằm phẳng, không chèn tạm',
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -148,7 +148,7 @@ function matPart(m: MaterialLine): RowPart {
   const c = m.row.cat;
   if (c === 'FLANGES') return { id: m.id, chip: `Sai flange ${m.letter}`, fail: `wrong flange ${m.letter}`, need };
   if (c === 'GASKETS') return { id: m.id, chip: `Sai gasket ${m.letter}`, fail: `wrong gasket ${m.letter}`, need };
-  if (c === 'BOLTS') return { id: m.id, chip: `Sai bulong ${m.letter}`, fail: `wrong stud bolts ${m.letter}`, need };
+  if (c === 'BOLTS') return { id: m.id, chip: `Sai bolt ${m.letter}`, fail: `wrong stud bolts ${m.letter}`, need };
   if (c === 'SUPPORTS') return { id: m.id, chip: `Sai mã ${m.letter}`, fail: `wrong support component ${m.letter}`, need };
   return { id: m.id, chip: 'Khác vật tư ISO', fail: 'item not as per ISO', need };
 }
@@ -161,19 +161,19 @@ function checkPart(c: SpotCheck): RowPart {
 function matFact(m: MaterialLine, borrowedFrom?: string): Fact {
   const bolts = m.row.cat === 'BOLTS';
   const hue = bolts ? boltColour(m.row.desc) : undefined;
-  const noWasher = bolts && m.look.includes('ISO không ghi long-đền');
+  const noWasher = bolts && m.look.includes('ISO không ghi washer');
   const look = m.look
-    .filter((x) => x !== 'ISO không ghi long-đền' && !/^Đai ốc/.test(x))
-    .map((x) => x.replace(/^(Dài|Dày|Có|Phủ|Thân)/, (w) => w.toLowerCase()))
+    .filter((x) => x !== 'ISO không ghi washer' && !/^Nut /.test(x))
+    .map((x) => x.replace(/^(Dài|Dày|Có|Phủ|Body)/, (w) => w.toLowerCase()))
     .slice(0, bolts ? 2 : 3);
   return {
     code: m.letter || `PT ${m.row.pt}`,
     text: [
-      bolts ? `Bulong ${m.here.replace(' bộ', '')} × ${m.row.ns}"` : `${m.name}${m.row.ns ? ` ${m.row.ns}"` : ''}`,
+      bolts ? `Stud bolt ${m.here.replace(' bộ', '')} × ${m.row.ns}"` : `${m.name}${m.row.ns ? ` ${m.row.ns}"` : ''}`,
       [
         ...look,
         hue ? `màu ${hue.vi.toLowerCase()} (RAL ${hue.ral})` : '',
-        noWasher ? 'ISO không ghi long-đền' : '',
+        noWasher ? 'ISO không ghi washer' : '',
       ]
         .filter(Boolean)
         .join(' · '),
@@ -204,6 +204,21 @@ interface Slot {
   mats?: (m: MaterialLine) => boolean;
   facts?: Fact[];
 }
+
+/** Cờ đỏ là chỗ gói test kết thúc: nói rõ phía ngoài cờ là gì, ai kiểm */
+function limitFacts(spot: IsoSpot, sheet: IsoSheet): Fact[] {
+  const m = spot.mate ? sheet.spots.find((s) => s.id === spot.mate) : undefined;
+  const name = m && (pureTag(m.tag) || m.title);
+  return [
+    { text: 'Gói test này kết thúc tại cờ đỏ', strong: true, tone: 'SPEC' },
+    ...(m?.out ? [{ text: `Từ ${name} trở ra do gói test khác kiểm`, tone: 'INFO' as const }] : []),
+    ...(m?.gate === 2 ? [{ text: `${name} nằm giữa 2 cờ: không thử cùng gói, vẫn kiểm khi reinstatement và so với P&ID`, tone: 'INFO' as const }] : []),
+    ...(m?.gate === 1 ? [{ text: `${name} gắn ngay sau cờ: tháo hoặc cô lập khi thử, kiểm khi reinstatement và so với P&ID`, tone: 'INFO' as const }] : []),
+  ];
+}
+
+const gateFact = (spot: IsoSpot): Fact[] =>
+  spot.gate ? [{ text: spot.gate === 2 ? 'Nằm giữa 2 cờ đỏ: không thử áp cùng gói, kiểm khi reinstatement và so với P&ID' : 'Nằm ngay sau cờ đỏ: không thử áp cùng gói, kiểm khi reinstatement và so với P&ID', tone: 'INFO' }] : [];
 
 const store = new WeakMap<PackContext, WeakMap<IsoSpot, Partial<Record<Phase, QuickRow[]>>>>();
 
@@ -237,33 +252,38 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
         strong: true,
         tone: 'SPEC',
       },
+      ...(f.faceNote && f.ring ? [{ text: f.faceNote, tone: 'WARN' as const, strong: true }] : t.warn ? [{ text: t.warn, tone: 'DANGER' as const }] : []),
+      ...(t.other && !t.warn ? [{ text: t.other.text, tone: 'WARN' as const }] : []),
+      ...(t.proc.tableKind === 'RUBBER' && t.nm !== undefined ? [{ text: `Bảng KUKIL INNTOT, gasket cao su ${f.shore ?? 60} Shore A, bolt có bôi trơn (ma sát 0.16)`, tone: 'INFO' as const }] : []),
       ...(t.initial && t.step ? [{ text: `Bắt đầu ${t.initial} Nm, mỗi bước thêm ${t.step} Nm`, tone: 'INFO' as const }] : []),
       ...(t.tension ? [{ text: `Tensioner ${t.tension.tool}: P1 ${t.tension.p1}, P2 ${t.tension.p2} bar`, tone: 'INFO' as const }] : []),
       ...(t.nm === undefined && t.note ? [{ text: t.note, tone: 'WARN' as const }] : []),
-      ...(spot.tag ? [{ text: `Thẻ ghi ${isoKey(sheet.isoDrawing)}-${spot.tag}`, tone: 'INFO' as const }] : []),
+      ...(spot.tag ? [{ text: `Tag ghi ${isoKey(sheet.isoDrawing)}-${spot.tag}`, tone: 'INFO' as const }] : []),
     ];
+    const faceFact: Fact[] = f.faceNote && !f.ring ? [{ text: f.faceNote, tone: 'WARN' }] : [];
     if (p02)
       slots.push(
         {
           key: 'mat',
-          text: `Đúng ${mats.map((m) => (m.row.cat === 'FLANGES' ? 'flange' : m.row.cat === 'GASKETS' ? 'gasket' : 'bulong')).join(', ')}`,
+          text: `Đúng ${mats.map((m) => (m.row.cat === 'FLANGES' ? 'flange' : m.row.cat === 'GASKETS' ? 'gasket' : 'bolt')).join(', ')}`,
           ids: ['colour', 'washer'],
           mats: () => true,
           facts: [
             ...mats.map(toMatFact),
-            ...(has('washer') ? [{ text: 'Long-đền phẳng cả hai phía (chống ép vỡ flange GRE)', tone: 'WARN' as const, strong: true }] : []),
+            ...faceFact,
+            ...(has('washer') ? [{ text: 'Flat washer ở cả hai phía (tránh ép vỡ flange GRE)', tone: 'WARN' as const, strong: true }] : []),
           ],
         },
         {
           key: 'fit',
-          text: 'Flange song song, gasket đúng tâm, ren dư đủ',
+          text: 'Flange song song, gasket đúng tâm, thread dư đủ',
           ids: ['face', 'thread'],
           facts: [
             ...(get('face')?.expect ? [{ text: get('face')!.expect!, tone: 'SPEC' as const }] : []),
-            { text: 'Ren dư từ 6 mm hoặc 2 bước ren, lấy số lớn hơn', tone: 'INFO' as const },
+            { text: 'Thread dư từ 6 mm hoặc 2 thread, lấy số lớn hơn', tone: 'INFO' as const },
           ],
         },
-        { key: 'torque', text: 'Đã siết đủ lực, có thẻ, có trong Flange Database', ids: ['torque', 'tag'], facts: force },
+        { key: 'torque', text: 'Đã siết đủ lực, có tag, có trong Flange Database', ids: ['torque', 'torque2', 'tag'], facts: force },
         {
           key: 'cover',
           text: 'CHƯA bọc flange cover, để hở soi rò rỉ',
@@ -273,9 +293,9 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
       );
     else
       slots.push(
-        { key: 'gasket', text: 'Mối đã mở khi thử áp thì phải thay gasket MỚI', ids: ['newgasket'], mats: (m) => m.row.cat === 'GASKETS', facts: mats.filter((m) => m.row.cat === 'GASKETS').map(toMatFact) },
-        { key: 'bolts', text: 'Đủ bulong đúng loại, hết bulong tạm sơn đỏ', ids: ['perm', 'colour'], mats: () => true, facts: mats.filter((m) => m.row.cat !== 'GASKETS').map(toMatFact) },
-        { key: 'torque', text: 'Siết cuối đủ lực, có trong bảng P-05A, còn thẻ', ids: ['torque', 'tag'], facts: force },
+        { key: 'gasket', text: 'Mối đã mở khi thử áp thì phải thay gasket MỚI', ids: ['newgasket'], mats: (m) => m.row.cat === 'GASKETS', facts: [...mats.filter((m) => m.row.cat === 'GASKETS').map(toMatFact), ...faceFact] },
+        { key: 'bolts', text: 'Đủ bolt đúng loại, hết bolt tạm sơn đỏ', ids: ['perm', 'colour'], mats: () => true, facts: mats.filter((m) => m.row.cat !== 'GASKETS').map(toMatFact) },
+        { key: 'torque', text: 'Siết cuối đủ lực, có trong bảng P-05A, còn tag', ids: ['torque', 'torque2', 'tag'], facts: force },
         {
           key: 'cover',
           text: 'Đã lắp flange cover chống cháy',
@@ -286,9 +306,9 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
     if (f.std && f.boltsHere !== null && mats.some(isBolt)) {
       const targetSlot = slots.find((s) => s.facts?.some((x) => x.hex || x.code?.startsWith('B')));
       if (f.std.numBolts !== f.boltsHere) {
-        targetSlot?.facts?.push({ text: `Flange chuẩn ${f.std.numBolts} bulong ${f.std.boltSize}, bảng ISO chia ra ${+f.boltsHere.toFixed(1)}`, strong: true, tone: 'DANGER' });
+        targetSlot?.facts?.push({ text: `Flange chuẩn ${f.std.numBolts} bolt ${f.std.boltSize}, bảng ISO chia ra ${+f.boltsHere.toFixed(1)}`, strong: true, tone: 'DANGER' });
       } else {
-        targetSlot?.facts?.push({ text: `Chuẩn flange: ${f.std.numBolts} bulong ${f.std.boltSize} – khớp ISO`, tone: 'INFO' });
+        targetSlot?.facts?.push({ text: `Flange chuẩn ${f.std.numBolts} bolt ${f.std.boltSize}, khớp ISO`, tone: 'INFO' });
       }
     }
   } else if (spot.kind === 'SUPPORT') {
@@ -320,8 +340,8 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
             bom: { pt: row.pt, section: row.section, desc: row.desc, code: row.code, ns: row.ns, qty: row.qty, here: '1 cái', wt: row.wt },
           })),
           ...extraMats.map((m) => matFact(m)),
-          ...(rec?.supportCode && !/Special/.test(rec.supportCode) ? [{ text: `Khung ${rec.supportCode}${rec.memberSizes.length ? `, ${rec.memberSizes.join(', ')}` : ''}`, tone: 'SPEC' as const }] : []),
-          ...(rec?.sps ? [{ text: ['Khung làm riêng', ...rec.memberSizes, ...rec.sps.levels].join(', '), tone: 'SPEC' as const }, ...(rec.sps.existing.length ? [{ text: `Gắn vào ${rec.sps.existing.join(', ')}`, tone: 'INFO' as const }] : [])] : []),
+          ...(rec?.supportCode && !/Special/.test(rec.supportCode) ? [{ text: `Frame ${rec.supportCode}${rec.memberSizes.length ? `, ${rec.memberSizes.join(', ')}` : ''}`, tone: 'SPEC' as const }] : []),
+          ...(rec?.sps ? [{ text: ['Frame làm riêng', ...rec.memberSizes, ...rec.sps.levels].join(', '), tone: 'SPEC' as const }, ...(rec.sps.existing.length ? [{ text: `Gắn vào ${rec.sps.existing.join(', ')}`, tone: 'INFO' as const }] : [])] : []),
           ...(rec?.datum ? [{ text: `E ${rec.datum.east}, N ${rec.datum.north}, EL ${rec.datum.vertical}${rec.weldTarget ? `, hàn vào ${rec.weldTarget}` : ''}`, tone: 'SPEC' as const }] : []),
           ...(first?.expect?.match(/hướng [^·]+/) ? [{ text: cap(first.expect.match(/hướng [^·]+/)![0].trim()), tone: 'SPEC' as const }] : []),
           ...(note?.expect ? [{ text: note.expect, strong: true, tone: 'WARN' as const }] : []),
@@ -329,7 +349,7 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
       },
       {
         key: 'fam',
-        text: 'Kẹp, đế, khe hở đúng chuẩn',
+        text: 'Clamp, shoe, khe hở đúng chuẩn',
         ids: fam.map((c) => c.id),
         facts: fam.map((c) => ({
           text: SHORT[c.id] ?? [c.text, c.expect].filter(Boolean).join(': '),
@@ -339,7 +359,7 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
       },
       {
         key: 'weld',
-        text: p02 ? 'Hàn xong, đạt ngoại quan, hết support tạm' : 'Hết support tạm, chèn gỗ; đã sơn dặm',
+        text: p02 ? 'Hàn xong, đạt visual, hết support tạm' : 'Hết support tạm, chèn gỗ; đã touch-up',
         ids: ['weld', 'temp', 'notemp', 'paint'],
         facts: [
           ...(famWeld && weld ? [{ text: famWeld.text, tone: (/KHÔNG hàn/.test(famWeld.text) ? 'DANGER' : 'INFO') as Fact['tone'] }] : []),
@@ -350,7 +370,7 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
     );
   } else if (spot.kind === 'VALVE') {
     const v = get('vtype');
-    // "VB-105 – Van bi (ball) · 2" · 150# · NI-AL-BR" → Van bi (ball) VB-105, 2", 150#, NI-AL-BR
+    // "VB-105 – Ball valve · 2" · 150# · NI-AL-BR" → Ball valve VB-105, 2", 150#, NI-AL-BR
     const spec = v?.expect?.replace(/^(\S+) – ([^·]+?)(?= ·|$)/, '$2 $1').replace(/ · /g, ', ');
     const lead = get('pos') ?? get('lock');
     const flow = (get('tag') ?? get('flow'))?.expect;
@@ -359,16 +379,17 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
       { key: 'pos', text: lead?.text ?? '', ids: ['pos', 'lock'], facts: lead?.expect && !/^Form P02-A/.test(lead.expect) ? [{ text: lead.expect, tone: 'SPEC', strong: true }] : [] },
       {
         key: 'type',
-        text: 'Đúng van, đúng tag, đúng chiều dòng',
+        text: 'Đúng valve, đúng tag, đúng flow direction',
         ids: ['vtype', 'tag', 'flow'],
         mats: () => true,
         facts: [
           ...(spec ? [{ text: spec, tone: 'SPEC' as const, strong: true }] : []),
           ...mats.map((m) => matFact(m)),
           ...(flow ? [{ text: flow, tone: 'WARN' as const, strong: true }] : []),
+          ...gateFact(spot),
         ],
       },
-      { key: 'turn', text: 'Tay van đúng hướng, thao tác được', ids: ['spindle'], facts: turn ? [{ text: turn.replace(/ · /g, ', '), tone: 'SPEC' }] : [] }
+      { key: 'turn', text: 'Handwheel, lever đúng hướng, thao tác được', ids: ['spindle'], facts: turn ? [{ text: turn.replace(/ · /g, ', '), tone: 'SPEC' }] : [] }
     );
   } else {
     // Các loại còn lại chỉ một dòng, các ý phụ nằm ngay dưới
@@ -379,6 +400,7 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
       ids: checks.map((c) => c.id),
       mats: () => true,
       facts: [
+        ...(spot.kind === 'LIMIT' ? limitFacts(spot, sheet) : gateFact(spot)),
         ...mats.map((m) => matFact(m)),
         ...(head?.expect && !(spot.kind === 'ITEM' && mats.length) ? [{ text: head.expect, tone: (head.critical ? 'DANGER' : 'SPEC') as Fact['tone'] }] : []),
         ...(spot.kind === 'JOINT'
@@ -415,8 +437,8 @@ function build(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): 
 
 function jointText(spot: IsoSpot, checks: SpotCheck[], p02: boolean): string {
   const bond = checks.some((c) => c.id === 'trace' || c.id === 'fp');
-  if (!p02) return bond ? 'Không rò rỉ, đã phủ keo chống cháy mép mối dán' : 'Không rò rỉ, không hư hại';
-  return bond ? `Mối dán ${spot.tag ?? ''} kín keo, không nứt, thẳng tâm, có hồ sơ dán keo` : `Mối hàn ${spot.tag ?? ''} đạt ngoại quan, có hồ sơ NDE`;
+  if (!p02) return bond ? 'Không rò rỉ, đã phủ keo chống cháy mép joint' : 'Không rò rỉ, không hư hại';
+  return bond ? `Bonded joint ${spot.tag ?? ''} kín keo, không nứt, thẳng tâm, có hồ sơ bonding` : `Weld ${spot.tag ?? ''} đạt visual, có hồ sơ NDE`;
 }
 
 /** Kết quả của cả dòng */
@@ -444,9 +466,16 @@ export interface Brief {
 /** Bỏ tiền tố giống nhau, giữ phần số để dò trên bản in: XPMZD-STD-93552 → STD-93552 */
 export const pureTag = (tag?: string) => (tag ?? '').replace(/^CPPT-/, '').replace(/^X?P[A-Z]{3}-/, '');
 
+/** Cờ đỏ gọi theo mối flange nó cắm vào, để dò được trên bản in */
+function flagName(spot: IsoSpot, sheet: IsoSheet): string {
+  const d = (s: IsoSpot) => Math.hypot(s.at![0] - spot.at![0], s.at![1] - spot.at![1]);
+  const f = spot.at && sheet.spots.filter((s) => s.kind === 'FLANGE' && s.tag && s.at && d(s) < 20).sort((a, b) => d(a) - d(b))[0];
+  return f ? `Cờ đỏ ${f.tag}` : 'Cờ đỏ';
+}
+
 /** Một dòng trong danh sách đi dọc ống */
 export function briefOf(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackContext): Brief {
-  const title = spot.kind === 'REMOVE' ? spot.title.replace(/^Tháo khi thử áp: (CPPT-)?/, 'Tháo ') : spot.kind === 'LIMIT' ? 'Cờ đỏ' : pureTag(spot.tag) || spot.title;
+  const title = spot.kind === 'REMOVE' ? spot.title.replace(/^Tháo khi thử áp: (CPPT-)?/, 'Tháo ') : spot.kind === 'LIMIT' ? flagName(spot, sheet) : pureTag(spot.tag) || spot.title;
   if (spot.kind === 'FLANGE') {
     const f = flangeFacts(spot, sheet, ctx);
     const hue = f.bolt && boltColour(f.bolt.desc);
@@ -461,8 +490,8 @@ export function briefOf(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackC
     const items = supportItems(spot, sheet).flatMap(({ item }) => (item ? [item] : []));
     const rec = findSupport(ctx.supports, spot.tag);
     const fam = items[0] && familyOf(items[0]);
-    const weld = fam && { WELD: 'phải hàn', FREE: 'KHÔNG hàn đế', BOLT: 'bắt bulong', PIPE: 'hàn vào ống', NONE: 'tấm lót' }[fam.weld];
-    const frame = rec?.sps ? `khung riêng ${rec.memberSizes.join(', ')}` : rec?.supportCode;
+    const weld = fam && { WELD: 'phải hàn shoe', FREE: 'KHÔNG hàn shoe', BOLT: 'bắt bolt', PIPE: 'hàn vào pipe', NONE: 'liner plate' }[fam.weld];
+    const frame = rec?.sps ? `frame riêng ${rec.memberSizes.join(', ')}` : rec?.supportCode;
     return { title, text: [items.map((i) => i.raw).join(' + ') || frame, weld].filter(Boolean).join(', ') || 'Đối chiếu bản vẽ support' };
   }
   if (spot.kind === 'VALVE') {
@@ -475,9 +504,9 @@ export function briefOf(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackC
     const bond = /^(SJ|FJ|FFJ)$/.test(spot.jointType ?? '');
     const p02 = phase === 'P02';
     return {
-      title: `Mối ${spot.tag ?? ''}`.trim(),
+      title: `Joint ${spot.tag ?? ''}`.trim(),
       callout: spot.jointType,
-      text: bond ? (p02 ? 'Kín keo, không nứt, thẳng tâm, có hồ sơ dán' : 'Không rò rỉ, keo chống cháy đủ nếu là A12') : p02 ? 'Đạt ngoại quan, có hồ sơ NDE' : 'Không rò rỉ, không hư hại',
+      text: bond ? (p02 ? 'Kín keo, không nứt, thẳng tâm, có hồ sơ bonding' : 'Không rò rỉ, keo chống cháy đủ nếu là A12') : p02 ? 'Đạt visual, có hồ sơ NDE' : 'Không rò rỉ, không hư hại',
     };
   }
   const row = spot.refs.map((n) => sheet.bom.find((r) => r.pt === n)).find(Boolean);
@@ -485,7 +514,7 @@ export function briefOf(spot: IsoSpot, sheet: IsoSheet, phase: Phase, ctx: PackC
   const p02 = phase === 'P02';
   const says =
     spot.kind === 'REMOVE' ? (p02 ? 'Đã tháo trước khi thử, đầu hở bịt kín, ghi sổ' : 'Đã lắp lại đúng chiều, gasket mới')
-    : spot.kind === 'LIMIT' ? (p02 ? 'Đã lắp blind đúng rating, vật tư tạm sơn đỏ' : 'Đã tháo blind tạm, ghép lại bằng gasket mới')
+    : spot.kind === 'LIMIT' ? (p02 ? 'Gói test kết thúc tại đây. Đã lắp blind đúng rating' : 'Gói test kết thúc tại đây. Đã tháo blind tạm, gasket mới')
     : r?.text;
   return { title: spot.kind === 'ITEM' && !spot.tag && row ? `${shortName(row)} ${row.ns}"` : title, text: says ?? '' };
 }

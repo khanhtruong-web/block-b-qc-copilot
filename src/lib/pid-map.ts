@@ -6,11 +6,11 @@ import { Box, Tok, tokBox } from '@/lib/iso-parser';
 import type { PidLine } from '@/lib/pid-trace';
 import { VALVE_CODE_RE } from '@/lib/piping-class';
 
-export type PidKind = 'VALVE' | 'DEVICE' | 'REDUCER' | 'EQUIP' | 'TIEIN' | 'OPEN' | 'CAP';
+export type PidKind = 'VALVE' | 'DEVICE' | 'REDUCER' | 'EQUIP' | 'TIEIN' | 'OPEN' | 'CAP' | 'NOZZLE' | 'SLOPE';
 
 export interface PidItem {
   kind: PidKind;
-  /** VB-80044, RO-8011, SPYS-8009, SHR-8107; reducer ghi cỡ 4x2; OPEN là vent, drain không có tag; CAP là đầu ống bịt bích mù */
+  /** VB-80044, RO-8011, SPYS-8009, SHR-8107; reducer ghi cỡ 4x2; slope ghi 1:100; OPEN là vent, drain không có tag; CAP là đầu ống có blind flange; NOZZLE là spray nozzle ở đầu ống */
   tag: string;
   /** mã loại van VB-105 */
   code?: string;
@@ -28,6 +28,10 @@ export interface PidItem {
   at?: [number, number];
   /** nằm trong phần tô màu của gói thử */
   scope?: boolean;
+  /** van ở đầu nhánh: phía ngoài van có vạch flange bịt lại */
+  shut?: boolean;
+  /** đồng hồ nối thẳng vào ống, không phải tín hiệu treo cạnh line */
+  mounted?: boolean;
 }
 
 export interface PidLabel {
@@ -58,7 +62,7 @@ export interface PidMap {
   tried?: boolean;
 }
 
-export const PID_MAP_V = 1;
+export const PID_MAP_V = 2;
 /** Nhánh vent, drain trên P&ID ngắn hơn mức này */
 const STUB = 90;
 /** Tờ P&ID thường có vài trăm đoạn ống; quá mức này là nét hoa văn, không phải ống, lần theo chỉ làm đứng máy */
@@ -308,6 +312,13 @@ const segDist = (x: number, y: number, x0: number, y0: number, x1: number, y1: n
   return hyp(x - x0 - t * dx, y - y0 - t * dy);
 };
 const edgeDist = (net: Net, e: Edge, x: number, y: number) => segDist(x, y, net.x[e.a], net.y[e.a], net.x[e.b], net.y[e.b]);
+/** Chân đường vuông góc hạ xuống đoạn ống */
+const footOn = (net: Net, e: Edge, x: number, y: number): [number, number] => {
+  const dx = net.x[e.b] - net.x[e.a];
+  const dy = net.y[e.b] - net.y[e.a];
+  const t = Math.max(0, Math.min(1, ((x - net.x[e.a]) * dx + (y - net.y[e.a]) * dy) / (dx * dx + dy * dy || 1)));
+  return [net.x[e.a] + t * dx, net.y[e.a] + t * dy];
+};
 
 /** Nét nằm ngay dưới chữ, chạy cùng chiều chữ */
 function underText(w: Word, lines: { x0: number; y0: number; x1: number; y1: number }[]): number {
@@ -354,6 +365,56 @@ function followLeader(w: Word, thin: PidLine[]): [number, number] | null {
       at = to;
     }
     if (moved > 5) return at;
+  }
+  return null;
+}
+
+/**
+ * Đường dẫn từ khung tag của thiết bị (ô vuông, vòng tròn) tới ký hiệu trên ống. Đường dẫn bắt đầu ở mép khung,
+ * chạy theo hướng ra xa tâm khung; mọi nét của khung thì không ra khỏi khung.
+ */
+function tagLeader(box: Box, lines: PidLine[]): [number, number] | null {
+  const x = cx(box);
+  const y = cy(box);
+  let best: { to: [number, number]; q: number; l: PidLine } | null = null;
+  for (const l of lines) {
+    const len = hyp(l.x1 - l.x0, l.y1 - l.y0);
+    if (len < 7 || len > 190) continue;
+    for (const [px, py, qx, qy] of [
+      [l.x0, l.y0, l.x1, l.y1],
+      [l.x1, l.y1, l.x0, l.y0],
+    ]) {
+      const r = hyp(px - x, py - y);
+      if (r < 13 || r > 26 || hyp(qx - x, qy - y) < r + 5) continue;
+      const cos = ((qx - px) * (px - x) + (qy - py) * (py - y)) / (len * r);
+      if (cos < 0.8) continue;
+      // Khung tròn bán kính 20, khung vuông có góc cách tâm 21: đường dẫn bắt đầu quanh đó
+      const q = (1 - cos) * 30 + Math.max(0, r - 21.5) + Math.max(0, 15 - r);
+      if (!best || q < best.q) best = { to: [qx, qy], q, l };
+    }
+  }
+  if (!best) return null;
+  let at = best.to;
+  const used = new Set<PidLine>([best.l]);
+  for (let k = 0; k < 3; k++) {
+    const nx = lines.find((l) => !used.has(l) && hyp(l.x1 - l.x0, l.y1 - l.y0) > 9 && Math.abs(l.lw - best!.l.lw) < 0.1 && (hyp(l.x0 - at[0], l.y0 - at[1]) < 0.6 || hyp(l.x1 - at[0], l.y1 - at[1]) < 0.6));
+    if (!nx) break;
+    used.add(nx);
+    at = hyp(nx.x0 - at[0], nx.y0 - at[1]) < 0.6 ? [nx.x1, nx.y1] : [nx.x0, nx.y0];
+  }
+  return at;
+}
+
+/** Ký hiệu vẽ bằng khung chữ nhật (van an toàn, van xả khí) mà đường dẫn chỉ vào */
+function symbolBox(p: [number, number], lines: PidLine[]): Box | null {
+  for (let i = 0; i + 3 < lines.length; i++) {
+    const q = lines.slice(i, i + 4);
+    if (!q.every((l, k) => hyp(l.x1 - q[(k + 1) % 4].x0, l.y1 - q[(k + 1) % 4].y0) < 0.3)) continue;
+    const xs = q.map((l) => l.x0);
+    const ys = q.map((l) => l.y0);
+    const b: Box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    if (b[2] - b[0] < 8 || b[3] - b[1] < 8 || b[2] - b[0] > 46 || b[3] - b[1] > 46) continue;
+    if (boxDist(p[0], p[1], b) < 1.6) return b;
   }
   return null;
 }
@@ -700,9 +761,84 @@ export function buildPidMap(input: PidPage): PidMap {
     items.push({ kind: 'CAP', tag: '', box: [ex - 9, ey - 9, ex + 9, ey + 9], at: [ex, ey], line: lineOf(a), scope: scopeOf(a) });
   }
 
+  /* Spray nozzle: hình tam giác kín có đỉnh ở đầu ống */
+  const legs = thin.filter((l) => {
+    const d = hyp(l.x1 - l.x0, l.y1 - l.y0);
+    return d > 6 && d < 34;
+  });
+  for (const a of anchors) {
+    if (!a.out || taken.has(a) || !lineOf(a)) continue;
+    const [ox, oy] = a.out;
+    const ex = a.x - ox * 17;
+    const ey = a.y - oy * 17;
+    const rays = legs.flatMap((l) =>
+      [
+        [l.x0, l.y0, l.x1, l.y1],
+        [l.x1, l.y1, l.x0, l.y0],
+      ].flatMap(([px, py, qx, qy]) => {
+        const along = (px - ex) * ox + (py - ey) * oy;
+        if (along < -2 || along > 11 || Math.abs(-(px - ex) * oy + (py - ey) * ox) > 1.6) return [];
+        return [{ px, py, qx, qy, go: (qx - px) * ox + (qy - py) * oy, side: -(qx - px) * oy + (qy - py) * ox }];
+      })
+    );
+    const left = rays.find((r) => r.go > 2 && r.side < -4);
+    const right = left && rays.find((r) => r.go > 2 && r.side > 4 && hyp(r.px - left.px, r.py - left.py) < 1.2);
+    if (!left || !right) continue;
+    const base = legs.some((l) => (hyp(l.x0 - left.qx, l.y0 - left.qy) < 1.4 && hyp(l.x1 - right.qx, l.y1 - right.qy) < 1.4) || (hyp(l.x1 - left.qx, l.y1 - left.qy) < 1.4 && hyp(l.x0 - right.qx, l.y0 - right.qy) < 1.4));
+    if (!base) continue;
+    taken.add(a);
+    const xs = [left.px, left.qx, right.qx];
+    const ys = [left.py, left.qy, right.qy];
+    items.push({ kind: 'NOZZLE', tag: '', box: [Math.min(...xs) - 2, Math.min(...ys) - 2, Math.max(...xs) + 2, Math.max(...ys) + 2], at: [(left.px + left.qx + right.qx) / 3, (left.py + left.qy + right.qy) / 3], line: lineOf(a), scope: scopeOf(a) });
+  }
+
+  /* Van ở đầu nhánh: vạch ngang phía ngoài van là flange bịt */
+  for (const v of valves) {
+    const a = anchors.find((k) => k.out && v.at && k.x === v.at[0] && k.y === v.at[1]);
+    if (!a) continue;
+    const [ox, oy] = a.out!;
+    v.shut = ticks.some((l) => {
+      const s0 = (l.x0 - a.x) * ox + (l.y0 - a.y) * oy;
+      const s1 = (l.x1 - a.x) * ox + (l.y1 - a.y) * oy;
+      const c0 = -(l.x0 - a.x) * oy + (l.y0 - a.y) * ox;
+      const c1 = -(l.x1 - a.x) * oy + (l.y1 - a.y) * ox;
+      return Math.abs(s0 - s1) < 1.2 && s0 > 13 && s0 < 24 && c0 * c1 < 0;
+    });
+  }
+
+  /* Thiết bị có khung tag và đường dẫn: đi theo đường dẫn tới đúng ký hiệu trên ống */
+  const wide = net.edges.map((k, i) => ({ k, i })).filter((o) => !o.k.gap);
+  for (const it of items) {
+    if (it.kind !== 'DEVICE') continue;
+    const tip = tagLeader(it.box, thin);
+    if (!tip) continue;
+    const sym = symbolBox(tip, thin);
+    const [x, y] = sym ? [cx(sym), cy(sym)] : tip;
+    const reach = sym ? Math.max(sym[2] - sym[0], sym[3] - sym[1]) / 2 + 9 : 12;
+    // Đường dẫn chỉ vào một đoạn ngắn giữa hai cặp flange: chính là thân thiết bị (Y-strainer)
+    const body = sym ? undefined : wide.map((o) => ({ ...o, d: edgeDist(net, o.k, x, y) })).filter((o) => o.d < 3 && o.k.len > 12 && o.k.len < 46).sort((p, q) => p.d - q.d)[0];
+    const gapAt = anchors.filter((a) => a.gap > 0).map((k) => ({ k, d: hyp(k.x - x, k.y - y) })).sort((p, q) => p.d - q.d)[0];
+    const endAt = anchors.filter((a) => a.out).map((k) => ({ k, d: hyp(k.x - k.out![0] * 17 - x, k.y - k.out![1] * 17 - y) })).sort((p, q) => p.d - q.d)[0];
+    const near = net.edges.map((k, i) => ({ k, i, d: edgeDist(net, k, x, y) })).sort((p, q) => p.d - q.d)[0];
+    if (body) put(it, { x: (net.x[body.k.a] + net.x[body.k.b]) / 2, y: (net.y[body.k.a] + net.y[body.k.b]) / 2, edges: [body.i], gap: 1 });
+    else if (gapAt && gapAt.d < reach) put(it, gapAt.k);
+    else if (endAt && endAt.d < reach) {
+      put(it, endAt.k);
+      it.at = [endAt.k.x - endAt.k.out![0] * 11, endAt.k.y - endAt.k.out![1] * 11];
+    }
+    else if (near && near.d < 12) {
+      const [fx, fy] = footOn(net, near.k, x, y);
+      put(it, { x: fx, y: fy, edges: [near.i], gap: 1 });
+    } else continue;
+    if (sym) it.at = [x, y];
+    if (!it.line) it.line = nearLine(x, y, 46)?.no;
+    // Tín hiệu, đồng hồ có đường dẫn chạm vào ống là gắn trên ống
+    it.mounted = true;
+  }
+
   /* Côn, thiết bị, tie-in: chỗ gần nhất trên ống */
   for (const it of items) {
-    if (it.kind === 'VALVE' || it.kind === 'OPEN' || it.kind === 'CAP' || it.at) continue;
+    if (it.kind === 'VALVE' || it.kind === 'OPEN' || it.kind === 'CAP' || it.kind === 'NOZZLE' || it.at) continue;
     const x = cx(it.box);
     const y = cy(it.box);
     const reach = it.kind === 'REDUCER' ? 34 : it.kind === 'EQUIP' ? 110 : 95;
@@ -711,12 +847,23 @@ export function buildPidMap(input: PidPage): PidMap {
     const e = net.edges.map((k) => ({ k, d: edgeDist(net, k, x, y) })).sort((p, q) => p.d - q.d)[0];
     if (a && a.d < reach && (it.kind === 'REDUCER' || a.d < (e?.d ?? Infinity) + 26)) {
       put(it, a.k);
+      // Đầu ống chạy thẳng vào vòng tròn: đồng hồ lắp ngay đầu nhánh
+      if (it.kind === 'DEVICE' && a.k.out && a.d < 12) it.mounted = true;
       if (it.kind === 'REDUCER') taken.add(a.k);
     } else if (e && e.d < reach) {
       it.line = e.k.no;
       it.scope = scope.length ? e.k.scope : undefined;
     }
     if (!it.line && it.kind === 'DEVICE') it.line = nearLine(it.at?.[0] ?? x, it.at?.[1] ?? y, 46)?.no;
+  }
+
+  /* Độ dốc: chữ 1:100 kèm hình nêm đặt sát ống (legend 00002-00: chỗ nào phải có độ dốc thì ghi ra) */
+  for (const w of words) {
+    const m = w.s.replace(/\s/g, '').match(/^1:(\d{2,4})$/);
+    if (!m) continue;
+    const e = net.edges.map((k, i) => ({ k, i, d: edgeDist(net, k, w.x, w.y) })).filter((o) => o.k.no).sort((p, q) => p.d - q.d)[0];
+    if (!e || e.d > 30) continue;
+    items.push({ kind: 'SLOPE', tag: `1:${m[1]}`, box: w.box, at: footOn(net, e.k, w.x, w.y), line: e.k.no, scope: scope.length ? e.k.scope : undefined });
   }
 
   const open = items.filter((i) => i.kind === 'OPEN');

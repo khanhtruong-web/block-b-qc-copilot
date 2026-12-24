@@ -12,8 +12,12 @@ export interface CanvasMarker {
   status: SpotStatus;
   round?: boolean;
   dim?: boolean;
-  /** nhìn cả trang chỉ là một chấm giữa hộp, phóng to mới hiện khung; dùng cho P&ID dày chữ */
+  /** nhìn cả trang chỉ là một chấm, phóng to mới hiện khung; dùng cho P&ID dày chữ */
   quiet?: boolean;
+  /** cờ đỏ: gói test kết thúc tại đây */
+  flag?: boolean;
+  /** ngoài cờ đỏ: gói test khác kiểm, chỉ vẽ chấm xám */
+  off?: boolean;
 }
 
 export interface DrawingHandle {
@@ -34,6 +38,8 @@ interface Props {
   markers: CanvasMarker[];
   selectedId?: string | null;
   highlight?: Box[];
+  /** phần ống ngoài cờ đỏ, mỗi đoạn là x0, y0, x1, y1 */
+  away?: Box[];
   /** vùng cần thấy khi mở trang */
   fitBox?: Box;
   /** phần đáy bị bảng kiểm che: từ 0 tới 1 là tỉ lệ chiều cao, lớn hơn 1 là px */
@@ -49,6 +55,65 @@ interface Props {
 
 const COLOR: Record<SpotStatus, string> = { NONE: '#075985', PART: '#b45309', DONE: '#047857', NG: '#b91c1c' };
 const FINGER = 26;
+const FLAG_RED = '#dc2626';
+
+/** Phủ xám phần ống của gói test khác, có chữ để không ai kiểm nhầm */
+function drawAway(ctx: CanvasRenderingContext2D, away: Box[], px: number) {
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(100,116,139,.55)';
+  ctx.lineWidth = Math.max(12 * px, 6);
+  ctx.beginPath();
+  for (const s of away) {
+    ctx.moveTo(s[0], s[1]);
+    ctx.lineTo(s[2], s[3]);
+  }
+  ctx.stroke();
+  const len = (s: Box) => Math.hypot(s[2] - s[0], s[3] - s[1]);
+  const long = away.reduce((a, b) => (len(b) > len(a) ? b : a));
+  const x = (long[0] + long[2]) / 2;
+  const y = (long[1] + long[3]) / 2;
+  ctx.font = `bold ${12 * px}px Arial, Helvetica, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const text = 'Gói test khác kiểm';
+  const w = ctx.measureText(text).width + 14 * px;
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(x - w / 2, y - 11 * px, w, 22 * px);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, x, y + px * 0.5);
+  ctx.restore();
+}
+
+/** Lá cờ đỏ cỡ cố định trên màn hình, chân cờ ở đúng chỗ gói test kết thúc; chấm ở chân cờ là tình trạng đã kiểm hay chưa */
+function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, px: number, dot: string) {
+  ctx.save();
+  const shape = () => {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - 24 * px);
+    ctx.lineTo(x + 16 * px, y - 18 * px);
+    ctx.lineTo(x, y - 12 * px);
+  };
+  ctx.lineJoin = 'round';
+  shape();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 5.5 * px;
+  ctx.stroke();
+  shape();
+  ctx.fillStyle = ctx.strokeStyle = FLAG_RED;
+  ctx.lineWidth = 2.6 * px;
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 4 * px, 0, 7);
+  ctx.fillStyle = dot;
+  ctx.fill();
+  ctx.lineWidth = 1.4 * px;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  ctx.restore();
+}
 const MAX_ZOOM = 9;
 
 /**
@@ -165,6 +230,7 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
       ctx.fillStyle = 'rgba(251,191,36,.38)';
       ctx.fillRect(h[0], h[1], h[2] - h[0], h[3] - h[1]);
     }
+    if (p.away?.length) drawAway(ctx, p.away, px);
     const far = z < 1.5;
     let sel: CanvasMarker | undefined;
     for (const m of p.markers) {
@@ -176,24 +242,39 @@ export default function DrawingCanvas({ ref, ...props }: Props) {
       if (Math.max(a1, m.at?.[0] ?? 0) < vx0 - 20 || Math.min(a0, m.at?.[0] ?? a0) > vx1 + 20) continue;
       if (Math.max(b1, m.at?.[1] ?? 0) < vy0 - 20 || Math.min(b0, m.at?.[1] ?? b0) > vy1 + 20) continue;
       ctx.globalAlpha = m.dim ? 0.18 : 1;
+      if (m.off) {
+        ctx.beginPath();
+        ctx.arc(m.at?.[0] ?? (a0 + a1) / 2, m.at?.[1] ?? (b0 + b1) / 2, 3 * px, 0, 7);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fill();
+        ctx.lineWidth = 1.4 * px;
+        ctx.strokeStyle = '#475569';
+        ctx.stroke();
+        continue;
+      }
+      if (m.flag && m.at && far) {
+        drawFlag(ctx, m.at[0], m.at[1], px, COLOR[m.status]);
+        continue;
+      }
       ctx.strokeStyle = ctx.fillStyle = COLOR[m.status];
       if (m.at) {
         ctx.beginPath();
-        ctx.arc(m.at[0], m.at[1], (far ? 3.4 : 4.4) * px, 0, 7);
+        // Trên P&ID chỗ đã khớp chỉ cần chấm nhỏ, chỗ khác nhau thì chấm to
+        ctx.arc(m.at[0], m.at[1], (!far ? 4.4 : !m.quiet ? 3.4 : m.status === 'DONE' ? 2.6 : 6) * px, 0, 7);
         ctx.fill();
         ctx.lineWidth = 1.2 * px;
         ctx.strokeStyle = '#ffffff';
         ctx.stroke();
       }
-      if (m.quiet && far) {
+      if (m.quiet && far && !m.at) {
         ctx.beginPath();
         ctx.arc((a0 + a1) / 2, (b0 + b1) / 2, (m.status === 'DONE' ? 2.6 : 6) * px, 0, 7);
         ctx.fill();
         continue;
       }
       if (far && m.at) continue;
-      ctx.strokeStyle = COLOR[m.status];
-      ctx.lineWidth = 1.6 * px;
+      ctx.strokeStyle = m.flag && m.status === 'NONE' ? FLAG_RED : COLOR[m.status];
+      ctx.lineWidth = (m.flag ? 2.4 : 1.6) * px;
       ctx.beginPath();
       if (m.round) ctx.arc((a0 + a1) / 2, (b0 + b1) / 2, (a1 - a0) / 2, 0, 7);
       else ctx.rect(a0 - 1.4, b0 - 1.2, a1 - a0 + 2.8, b1 - b0 + 2.4);

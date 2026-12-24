@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Box as Cube, Camera, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, GitCompareArrows, TriangleAlert, Wrench, X } from 'lucide-react';
+import { AlertTriangle, Box as Cube, Camera, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flag, GitCompareArrows, TriangleAlert, Wrench, X } from 'lucide-react';
 import { useState } from 'react';
 import { PAIR_TEXT } from '@/components/PairRow';
 import PhotoStrip from '@/components/iso/PhotoStrip';
@@ -8,7 +8,7 @@ import { BandRow, OpenPage, SupportDocs } from '@/components/iso/SupportDocs';
 import VerdictButtons from '@/components/iso/Verdict';
 import { Finding } from '@/lib/cross-check';
 import { PhotoInfo, SpotMark } from '@/lib/db';
-import { KIND_LABEL, PackContext, Phase, Verdict, bandOfLine, explainSequence, flangeFacts, flangeRefs, inch, shortName } from '@/lib/iso-checks';
+import { KIND_LABEL, PackContext, Phase, Verdict, bandOfLine, explainSequence, faceClash, flangeFacts, flangeRefs, inch, shortName } from '@/lib/iso-checks';
 import { BomRow, IsoSheet, IsoSpot, SpotKind } from '@/lib/iso-parser';
 import type { StdDoc } from '@/lib/lookup';
 import { PidPair, isBad } from '@/lib/pid-compare';
@@ -84,7 +84,7 @@ function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
 
         {f.bom.borrowedFrom && (
           <p className="text-xs font-semibold text-amber-800">
-            ↳ Bulong xuyên van (lấy theo bảng ISO từ {f.bom.borrowedFrom})
+            ↳ Bolt xuyên valve (lấy theo bảng ISO từ {f.bom.borrowedFrom})
           </p>
         )}
 
@@ -136,8 +136,10 @@ function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
   );
 }
 
-function Row({ row, mark, expandAll, onSet, onFail }: { row: QuickRow; mark?: SpotMark; expandAll: boolean; onSet: (v: Verdict | null) => void; onFail: () => void }) {
+function Row({ row, mark, expandAll, away, onSet, onFail }: { row: QuickRow; mark?: SpotMark; expandAll: boolean; away?: boolean; onSet: (v: Verdict | null) => void; onFail: () => void }) {
   const v = rowVerdict(row, mark);
+  // Đã kiểm theo số lực siết cũ, bản này sửa số: phải kiểm lại
+  const redo = Boolean(mark?.c.torque) && !mark?.c.torque2 && row.parts.some((x) => x.id === 'torque2');
   return (
     <li
       data-row={row.key}
@@ -160,6 +162,7 @@ function Row({ row, mark, expandAll, onSet, onFail }: { row: QuickRow; mark?: Sp
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[14px] leading-snug font-medium text-slate-950">{row.text}</p>
+            {redo && <p className="mt-1 rounded bg-rose-700 px-2 py-1 text-[13px] font-bold text-white">App đã sửa số lực siết của joint này. Kết quả cũ không còn tính, kiểm lại theo số dưới đây.</p>}
           {row.facts.length > 0 && (
               <div className="mt-1 space-y-1.5">
                 {row.facts.map((f, i) => (
@@ -170,7 +173,7 @@ function Row({ row, mark, expandAll, onSet, onFail }: { row: QuickRow; mark?: Sp
             {row.ref && <p className="mt-1 text-xs text-slate-500">{row.ref}</p>}
           </div>
         </div>
-        <VerdictButtons name={row.text} value={v} onOk={() => onSet(v === 'OK' || v === 'NA' ? null : 'OK')} onNg={onFail} />
+        {!away && <VerdictButtons name={row.text} value={v} onOk={() => onSet(v === 'OK' || v === 'NA' ? null : 'OK')} onNg={onFail} />}
       </div>
     </li>
   );
@@ -228,13 +231,13 @@ export default function SpotPanel(p: PanelProps) {
   const brief = briefOf(spot, sheet, phase, ctx);
   const heading =
     spot.kind === 'FLANGE'
-      ? [facts?.sizeText, facts?.rating, facts?.facing, facts?.gre ? 'GRE' : facts?.cuni ? 'Cu-Ni' : 'kim loại'].filter(Boolean).join(' · ')
+      ? [facts?.sizeText, facts?.rating, facts?.pairing, facts?.material].filter(Boolean).join(' · ')
       : spot.kind === 'JOINT'
         ? `${spot.lines[0] ?? ''}${spot.spool ? ` · spool ${spot.spool.slice(-6)}` : ''}`
         : KIND_LABEL[spot.kind];
   const callout = spot.kind === 'FLANGE' ? spot.lines.join(' ') : '';
   const rec = facts?.record;
-  const recBad = rec && ((facts!.size && rec.sizeInch && Math.abs(inch(rec.sizeInch) - facts!.size) > 0.01) || (facts!.facing && rec.facing !== 'UNKNOWN' && rec.facing !== facts!.facing));
+  const recBad = rec && ((facts!.size && rec.sizeInch && Math.abs(inch(rec.sizeInch) - facts!.size) > 0.01) || faceClash(facts!));
   const flangeCodes = spot.kind === 'FLANGE' ? [...flangeRefs(spot, sheet).own, ...flangeRefs(spot, sheet).borrowed].map((r) => r.code).filter(Boolean) : [];
   const pidBad = Boolean(p.pair && isBad(p.pair));
 
@@ -248,10 +251,14 @@ export default function SpotPanel(p: PanelProps) {
             {callout && callout !== brief.title && (
               <span className="rounded bg-slate-900 px-1.5 py-0.5 text-xs font-bold text-amber-300 tabular-nums">{callout}</span>
             )}
-            <span className={`rounded px-2 py-0.5 text-xs font-bold ${STATUS_CLASS[status]}`}>
-              {STATUS_TEXT[status]}
-              {status === 'PART' ? ` ${done}/${rows.length}` : ''}
-            </span>
+            {spot.out ? (
+              <span className="rounded bg-slate-700 px-2 py-0.5 text-xs font-bold text-white">Gói test khác</span>
+            ) : (
+              <span className={`rounded px-2 py-0.5 text-xs font-bold ${STATUS_CLASS[status]}`}>
+                {STATUS_TEXT[status]}
+                {status === 'PART' ? ` ${done}/${rows.length}` : ''}
+              </span>
+            )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
             <span className={`rounded border px-1.5 py-0.5 text-[11px] font-bold ${KIND_BADGE[spot.kind] ?? 'border-slate-300 bg-slate-100 text-slate-800'}`}>
@@ -278,10 +285,17 @@ export default function SpotPanel(p: PanelProps) {
                 onClick={() => p.onPick(s.id)}
                 className={`h-10 shrink-0 rounded-lg border px-2.5 text-xs font-bold ${s.id === spot.id ? 'border-orange-600 bg-orange-50 text-orange-900' : 'border-slate-300 text-slate-700'}`}
               >
-                {s.kind === 'JOINT' ? `Mối ${s.tag ?? ''}` : briefOf(s, sheet, phase, ctx).title}
+                {s.kind === 'JOINT' ? `Joint ${s.tag ?? ''}` : briefOf(s, sheet, phase, ctx).title}
               </button>
             ))}
           </div>
+        )}
+
+        {spot.out && (
+          <p className="mx-3 mt-2 flex items-start gap-2 rounded-lg border border-slate-400 bg-slate-100 p-2.5 text-sm font-bold text-slate-900" data-testid="spot-out">
+            <Flag className="mt-0.5 h-4 w-4 shrink-0 fill-red-600 text-red-600" aria-hidden />
+            <span>Nằm ngoài cờ đỏ, gói test khác kiểm. Thông tin dưới đây chỉ để tra cứu, không tính vào gói này.</span>
+          </p>
         )}
 
         {p.stale && (
@@ -381,7 +395,7 @@ export default function SpotPanel(p: PanelProps) {
         {/* Tiêu đề mục kiểm + nút mở/thu gọn toàn bộ mô tả gốc */}
           <div className="flex items-center justify-between border-y border-slate-200 bg-slate-50/90 px-3 py-1.5">
             <span className="text-[13px] font-bold text-slate-800">
-              Kiểm theo {phase === 'P02' ? 'P02-A' : 'P05-A'} ({done}/{rows.length})
+              {spot.out ? 'Thông tin theo ISO' : `Kiểm theo ${phase === 'P02' ? 'P02-A' : 'P05-A'} (${done}/${rows.length})`}
             </span>
             {hasBomDetails && (
               <button
@@ -398,11 +412,11 @@ export default function SpotPanel(p: PanelProps) {
 
         <ul className="divide-y divide-slate-200 border-b border-slate-200" data-testid="rows">
           {rows.map((r) => (
-            <Row key={r.key} row={r} mark={mark} expandAll={expandAllBom} onSet={(v) => p.onRow(r, v)} onFail={() => p.onFail(r)} />
+            <Row key={r.key} row={r} mark={mark} expandAll={expandAllBom} away={spot.out} onSet={(v) => p.onRow(r, v)} onFail={() => p.onFail(r)} />
           ))}
         </ul>
 
-        {/* Link tài liệu kỹ thuật: 50010-00 (Mặt bích) & SupportDocs 00003-00 / SP-xx / SPS / Schedule */}
+        {/* Link tài liệu kỹ thuật: 50010-00 (Mặt flange) & SupportDocs 00003-00 / SP-xx / SPS / Schedule */}
         <div className="px-3">
           {facts && (
             <button
@@ -421,7 +435,7 @@ export default function SpotPanel(p: PanelProps) {
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="text-sm font-bold text-slate-950">
-                    Bảng lực siết {BOLT_DOC_NO} ({BOLT_DOC_REV})
+                    {facts.torque.proc.rev ? `Bảng lực siết ${BOLT_DOC_NO} (${BOLT_DOC_REV})` : 'Bảng lực siết GRE FF–RF, gasket cao su'}
                   </span>
                   <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">
                     {facts.torque.proc.appendix}
@@ -429,7 +443,7 @@ export default function SpotPanel(p: PanelProps) {
                 </span>
                 <span className="mt-0.5 block text-xs font-bold text-sky-950">
                   {facts.torque.nm !== undefined
-                    ? `Chuẩn 50010-00: ${facts.torque.nm} Nm${facts.torque.max ? ` (tối đa ${facts.torque.max} Nm)` : ''}`
+                    ? `${facts.torque.proc.rev ? 'Chuẩn 50010-00' : 'Theo KUKIL INNTOT'}: ${facts.torque.nm} Nm${facts.torque.max ? ` (tối đa ${facts.torque.max} Nm)` : ''}`
                     : facts.torque.proc.tableTitle}
                   {flangeCodes.length > 0 ? ` · Item Code: ${flangeCodes[0]}` : ''}
                 </span>
@@ -493,6 +507,11 @@ export default function SpotPanel(p: PanelProps) {
           )}
         </div>
 
+        {spot.out ? (
+          <button type="button" onClick={p.onClose} className="h-12 w-full rounded-xl border-2 border-slate-700 bg-white px-2 text-base font-bold text-slate-900">
+            Về danh sách của gói này
+          </button>
+        ) : (
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => p.onStep(-1)} aria-label="Vị trí trước" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-400 bg-white">
             <ChevronLeft className="h-6 w-6" />
@@ -510,6 +529,7 @@ export default function SpotPanel(p: PanelProps) {
             <ChevronRight className="h-6 w-6" />
           </button>
         </div>
+        )}
       </div>
     </div>
   );

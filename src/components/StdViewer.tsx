@@ -8,6 +8,7 @@ import { PageImage, StdLibrary } from '@/lib/db';
 import type { StdDoc } from '@/lib/lookup';
 import { ensureStdPage } from '@/lib/prepare';
 import { hostedOk } from '@/lib/std-pages';
+import { sectionTitle } from '@/lib/support-standard';
 
 interface Props {
   std: StdLibrary;
@@ -40,7 +41,7 @@ export default function StdViewer({ std, doc, page, loaded, onPage, onClose }: P
       doc === 'SUP'
         ? Object.entries(std.sup?.index ?? {}).map(([c, e]) => ({ label: `${c} ${e.title}`, pages: e.pages }))
         : Object.values(std.pms?.classes ?? {}).map((c) => ({ label: `Class ${c.code} ${c.material}`, pages: c.pages }));
-    const general = (lib?.sections ?? []).map((s) => ({ label: s.title, pages: s.pages }));
+    const general = (lib?.sections ?? []).map((s) => ({ label: sectionTitle(s.title), pages: s.pages }));
     return [
       { label: doc === 'SUP' ? 'Loại support' : 'Piping class', list: own },
       { label: 'Phần chung', list: general },

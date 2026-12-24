@@ -31,11 +31,11 @@ function punchNo(packNo: string): string {
 }
 
 const DISCIPLINES: [PunchItem['discipline'], string][] = [
-  ['PIPING', 'Ống, spool, mối nối'],
-  ['BOLT_FLANGE', 'Flange, gasket, bulong'],
+  ['PIPING', 'Pipe, spool, joint'],
+  ['BOLT_FLANGE', 'Flange, gasket, bolt'],
   ['SUPPORT', 'Support'],
   ['GRE_COATING', 'Dán GRE, chống cháy'],
-  ['VALVE_INST', 'Van, thiết bị'],
+  ['VALVE_INST', 'Valve, thiết bị'],
 ];
 
 /** Phân loại theo PQ-CPP0-CMS-PCD-MPC-50002-00 (Punch List Management Procedure) */

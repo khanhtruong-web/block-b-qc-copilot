@@ -2,12 +2,12 @@
  * Ý nghĩa từng ô trong mã hàng support, đọc từ "EXAMPLE ITEM CODE" trên từng bản vẽ 00003-00 Rev N01.
  * Chỉ ghi các ô đứng sau mã loại; ô đầu luôn là cỡ ống (NPS) trừ khi có ghi chú.
  */
-const GUIDE = ['Cỡ thép (Member ref. R)', 'Chiều cao H (mm)', 'Khe guide G mỗi bên (mm)'];
-const STOP = ['Cỡ thép (Member ref. R)', 'Chiều cao H (mm)', 'Kiểu (A/B/C)', 'Khe chặn dọc G1/G2 (mm)'];
+const GUIDE = ['Size thép (Member ref. R)', 'Chiều cao H (mm)', 'Khe guide G mỗi bên (mm)'];
+const STOP = ['Size thép (Member ref. R)', 'Chiều cao H (mm)', 'Kiểu (A/B/C)', 'Khe chặn dọc G1/G2 (mm)'];
 /** VIEW C-C tờ 2: Member B là thanh đứng hàn vào thép đỡ, Member A là thanh chặn trên hàn vào Member B */
-const HOLD = ['Cỡ thép (Member ref. R)', 'H, cao thanh đứng từ mặt thép đỡ (mm)', 'D, từ mặt thép đỡ tới đáy thanh chặn trên (mm)', 'B, bề rộng thanh chặn trên (mm)', 'Khe ngang GG (mm)', 'Khe đứng VG (mm)'];
-const BOTH = ['Cỡ thép (Member ref. R)', 'Chiều cao H (mm)', 'Khe guide G (mm)', 'Khe chặn dọc G (mm)'];
-const SHOE = ['Cao H, từ đáy ống tới đế (mm)', 'S ống có dốc, N không dốc', 'Dài đế shoe L (mm)', 'Dài wear pad L1 (mm)', 'Vật liệu wear pad', 'Vật liệu thân shoe', 'Hướng'];
+const HOLD = ['Size thép (Member ref. R)', 'H, cao thanh đứng từ mặt thép đỡ (mm)', 'D, từ mặt thép đỡ tới đáy thanh chặn trên (mm)', 'B, bề rộng thanh chặn trên (mm)', 'Khe ngang GG (mm)', 'Khe đứng VG (mm)'];
+const BOTH = ['Size thép (Member ref. R)', 'Chiều cao H (mm)', 'Khe guide G (mm)', 'Khe chặn dọc G (mm)'];
+const SHOE = ['Cao H, từ đáy pipe tới đế (mm)', 'S: pipe có slope, N: không', 'Dài đế shoe L (mm)', 'Dài wear pad L1 (mm)', 'Vật liệu wear pad', 'Vật liệu thân shoe', 'Hướng'];
 const TRUN = ['Kiểu (A–H, J, K)', 'Cao H hoặc dài L (mm)', 'Lệch tâm X (mm)', 'Vật liệu wear pad', 'Vật liệu trunnion', 'Hướng'];
 
 export const CODE_FIELDS: Record<string, string[]> = {
@@ -26,14 +26,14 @@ export const CODE_FIELDS: Record<string, string[]> = {
   GU41: BOTH,
   SH21: SHOE,
   SH22: SHOE,
-  SH23: ['Cao H, từ đáy ống tới đế (mm)', 'Ô độ dốc S', 'Dài shoe L (mm)', 'Vật liệu theo bảng trên bản vẽ', 'Hướng'],
+  SH23: ['Cao H, từ đáy pipe tới đế (mm)', 'Ô S: pipe có slope', 'Dài shoe L (mm)', 'Vật liệu theo bảng trên bản vẽ', 'Hướng'],
   SH24: SHOE,
   SH31: SHOE,
   SH32: SHOE,
   SH34: SHOE,
   VA11: TRUN,
   VA14: ['Dài wear pad L (mm)', 'Vật liệu wear pad', 'Hướng'],
-  VA15: ['Kiểu: A cắt từ ống, B kèm bề dày tấm', 'Dài pad L (mm)', 'Vật liệu pad ôm'],
+  VA15: ['Kiểu: A cắt từ pipe, B kèm bề dày tấm', 'Dài pad L (mm)', 'Vật liệu pad ôm'],
   VA16: ['Kiểu (A/B)', 'Chiều cao H (mm)', 'Lệch tâm X (mm)', 'Vật liệu wear pad', 'Vật liệu trunnion', 'Hướng (U/D)'],
   VA18: ['Kiểu lug', 'Dài wear pad (mm)', 'Cao độ TOS', 'Hướng'],
   VA23: TRUN,
@@ -70,5 +70,5 @@ export const MATERIAL_CODE: Record<string, string> = {
 export function sizeText(item: { family: string; nps: string; trunnion?: string }): string {
   if (item.family === 'GU20') return `Trunnion ${item.nps}"`;
   if (/^(BR|LG)/.test(item.family)) return `Header ${item.nps}"`;
-  return `Ống ${item.nps}"${item.trunnion ? `, trunnion ${item.trunnion}"` : ''}`;
+  return `Pipe ${item.nps}"${item.trunnion ? `, trunnion ${item.trunnion}"` : ''}`;
 }

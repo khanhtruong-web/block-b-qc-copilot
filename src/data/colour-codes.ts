@@ -114,7 +114,7 @@ export function serviceOfLine(line: string): { code: string; size: number } | nu
 
 export const BAND_SERVICES = Object.keys(SERVICE);
 
-export const BAND_RULE = 'Băng sơn quanh ống cách nhau 3–5 m, và ở hai bên mỗi van, fitting, chỗ xuyên vách, xuyên sàn. Mũi tên chiều dòng chảy và mã môi chất sơn đen hoặc trắng.';
+export const BAND_RULE = 'Băng sơn quanh pipe cách nhau 3–5 m, và ở hai bên mỗi valve, fitting, chỗ xuyên vách và deck penetration. Flow arrow và mã môi chất sơn đen hoặc trắng.';
 
 /** Đoán màu bulong từ một mẩu ảnh (RGB trung bình). Ánh sáng ngoài trời làm lệch màu nên chỉ để gợi ý. */
 export function guessBolt(r: number, g: number, b: number): { colour: BoltColour | null; note: string } {
@@ -130,10 +130,10 @@ export function guessBolt(r: number, g: number, b: number): { colour: BoltColour
   }
   const of = (en: string) => BOLT_COLOURS.find((c) => c.en === en) ?? null;
   if (v < 0.13) return { colour: of('Black'), note: 'Vùng quá tối: có thể chỉ là bóng râm, hãy rọi đèn rồi chụp lại.' };
-  if (s < 0.22) return v > 0.82 ? { colour: null, note: 'Vùng màu trắng hoặc bị loá, không phải lớp phủ bulong.' } : { colour: of('Grey'), note: 'Xám 7048, bạc 7001 và đai ốc bị sơn trùm lên trông gần như nhau: đọc dấu đóng trên đai ốc.' };
+  if (s < 0.22) return v > 0.82 ? { colour: null, note: 'Vùng màu trắng hoặc bị loá, không phải lớp phủ bolt.' } : { colour: of('Grey'), note: 'Xám 7048, bạc 7001 và nut bị sơn trùm lên trông gần như nhau: đọc mác đóng trên nut.' };
   if (h >= 190 && h <= 262) return { colour: of('Blue'), note: '' };
   if (h >= 85 && h < 190) return { colour: of('Green'), note: '' };
   if (h >= 34 && h < 70 && s > 0.45) return { colour: of('Yellow'), note: 'Coi chừng nhầm với sơn vàng của support.' };
-  if (h < 18 || h > 340) return { colour: of('Red'), note: 'Đỏ còn là màu của bulong tạm dùng khi thử áp: đọc dấu đóng B7M / 2HM.' };
+  if (h < 18 || h > 340) return { colour: of('Red'), note: 'Đỏ còn là màu của bolt tạm dùng khi thử áp: đọc mác đóng B7M / 2HM.' };
   return { colour: null, note: 'Màu này không có trong bảng, có thể là rỉ sét hoặc bụi. Lau sạch rồi chụp lại.' };
 }

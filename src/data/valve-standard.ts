@@ -10,44 +10,44 @@ export interface ValvePoint {
 }
 
 const LOCK: ValvePoint = { text: 'Có chỗ khoá Lock Open / Lock Close', ref: '7.11r' };
-const PLUG: ValvePoint = { text: 'Lỗ ren trên thân van bịt nút đặc, vật liệu như thân van', ref: '7.9b' };
-const ARROW: ValvePoint = { text: 'Mũi tên chiều dòng chảy đúc hoặc khắc trên thân, trùng chiều dòng trên ISO', ref: '7.1g' };
+const PLUG: ValvePoint = { text: 'Lỗ thread trên body đã bịt solid plug, cùng vật liệu với body', ref: '7.9b' };
+const ARROW: ValvePoint = { text: 'Flow arrow đúc hoặc khắc trên body, trùng flow direction trên ISO', ref: '7.1g' };
 
 export const VALVE_POINTS: Record<ValveType, ValvePoint[]> = {
-  VB: [LOCK, { text: 'Van trunnion có lỗ vent, drain đã bịt đúng', ref: '7.11m' }, PLUG],
+  VB: [LOCK, { text: 'Trunnion ball valve: lỗ vent, drain đã plug đúng', ref: '7.11m' }, PLUG],
   VW: [
     { text: 'Chỉ báo vị trí có vạch 0 tới 10 và khoá được ở từng vạch', ref: '7.15c' },
-    { text: 'Có cữ chặn cơ khí ở hai đầu đóng và mở', ref: '7.15e' },
-    { text: 'Kiểu lug, lỗ bulong xuyên suốt, không phải lỗ ren', ref: '7.15a, 7.4d' },
+    { text: 'Có mechanical stop ở hai đầu đóng và mở', ref: '7.15e' },
+    { text: 'Kiểu lug, lỗ bolt xuyên suốt, không phải lỗ thread', ref: '7.15a, 7.4d' },
   ],
   VC: [
     ARROW,
-    { text: 'Lắp trên ống nằm ngang; ống đứng chỉ được khi dòng đi lên', ref: '7.13i' },
+    { text: 'Lắp trên pipe nằm ngang; pipe đứng chỉ được khi dòng đi lên', ref: '7.13i' },
     { text: 'Đã tháo miếng chèn vận chuyển giữa đĩa và seat', ref: '13.0c' },
   ],
-  VGL: [ARROW, { text: 'Dòng đi từ dưới đĩa van lên', ref: '7.12d' }, { text: 'Kiểu OS&Y, ty van nổi', ref: '7.12h' }],
-  VG: [{ text: 'Van cổng chỉ được dùng khi COMPANY đã chấp thuận', ref: '7.14a' }],
+  VGL: [ARROW, { text: 'Flow đi từ dưới disc lên', ref: '7.12d' }, { text: 'Kiểu OS&Y, rising stem', ref: '7.12h' }],
+  VG: [{ text: 'Gate valve chỉ được dùng khi COMPANY đã chấp thuận', ref: '7.14a' }],
   VN: [ARROW],
-  VBI: [{ text: 'Đầu không dùng bịt nút đặc lục giác SS316 hoặc như thân van', ref: '7.16c' }, LOCK],
-  VNI: [{ text: 'Đầu không dùng bịt nút đặc lục giác SS316 hoặc như thân van', ref: '7.16c' }],
+  VBI: [{ text: 'Đầu không dùng đã bịt hex solid plug SS316 hoặc cùng vật liệu với body', ref: '7.16c' }, LOCK],
+  VNI: [{ text: 'Đầu không dùng đã bịt hex solid plug SS316 hoặc cùng vật liệu với body', ref: '7.16c' }],
   VD: [],
 };
 
 /** Áp dụng cho mọi van */
 export const VALVE_COMMON: ValvePoint[] = [
-  { text: 'Thẻ SS316 cỡ 50 × 20 mm buộc bằng dây SS316 vào thân van, không buộc vào tay van. Chữ dập cao ít nhất 6 mm: mã van, số PO, item, ngày chế tạo', ref: '11.0b' },
+  { text: 'Tag SS316 50 × 20 mm buộc bằng dây SS316 vào body, không buộc vào handwheel. Chữ dập cao ít nhất 6 mm: mã valve, số PO, item, ngày chế tạo', ref: '11.0b' },
   { text: 'Vặn ngược chiều kim đồng hồ là mở, thuận chiều là đóng', ref: '7.6g' },
-  { text: 'Tay gạt dài 95 tới 250 mm', ref: '7.6c' },
-  { text: 'Van vận hành bằng xích có dây phụ giữ tay quay khỏi rơi', ref: '7.6o' },
-  { text: 'Không dùng van cỡ 1 1/4", 2 1/2", 3 1/2", 5" và 7"', ref: '7.1f' },
+  { text: 'Lever dài 95 tới 250 mm', ref: '7.6c' },
+  { text: 'Chain wheel có dây phụ giữ khỏi rơi', ref: '7.6o' },
+  { text: 'Không dùng valve size 1 1/4", 2 1/2", 3 1/2", 5" và 7"', ref: '7.1f' },
 ];
 
 /** Bảng 7.6q: từ cỡ nào phải có hộp số. [rating, cỡ nhỏ nhất] */
 export const GEAR_FROM: { type: ValveType; name: string; rows: [number[], number][] }[] = [
-  { type: 'VB', name: 'Van bi', rows: [[[150], 10], [[300], 8], [[600], 6], [[900], 4], [[1500, 2500], 3]] },
-  { type: 'VW', name: 'Van bướm', rows: [[[150, 300, 600, 900, 1500, 2500], 6]] },
-  { type: 'VG', name: 'Van cổng', rows: [[[150, 300], 12], [[600, 900, 1500, 2500], 6]] },
-  { type: 'VGL', name: 'Van cầu', rows: [[[150, 300], 12], [[600, 900], 6], [[1500], 4], [[2500], 3]] },
+  { type: 'VB', name: 'Ball valve', rows: [[[150], 10], [[300], 8], [[600], 6], [[900], 4], [[1500, 2500], 3]] },
+  { type: 'VW', name: 'Butterfly valve', rows: [[[150, 300, 600, 900, 1500, 2500], 6]] },
+  { type: 'VG', name: 'Gate valve', rows: [[[150, 300], 12], [[600, 900, 1500, 2500], 6]] },
+  { type: 'VGL', name: 'Globe valve', rows: [[[150, 300], 12], [[600, 900], 6], [[1500], 4], [[2500], 3]] },
 ];
 
 export function needsGear(type: string, size: number, rating: number): boolean {

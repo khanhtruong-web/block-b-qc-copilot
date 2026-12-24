@@ -66,8 +66,9 @@ export function statusOf(items: PlanItem[] | undefined, mark: SpotMark | undefin
   return n === 0 ? 'NONE' : n === items.length ? 'DONE' : 'PART';
 }
 
+/** Vị trí phải kiểm của gói này; ngoài cờ đỏ thì gói test khác kiểm */
 export function isKey(s: IsoSpot): boolean {
-  return KEY_KINDS.includes(s.kind);
+  return KEY_KINDS.includes(s.kind) && !s.out;
 }
 
 export interface SheetProgress {
@@ -95,7 +96,7 @@ function sumOf(sheet: IsoSheet, phase: Phase, ctx: PackContext, marks?: IsoMarks
   const out: SheetSum = { total: 0, done: 0, ng: 0, clause: new Map() };
   for (const s of sheet.spots) {
     const key = isKey(s);
-    if (!key && s.kind !== 'PIPE') continue;
+    if (!key && (s.kind !== 'PIPE' || s.out)) continue;
     const items = plan.get(s.id);
     const mark = liveMark(m[s.id], sheet);
     if (key) {

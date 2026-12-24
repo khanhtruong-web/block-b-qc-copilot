@@ -67,9 +67,9 @@ const KIND_LABELS: Record<Map3DTargetKind, string> = {
   pack: 'GÓI TEST PACK',
   spool: 'ĐOẠN SPOOL',
   iso: 'BẢN VẼ ISO',
-  line: 'TUYẾN LINE',
+  line: 'LINE',
   sup: 'PIPE SUPPORT',
-  tag: 'VAN / ITEM NHỎ',
+  tag: 'VALVE, ITEM',
 };
 
 const defaultBrowseTab = (kind?: Map3DTargetKind): BrowseTab => {
@@ -251,7 +251,7 @@ export default function Map3DDrawer({
           : sp.title;
         byKey.set(key, {
           tag: sp.tag,
-          kindLabel: sp.kind === 'VALVE' ? 'Van' : sp.kind === 'REMOVE' ? 'Phải tháo' : 'Phụ kiện / Item',
+          kindLabel: sp.kind === 'VALVE' ? 'Valve' : sp.kind === 'REMOVE' ? 'Phải tháo' : 'Fitting / Item',
           lockState: pidLockMap.get(key)?.state,
           bomInfo,
           isoDrawing: s.isoDrawing,
@@ -269,7 +269,7 @@ export default function Map3DDrawer({
         if (byKey.has(key)) continue;
         byKey.set(key, {
           tag: v.tag,
-          kindLabel: `Van ${v.kind}`,
+          kindLabel: `Valve ${v.kind}`,
           lockState: v.lockState || pidLockMap.get(key)?.state,
           bomInfo: [v.spindleOri && `Ori: ${v.spindleOri}`, v.leverOri].filter(Boolean).join(' · ') || isoKey(iso.isoDrawing),
           isoDrawing: iso.isoDrawing,
@@ -285,7 +285,7 @@ export default function Map3DDrawer({
         if (byKey.has(key)) continue;
         byKey.set(key, {
           tag: lv.tag,
-          kindLabel: 'Van P&ID',
+          kindLabel: 'Valve P&ID',
           lockState: lv.state,
           bomInfo: `P&ID ${pid.pidNo.replace(/^.*-MPC-/, '')}`,
           lineNo: '',
@@ -534,7 +534,7 @@ export default function Map3DDrawer({
           </div>
         )}
 
-        {/* Granular Pack 3D Switcher: Full Pack | ISO | Spool | Support | Van & Item nhỏ */}
+        {/* Granular Pack 3D Switcher: Full Pack | ISO | Spool | Support | Valve & Item nhỏ */}
         {pack && (
           <div className="border-b border-sky-200 bg-sky-50/90">
             <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-1.5 text-xs">
@@ -553,7 +553,7 @@ export default function Map3DDrawer({
               {(
                 [
                   ['SUPPORT', `Support (${allSupports.length})`, Compass],
-                  ['ITEM', `Van & Item (${allSmallItems.length})`, Wrench],
+                  ['ITEM', `Valve & Item (${allSmallItems.length})`, Wrench],
                   ['ISO', `ISO (${pack.isos.length})`, FileText],
                   ['SPOOL', `Spool (${pack.spools.length})`, Layers],
                 ] as const
@@ -604,7 +604,7 @@ export default function Map3DDrawer({
                         browseTab === 'SUPPORT'
                           ? 'Tìm tag Support (STD, SPS), mã SP-..., line...'
                           : browseTab === 'ITEM'
-                            ? 'Tìm tag Van (VB, VW, DV), Strainer, RO...'
+                            ? 'Tìm tag valve (VB, VW, DV), strainer, RO...'
                             : browseTab === 'ISO'
                               ? 'Tìm số ISO hoặc Line No...'
                               : 'Tìm mã Spool hoặc Line No...'
@@ -746,7 +746,7 @@ export default function Map3DDrawer({
                         })}
                       </div>
                     ) : (
-                      <p className="py-3 text-center text-xs text-slate-600">Không có Van / Item nhỏ nào khớp trong gói.</p>
+                      <p className="py-3 text-center text-xs text-slate-600">Không có valve, item nào khớp trong gói.</p>
                     )
                   )}
 

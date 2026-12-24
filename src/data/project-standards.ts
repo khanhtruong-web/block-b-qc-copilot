@@ -8,9 +8,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.01',
     officialTextEn: "System complies with P&ID's and Isometrics and P-01A Test Pack Isometric Index.",
-    titleVi: 'Đúng cấu hình tuyến theo P&ID, ISO và danh mục P01-A',
+    titleVi: 'Đúng cấu hình line theo P&ID, ISO và danh mục P01-A',
     howToCheckVi:
-      'Đi bộ dọc theo từng ISO trong P01-A: kiểm tra đúng tuyến, đúng vị trí nhánh rẽ, độ dốc (FALL 1:100), hướng mũi tên dòng chảy và đối chiếu ranh giới tô đỏ trên P&ID. Chú ý loại trừ các Spool ghi "FOW only" hoặc "No Hydrotest".',
+      'Đi bộ dọc theo từng ISO trong P01-A: kiểm tra đúng line, đúng vị trí branch, slope (FALL 1:100), flow arrow và đối chiếu ranh giới tô đỏ trên P&ID. Chú ý loại trừ các Spool ghi "FOW only" hoặc "No Hydrotest".',
     juniorTrapWarningVi:
       'Cẩn thận các P&ID có đám mây thay đổi PRO-MOC hoặc dòng chữ gạch xóa/viết tay (swap, delete, connect to line) và các ISO có dấu RLMU!',
     specReferences: ['Checksheet P02-A 1.01', 'ITP QC-P13'],
@@ -23,11 +23,11 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     clauseNo: '1.02',
     officialTextEn:
       'All weld inspection and NDE is complete and traceability and history records complete and cleared by QA/QC Department.',
-    titleVi: 'Hoàn tất NDT, lịch sử hàn & hồ sơ dán ống GRE (Fully Cured)',
+    titleVi: 'Hoàn tất NDT, hồ sơ weld và hồ sơ bonding GRE (Fully Cured)',
     howToCheckVi:
-      'Kiểm tra báo cáo Material & Bonding Traceability (App. 2) cho toàn bộ mối dán Shop/Field GRE: đúng thợ dán có chứng chỉ (Bonder ID), keo PSX-60 còn hạn & chưa hết pot life, thời gian gia nhiệt (100-150°C, max <= 4h) đạt đủ theo Table 2.1. Nếu có nhánh kim loại Cu-Ni 90/10 hoặc thép, kiểm tra đủ RT/PT/PMI.',
+      'Kiểm tra báo cáo Material & Bonding Traceability (App. 2) cho toàn bộ bonded joint Shop/Field GRE: đúng bonder có chứng chỉ (Bonder ID), keo PSX-60 còn hạn & chưa hết pot life, thời gian gia nhiệt (100-150°C, max <= 4h) đạt đủ theo Table 2.1. Nếu có branch kim loại Cu-Ni 90/10 hoặc thép, kiểm tra đủ RT/PT/PMI.',
     juniorTrapWarningVi:
-      'Bẫy vật liệu lai: Trong Spec A10/A12, tuyến chính là GRE nhưng nhánh đồng hồ/xả 3/4"-1" là hàn Cu-Ni 90/10 — không được bỏ sót NDT mối hàn Cu-Ni!',
+      'Bẫy vật liệu lai: Trong Spec A10/A12, line chính là GRE nhưng branch cho gauge và drain 3/4"-1" là Cu-Ni 90/10 hàn — không được bỏ sót NDT weld Cu-Ni!',
     specReferences: ['PQ-CPC0-CNS-PCD-MPC-50006-00 Sec 5 & Table 2.1', 'PQ-CPC0-QAC-ITP-MPC-50007-00'],
     evidenceType: 'NDE_GRE_BOND',
   },
@@ -37,9 +37,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.03',
     officialTextEn: 'Confirm that Line Check has been carried out.',
-    titleVi: 'Xác nhận đã đi tuyến (Line Walk) kiểm tra toàn bộ hệ thống',
+    titleVi: 'Xác nhận đã Line Walk toàn bộ hệ thống',
     howToCheckVi:
-      'Xác nhận đã kiểm tra thực địa 100% các tuyến trong Line List thuộc gói Test Pack, không thiếu spool chưa lắp, không biến dạng, không va chạm kết cấu, đủ tiếp địa (nếu yêu cầu).',
+      'Xác nhận đã kiểm tra thực địa 100% các line trong Line List thuộc gói Test Pack, không thiếu spool chưa lắp, không biến dạng, không va chạm kết cấu, đủ tiếp địa (nếu yêu cầu).',
     specReferences: ['Checksheet P02-A 1.03'],
     evidenceType: 'LINE_CHECK',
   },
@@ -49,11 +49,11 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.04',
     officialTextEn: 'Check all welded attachments have been completed.',
-    titleVi: 'Kiểm tra hoàn thiện toàn bộ chi tiết hàn phụ (Welded Attachments)',
+    titleVi: 'Hoàn tất toàn bộ Welded Attachments',
     howToCheckVi:
-      'Kiểm tra các gối đỡ hàn trực tiếp lên kết cấu thép (Beam/Deck plate), các mối hàn Support Weld (SP), tai nâng tạm đã cắt bỏ & mài phẳng. Với ống GRE: TUYỆT ĐỐI không hàn trực tiếp lên ống hay hàn chết clamp/shoe GRE vào kết cấu phụ.',
+      'Kiểm tra các support hàn trực tiếp lên kết cấu thép (Beam/Deck plate), các Support Weld (SP), tai nâng tạm đã cắt bỏ & mài phẳng. Với pipe GRE: TUYỆT ĐỐI không hàn trực tiếp lên pipe hay hàn chết clamp/shoe GRE vào kết cấu phụ.',
     juniorTrapWarningVi:
-      'Đế support GRE hàn hay không tuỳ loại (00003-00): A01, A03, G02, FA phải HÀN đế 6 mm kín chu vi; R03, G07, FG, FGR, FR KHÔNG hàn đế; A02, G05 bắt bulong. Weep hole gối đỡ phải bịt bằng Mastic, KHÔNG hàn kín.',
+      'Support GRE có hàn đế hay không tuỳ loại (00003-00): A01, A03, G02, FA phải HÀN đế 6 mm kín chu vi; R03, G07, FG, FGR, FR KHÔNG hàn đế; A02, G05 bắt bolt. Weep hole trên support phải trám Mastic, KHÔNG seal weld.',
     specReferences: ['PQ-CPC0-PIP-STD-MPC-00003-00', '50006-00 Sec 6.2'],
     evidenceType: 'WELD_ATTACH',
   },
@@ -63,9 +63,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.05',
     officialTextEn: 'Ensure that all vents and drains are installed. (Add temporary vents and drains for testing as required).',
-    titleVi: 'Đủ Vent điểm cao & Drain điểm thấp (bổ sung điểm xả tạm nếu cần)',
+    titleVi: 'Đủ Vent ở high point và Drain ở low point (thêm drain tạm nếu cần)',
     howToCheckVi:
-      'Kiểm tra điểm cao nhất trên tuyến (ví dụ Air Release Valve SPSV-...) có van xả khí để đuổi sạch 100% bọt khí khi bơm nước, và mọi điểm thấp (low point / bleed line) có van xả đáy.',
+      'Kiểm tra điểm cao nhất trên line (ví dụ Air Release Valve SPSV-...) có vent valve để đuổi sạch 100% bọt khí khi bơm nước, và mọi điểm thấp (low point / bleed line) có drain valve.',
     specReferences: ['Checksheet P02-A 1.05', 'P&ID High-Point Vent Notes'],
     evidenceType: 'VENTS_DRAINS_TEST',
   },
@@ -75,11 +75,11 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.06',
     officialTextEn: 'Confirm that correct specification of bolts and gaskets are installed at all mechanical joints.',
-    titleVi: 'Đúng chủng loại Bulong, Long-đền SS316 & Gasket ở mọi flange',
+    titleVi: 'Đúng Bolt, Washer SS316 và Gasket ở mọi flange',
     howToCheckVi:
-      'Kiểm tra flange GRE Flat Face (FF) dùng gasket Full Face 3.2mm Neoprene (Shore A 60±5), bulong A193-B8M Cl.2 phủ PTFE màu Xám (RAL 7048) siết KHÔ và CÓ ĐỦ long-đền phẳng SS316 dưới cả đầu bulong và đai ốc. Kiểm tra riêng các vị trí flange RF hoặc gasket Flat Ring.',
+      'Kiểm tra flange GRE Flat Face (FF) dùng gasket Full Face 3.2mm Neoprene (Shore A 60±5), bolt A193-B8M Cl.2 phủ PTFE màu Xám (RAL 7048) siết KHÔ và CÓ ĐỦ flat washer SS316 dưới cả đầu bolt và nut. Kiểm tra riêng các vị trí flange RF hoặc gasket Flat Ring: lực siết theo bảng KUKIL INNTOT, thấp hơn bảng GRE FF–FF.',
     juniorTrapWarningVi:
-      'BẪY LỚN NHẤT: Lắp nhầm gasket xoắn RF (Spiral Wound) vào flange GRE Flat Face (FF) hoặc thiếu long-đền phẳng sẽ làm nứt vỡ flange ngay khi siết!',
+      'BẪY LỚN NHẤT: Lắp nhầm gasket SPW RF (Spiral Wound) vào flange GRE Flat Face (FF) hoặc thiếu flat washer sẽ làm nứt vỡ flange ngay khi siết!',
     specReferences: ['PQ-CPC0-CNS-PCD-MPC-50010-00 Sec 5.10', '50006-00 Sec 6.3'],
     evidenceType: 'BOLTS_GASKETS',
   },
@@ -90,9 +90,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     clauseNo: '1.07',
     officialTextEn:
       'Confirm the Flange management Database complete for both temporary test joints and permanent joints required for test are available.',
-    titleVi: 'Hoàn tất dữ liệu Flange Management cho cả mối nối cố định & mối nối tạm',
+    titleVi: 'Hoàn tất dữ liệu Flange Management cho cả flange joint cố định và tạm',
     howToCheckVi:
-      'Mở bảng Bolt Tightening Completion Summary (đính kèm P-05A) và đối chiếu thực địa: mọi flange vĩnh viễn và blind flange tạm (Test Blind màu Đỏ, bulong B7/2H tạm) đều phải có Tag đánh số, được siết đúng lực GRE/kim loại (không vượt Max Torque) và ghi nhận trạng thái.',
+      'Mở bảng Bolt Tightening Completion Summary (đính kèm P-05A) và đối chiếu thực địa: mọi flange vĩnh viễn và blind flange tạm (Test Blind màu Đỏ, bolt B7/2H tạm) đều phải có Tag đánh số, được siết đúng lực GRE/kim loại (không vượt Max Torque) và ghi nhận trạng thái.',
     specReferences: ['PQ-CPC0-CNS-PCD-MPC-50010-00 Sec 5.3-5.6'],
     evidenceType: 'FLANGE_DB',
   },
@@ -102,11 +102,11 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.08',
     officialTextEn: 'Ensure Piping is correct and as per schedule and type.',
-    titleVi: 'Kiểm tra đúng vật tư ống, dòng Bondstrand & bề dày thành ống (Schedule)',
+    titleVi: 'Đúng vật liệu pipe, series Bondstrand và bề dày (Schedule)',
     howToCheckVi:
-      'Kiểm tra nhãn in trên thân ống: Spec A10 dùng Bondstrand 2420 (20 Bar) hoặc 2000M; Spec A12 dùng Bondstrand 2000M-FP-PPG / 2000M-FP-PPB (16 Bar, có sẵn vỏ chống cháy 7mm). Nhánh nhỏ Cu-Ni dùng đúng ASTM B466 UNS C7060X WT 2.0/2.5mm. Đủ độ sâu cắm (Scribe line) hoặc khoảng hở flange.',
+      'Kiểm tra nhãn in trên pipe: Spec A10 dùng Bondstrand 2420 (20 Bar) hoặc 2000M; Spec A12 dùng Bondstrand 2000M-FP-PPG / 2000M-FP-PPB (16 Bar, có sẵn lớp chống cháy 7mm). Branch nhỏ Cu-Ni dùng đúng ASTM B466 UNS C7060X WT 2.0/2.5mm. Đủ độ sâu cắm (Scribe line) hoặc khoảng hở flange.',
     juniorTrapWarningVi:
-      'Hệ A12 KHÔNG sơn phủ màu nhận diện bên ngoài ống GRE (chỉ sơn RAL 3000 cho nhánh Cu-Ni). Hệ A10 sơn đỏ RAL 3000 (BD-12).',
+      'Hệ A12 KHÔNG sơn phủ màu nhận diện bên ngoài pipe GRE (chỉ sơn RAL 3000 cho branch Cu-Ni). Hệ A10 sơn đỏ RAL 3000 (BD-12).',
     specReferences: ['PQ-CPC0-PIP-SPC-MPC-00002-00', '50006-00 Sec 5-6'],
     evidenceType: 'PIPE_SCHEDULE',
   },
@@ -116,9 +116,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.09',
     officialTextEn: 'Confirm rating of all forged steel fittings is correct.',
-    titleVi: 'Kiểm tra đúng cấp áp lực (Rating) của phụ kiện kim loại / rèn',
+    titleVi: 'Đúng Rating của fitting kim loại, forged fitting',
     howToCheckVi:
-      'Kiểm tra ký hiệu đúc/dập trên thân phụ kiện Cu-Ni, flange C7060X, khớp nối 150#/20 Bar hoặc 16 Bar. Nếu không có phụ kiện thép rèn áp cao, xác nhận khớp 100% rating 150# / PN20 trong bảng vật tư ISO.',
+      'Kiểm tra marking trên fitting Cu-Ni, flange C7060X, coupling 150#/20 Bar hoặc 16 Bar. Nếu không có forged fitting áp cao, xác nhận khớp 100% rating 150# / PN20 trong bảng vật tư ISO.',
     specReferences: ['ASME B16.5 / B16.11', 'EEMUA 234'],
     evidenceType: 'FORGED_RATING',
   },
@@ -128,9 +128,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.10',
     officialTextEn: 'Ensure Branch reinforcement is correct.',
-    titleVi: 'Kiểm tra gia cường nhánh rẽ (Branch Reinforcement / Tee / Saddle)',
+    titleVi: 'Đúng Branch Reinforcement (Tee, Saddle)',
     howToCheckVi:
-      'Kiểm tra các nhánh rẽ dùng đúng Reducing Tee nguyên khối (hoặc Saddle được dán đúng chuẩn 50006-00 Sec 5.3, cure 8h môi trường trước khi gia nhiệt) — không tự ý khoét lỗ cắm trực tiếp ống vào ống không có reinforcement.',
+      'Kiểm tra các branch dùng đúng Reducing Tee nguyên khối (hoặc Saddle được dán đúng chuẩn 50006-00 Sec 5.3, cure 8h môi trường trước khi gia nhiệt) — không tự ý khoét lỗ cắm trực tiếp pipe vào pipe không có reinforcement.',
     specReferences: ['PQ-CPC0-CNS-PCD-MPC-50006-00 Sec 5.3'],
     evidenceType: 'BRANCH_REINF',
   },
@@ -140,9 +140,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.11',
     officialTextEn: 'Ensure that all chain wheels and extended spindles required for specified valves have been installed.',
-    titleVi: 'Kiểm tra tay van nối dài (Extended Spindle) và xích kéo (Chain Wheel)',
+    titleVi: 'Kiểm tra Extended Spindle và Chain Wheel',
     howToCheckVi:
-      'Kiểm tra các van lắp trên cao/vị trí khuất theo P&ID Note ("easily accessible from platform level") và hướng tay van SPINDLE ORI / LEVER/H-WHEEL ORI ghi trên ISO xem có lắp đúng hướng thao tác và không vướng kết cấu.',
+      'Kiểm tra các valve lắp trên cao/vị trí khuất theo P&ID Note ("easily accessible from platform level") và hướng handwheel SPINDLE ORI / LEVER/H-WHEEL ORI ghi trên ISO xem có lắp đúng hướng thao tác và không vướng kết cấu.',
     specReferences: ['Checksheet P02-A 1.11', 'P&ID Notes'],
     evidenceType: 'EXTENDED_SPINDLES',
   },
@@ -154,7 +154,7 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Confirm that all Check Valves to be removed or tied back.',
     titleVi: 'Check Valve: Tháo rời hoặc chèn mở hoàn toàn (Tied Back) trước thử áp',
     howToCheckVi:
-      'Rà toàn bộ P&ID xem có Check Valve nằm trong ranh giới thử áp không. Nếu có, bắt buộc tháo đĩa/tháo thân van hoặc cài chốt mở trước khi bơm nước để tránh dội áp hoặc nghẽn áp phía sau.',
+      'Rà toàn bộ P&ID xem có Check Valve nằm trong ranh giới thử áp không. Nếu có, bắt buộc tháo disc, tháo valve hoặc tied back trước khi bơm nước để tránh dội áp hoặc nghẽn áp phía sau.',
     specReferences: ['Checksheet P02-A 2.01'],
     evidenceType: 'CHECK_VALVES',
   },
@@ -166,9 +166,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Ensure that Ball Valves are in the half open possition for test.',
     titleVi: 'Ball Valve (VB-...) phải để ở vị trí MỞ 50% (Half-Open) khi thử áp',
     howToCheckVi:
-      'Kiểm tra mọi van bi (VB-...) bên trong cụm thử: xoay tay gạt góc 45° (Half-Open) để nước điền đầy khoang thân van (body cavity) và tránh kẹt áp gây hỏng seat mềm (soft seat). Các van ranh giới cô lập đóng kín và lắp blind.',
+      'Kiểm tra mọi ball valve (VB-...) bên trong cụm thử: xoay lever góc 45° (Half-Open) để nước điền đầy body cavity và tránh kẹt áp gây hỏng soft seat. Các valve ranh giới cô lập đóng kín và lắp blind.',
     juniorTrapWarningVi:
-      'Van bi mở 100% hoặc đóng 100% đều khiến khoang thân van không chịu áp cân bằng hoặc bẫy bọt khí — bắt buộc mở 50%!',
+      'Ball valve mở 100% hoặc đóng 100% đều khiến body cavity không cân bằng áp hoặc bẫy bọt khí — bắt buộc mở 50%!',
     specReferences: ['Checksheet P02-A 2.02'],
     evidenceType: 'BALL_VALVES',
   },
@@ -178,9 +178,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.03',
     officialTextEn: 'Confirm Globe valves are fully open for test and flush.',
-    titleVi: 'Globe Valve (và Butterfly Valve trong tuyến) mở hoàn toàn (Fully Open)',
+    titleVi: 'Globe Valve (và Butterfly Valve trong line) mở hoàn toàn (Fully Open)',
     howToCheckVi:
-      'Kiểm tra van cầu (Globe valve) và các van bướm (VW-...) trong cụm tuyến chính (không phải van ranh giới) phải để MỞ HOÀN TOÀN (100% Open) khi xả rửa (flushing) và thử áp.',
+      'Kiểm tra globe valve và các butterfly valve (VW-...) trong cụm line chính (không phải valve ranh giới) phải để MỞ HOÀN TOÀN (100% Open) khi flushing và thử áp.',
     specReferences: ['Checksheet P02-A 2.03'],
     evidenceType: 'GLOBE_VALVES',
   },
@@ -191,9 +191,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     clauseNo: '2.04',
     officialTextEn:
       'All temporary equipment stops, spades, bobbin pieces and supports for pressure test are installed and recorded for checking at post test reinstatement.',
-    titleVi: 'Ghi nhận toàn bộ Spade, Bobbin, Bích tạm & Gối đỡ tạm (Sơn Đỏ)',
+    titleVi: 'Ghi nhận toàn bộ Spade, Bobbin, Flange tạm & Support tạm (Sơn Đỏ)',
     howToCheckVi:
-      'Mọi phụ kiện tạm phục vụ thử áp (spade, bobbin, test blind, temporary support, bulong tạm) phải sơn mã màu ĐỎ, gắn thẻ Temporary Attachment Tag và ghi vào sổ theo dõi để chắc chắn tháo sạch ở bước P05-A.',
+      'Mọi vật tư tạm phục vụ thử áp (spade, bobbin, test blind, temporary support, bolt tạm) phải sơn mã màu ĐỎ, gắn Temporary Attachment Tag và ghi vào sổ theo dõi để chắc chắn tháo sạch ở bước P05-A.',
     specReferences: ['50010-00 Sec 5.5-5.6 & App. 3', '50009-00 Sec 5.3'],
     evidenceType: 'TEMP_STOPS_SPADES',
   },
@@ -204,9 +204,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     clauseNo: '2.05',
     officialTextEn:
       'Confirm that all instruments relief valves, bursting discs and specified control valves have been removed for pressure test.',
-    titleVi: 'Tháo đồng hồ áp, PSV/SPSV, Bursting Disc, RO, Y-Strainer, Control Valve',
+    titleVi: 'Tháo Pressure Gauge, PSV/SPSV, Bursting Disc, RO, Y-Strainer, Control Valve',
     howToCheckVi:
-      'Đối chiếu khung đỏ "Remove during Hydrotest" trên ISO và các thẻ thiết bị trên P&ID: xác nhận đã tháo Restriction Orifice (RO), Y-Strainer (SPYS), Deluge Valve / Control Valve / PSV hoặc các đồng hồ PIT/PI/PG nhạy áp nằm trong vùng thử 24–28.5 Barg.',
+      'Đối chiếu ô đỏ "Remove during Hydrotest" trên ISO và các tag thiết bị trên P&ID: xác nhận đã tháo Restriction Orifice (RO), Y-Strainer (SPYS), Deluge Valve / Control Valve / PSV hoặc các gauge PIT/PI/PG nhạy áp nằm trong vùng thử 24–28.5 Barg.',
     juniorTrapWarningVi:
       'Các item RO và SPYS thường nằm rải rác giữa hàng chục tờ ISO — kiểm tra theo danh sách "Tháo trước P02-A" được App bóc sẵn.',
     specReferences: ['Checksheet P02-A 2.05'],
@@ -220,7 +220,7 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Check that all flanges are blinded off.',
     titleVi: 'Xác nhận toàn bộ flange ranh giới đã được bịt Blind Flange đúng cấp áp',
     howToCheckVi:
-      'Kiểm tra tất cả điểm đầu/cuối ranh giới thử áp (TP Tie-in, van biên, đầu chờ thiết bị, vị trí tháo Y-Strainer/RO/DV) đã bịt blind flange đúng chiều dày chịu áp 24–28.5 Barg. Nếu dùng blind thép carbon áp vào flange CRA/Inox phải có tấm lót cách ly.',
+      'Kiểm tra tất cả điểm đầu/cuối ranh giới thử áp (TP Tie-in, valve biên, đầu chờ thiết bị, vị trí tháo Y-Strainer/RO/DV) đã bịt blind flange đúng chiều dày chịu áp 24–28.5 Barg. Nếu dùng blind thép carbon áp vào flange CRA/Inox phải có tấm cách ly.',
     specReferences: ['50010-00 Sec 5.5'],
     evidenceType: 'BLIND_FLANGES',
   },
@@ -230,11 +230,11 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.07',
     officialTextEn: 'Confirm that Essential Supports are fitted and springs and bellows are gagged during test.',
-    titleVi: 'Đủ Gối đỡ thiết yếu chịu tải nước & Khóa chốt (Gag) Spring/Bellows',
+    titleVi: 'Đủ Support chịu tải nước, đã Gag Spring/Bellows',
     howToCheckVi:
-      'Kiểm tra toàn bộ gối đỡ STD & SPS đã lắp hoàn thiện trước thử áp (đặc biệt các tuyến Stress Critical hoặc ống GRE đường kính lớn 10"-16" rất nặng khi đầy nước). Nếu có Spring Hanger hoặc Expansion Bellows, xác nhận đã khóa chốt (Gag) chịu tải thủy tĩnh.',
+      'Kiểm tra toàn bộ support STD & SPS đã lắp hoàn thiện trước thử áp (đặc biệt các line Stress Critical hoặc pipe GRE đường kính lớn 10"-16" rất nặng khi đầy nước). Nếu có Spring Hanger hoặc Expansion Bellows, xác nhận đã Gag để chịu tải thủy tĩnh.',
     juniorTrapWarningVi:
-      'Hệ A12: Kiểm tra đúng mã kẹp -FP (đường kính lớn hơn +7mm). Không bao giờ thử áp khi gối đỡ tạm còn chưa thay bằng gối đỡ dự án!',
+      'Hệ A12: Kiểm tra đúng mã clamp -FP (đường kính lớn hơn +7mm). Không bao giờ thử áp khi support tạm còn chưa thay bằng support dự án!',
     specReferences: ['50006-00 Sec 6.2', 'PQ-CPC0-PIP-STD-MPC-00003-00'],
     evidenceType: 'SUPPORTS_GAGS',
   },
@@ -244,9 +244,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.08',
     officialTextEn: 'Check that all sprinkler heads, rosettes and nozzles have been removed and connections plugged appropriatly',
-    titleVi: 'Tháo toàn bộ Đầu phun Sprinkler / Deluge Nozzle và nút kín ren',
+    titleVi: 'Tháo toàn bộ Sprinkler, Deluge Nozzle và plug kín đầu thread',
     howToCheckVi:
-      'Rà 100% các nhánh phun Deluge hoặc nhánh Hydrant/Monitor: phải tháo rời Spray Nozzle trước thử áp và nút kín đầu ren 1/2" NPTF bằng nút bít áp lực đạt chuẩn.',
+      'Rà 100% các branch phun Deluge hoặc branch Hydrant/Monitor: phải tháo rời Spray Nozzle trước thử áp và plug kín đầu thread 1/2" NPTF bằng plug chịu áp đạt chuẩn.',
     specReferences: ['Checksheet P02-A 2.08'],
     evidenceType: 'NOZZLES_PLUGGED',
   },
@@ -258,9 +258,9 @@ export const P02A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Check that test package is in safe condition for pressurize.',
     titleVi: 'Đánh giá an toàn tổng thể trước khi tăng áp (Safe to Pressurize)',
     howToCheckVi:
-      'Kiểm tra rào chắn khu vực thử áp, biển cảnh báo, PTW, đồng hồ đo áp còn hiệu chuẩn, van an toàn bơm thử, không bọc Flange Cover trên bích GRE A12 (để quan sát rò rỉ trực tiếp). Xác nhận đường ống sạch sẽ, sẵn sàng Flushing (P03-A) & Hydrotest (P04-A).',
+      'Kiểm tra rào chắn khu vực thử áp, biển cảnh báo, PTW, pressure gauge còn hiệu chuẩn, safety valve của bơm thử, không bọc Flange Cover trên flange GRE A12 (để quan sát rò rỉ trực tiếp). Xác nhận piping sạch sẽ, sẵn sàng Flushing (P03-A) & Hydrotest (P04-A).',
     juniorTrapWarningVi:
-      'LƯU Ý A12: KHÔNG được lắp hộp bảo vệ bích Flange Cover trước khi thử áp! Chỉ bọc Flange Cover sau khi thử áp ĐẠT tại bước P05-A.',
+      'LƯU Ý A12: KHÔNG được lắp Flange Cover trước khi thử áp! Chỉ bọc Flange Cover sau khi thử áp ĐẠT tại bước P05-A.',
     specReferences: ['50006-00 Sec 6.4 & App. 6', '50010-00 Sec 5.12'],
     evidenceType: 'SAFE_TO_PRESSURIZE',
   },
@@ -296,9 +296,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.03',
     officialTextEn: 'Confirm Draining & Drying has been completed (with no low points or dead ends holding surplus test medium).',
-    titleVi: 'Xả sạch nước & Làm khô 100% — Không đọng nước ở điểm thấp / Dead-end',
+    titleVi: 'Drain sạch nước, làm khô 100%, không đọng ở low point, dead end',
     howToCheckVi:
-      'Kiểm tra mở toàn bộ low-point drain, chân van, nhánh cụt (dead ends), cụm Deluge manifold để xả hết nước thử áp và thổi khô khí sạch (đặc biệt tránh đọng nước biển/nước thử gây ăn mòn nhánh Cu-Ni hoặc đóng cặn đầu phun).',
+      'Kiểm tra mở toàn bộ low-point drain, drain của valve, dead end, cụm Deluge manifold để xả hết nước thử áp và thổi khô khí sạch (đặc biệt tránh đọng nước biển/nước thử gây ăn mòn branch Cu-Ni hoặc đóng cặn spray nozzle).',
     specReferences: ['Checksheet P05-A 1.03'],
     evidenceType: 'DRAIN_DRY',
   },
@@ -320,11 +320,11 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Preparatory Checks',
     clauseNo: '1.05',
     officialTextEn: 'Ensure that Protection / preservation has been completed.',
-    titleVi: 'Hoàn tất Sơn bảo vệ, Chống cháy mối dán & Bọc Flange Cover (A12)',
+    titleVi: 'Hoàn tất sơn, chống cháy bonded joint và bọc Flange Cover (A12)',
     howToCheckVi:
-      'Kiểm tra: (1) Sơn hoàn thiện mã BD-12 (RAL 3000 cho A10 & nhánh Cu-Ni; KHÔNG sơn lên thân ống GRE A12); (2) Hệ A12: ĐÃ PHỦ keo chống cháy mép mối dán (PSX-111 >= 7mm cho FP-PP-G, RP-10 >= 2mm cho FP-PP-B) VÀ BẮT BUỘC lắp đặt 100% Flange Cover (Pitt-Char XP, cure 5-6h); (3) Đầu hở/van được bảo quản đúng chuẩn.',
+      'Kiểm tra: (1) Sơn hoàn thiện mã BD-12 (RAL 3000 cho A10 & branch Cu-Ni; KHÔNG sơn lên pipe GRE A12); (2) Hệ A12: ĐÃ PHỦ keo chống cháy mép bonded joint (PSX-111 >= 7mm cho FP-PP-G, RP-10 >= 2mm cho FP-PP-B) VÀ BẮT BUỘC lắp đặt 100% Flange Cover (Pitt-Char XP, cure 5-6h); (3) Đầu hở/valve được bảo quản đúng chuẩn.',
     juniorTrapWarningVi:
-      'CHỐT CHẶN A12: Tuyệt đối không ký P05-A nếu bất kỳ flange GRE A12 nào chưa lắp hộp Flange Cover hoặc mối dán chưa phủ PSX-111/RP-10 đạt chuẩn WFT!',
+      'CHỐT CHẶN A12: Tuyệt đối không ký P05-A nếu bất kỳ flange GRE A12 nào chưa lắp Flange Cover hoặc bonded joint chưa phủ PSX-111/RP-10 đạt chuẩn WFT!',
     specReferences: ['50006-00 Sec 6.4-6.5 & App. 6,7,8', 'WI A12', '50009-00 Sec 5.4'],
     evidenceType: 'PRESERVATION_A12_COVER',
   },
@@ -336,7 +336,7 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Confirm Flange management completion status (all tested and witness joints) are correct and attached.',
     titleVi: 'Hoàn tất Flange Management, thay GASKET MỚI 100% & đủ chữ ký Tested/Witness',
     howToCheckVi:
-      'MỌI flange đã mở ra trong hoặc sau khi thử áp (để tháo blind/spade, lắp RO/Strainer/Valve) BẮT BUỘC thay GASKET MỚI 100% (tuyệt đối không dùng lại gasket cũ theo 50010-00 Sec 5.10 & 50009-00 Sec 5.3). Xác nhận bảng Bolt Tightening Summary (Sheet 2..N) điền đủ lực siết Torque/Tensioner, gắn thẻ Flange Tag nhựa và đủ chữ ký nghiệm thu.',
+      'MỌI flange đã mở ra trong hoặc sau khi thử áp (để tháo blind/spade, lắp RO/Strainer/Valve) BẮT BUỘC thay GASKET MỚI 100% (tuyệt đối không dùng lại gasket cũ theo 50010-00 Sec 5.10 & 50009-00 Sec 5.3). Xác nhận bảng Bolt Tightening Summary (Sheet 2..N) điền đủ lực siết Torque/Tensioner, gắn Flange Tag nhựa và đủ chữ ký nghiệm thu.',
     juniorTrapWarningVi:
       'CẤM dùng lại Gasket đã tháo! Phải đối chiếu đủ từng Unique Tag trên bảng Bolt Tightening Completion Summary — không để trống cột lực siết và Tested/Witness Joint.',
     specReferences: ['50010-00 Sec 5.10 & Sec 6', '50009-00 Sec 5.3-5.4'],
@@ -348,9 +348,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.02',
     officialTextEn: 'Ensure that all permanent vents and drains have been correctly installed.',
-    titleVi: 'Kiểm tra hoàn thiện toàn bộ Vent & Drain cố định (kèm nút bít/nắp chụp)',
+    titleVi: 'Lắp đủ Vent và Drain cố định, có plug hoặc cap',
     howToCheckVi:
-      'Kiểm tra tất cả van xả khí (vent), xả đáy (drain), bleed valve cố định theo P&ID & ISO đã lắp đúng vật liệu, đúng rating và lắp đủ blind flange / nút bít đầu ra (plug/cap) ở trạng thái đóng an toàn.',
+      'Kiểm tra tất cả vent, drain, bleed valve cố định theo P&ID & ISO đã lắp đúng vật liệu, đúng rating và lắp đủ blind flange, plug hoặc cap ở trạng thái đóng.',
     specReferences: ['50009-00 Sec 5.4'],
     evidenceType: 'PERM_VENTS_DRAINS',
   },
@@ -360,9 +360,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.03',
     officialTextEn: 'Confirm that all temporary spades, bobbins, vents and drains have been removed, and openings have been closed in accordance with specifications.',
-    titleVi: 'Tháo sạch 100% Spade, Bobbin, Bích mù tạm, Vent/Drain tạm (màu Đỏ)',
+    titleVi: 'Tháo sạch 100% Spade, Bobbin, Blind flange tạm, Vent/Drain tạm (màu Đỏ)',
     howToCheckVi:
-      'Đối chiếu danh sách phụ kiện tạm màu Đỏ đã ghi ở bước P02-A (2.04): xác nhận đã tháo toàn bộ temporary spades, test blinds, bobbin pieces, temporary vents/drains, bulong tạm B7/2H, và đóng kín các đầu nối bằng vật tư line-class chính thức.',
+      'Đối chiếu danh sách vật tư tạm màu Đỏ đã ghi ở bước P02-A (2.04): xác nhận đã tháo toàn bộ temporary spades, test blinds, bobbin pieces, temporary vents/drains, bolt tạm B7/2H, và đóng kín các đầu nối bằng vật tư line-class chính thức.',
     specReferences: ['50009-00 Sec 5.3-5.4', '50010-00 Sec 5.5-5.6'],
     evidenceType: 'TEMP_REMOVED',
   },
@@ -372,7 +372,7 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.04',
     officialTextEn: 'Ensure that Support Gags have been removed where applicable (it may be required to leave some in place to be removed offshore).',
-    titleVi: 'Tháo chốt khóa gối đỡ lò xo (Support Gags) trừ mục giữ lại tháo Offshore',
+    titleVi: 'Tháo Support Gags trừ mục giữ lại tháo Offshore',
     howToCheckVi:
       'Kiểm tra toàn bộ Spring Hanger đã được khóa gag khi thử áp ở P02-A (2.07): tháo chốt gag (trừ các spring hanger quy định giữ gag tới khi lắp đặt offshore theo 50009-00 Sec 5.4 thì đánh dấu ghi chú rõ ràng).',
     specReferences: ['50009-00 Sec 5.4'],
@@ -386,7 +386,7 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Confirm that all process blinds and spades have been correctly installed as indicated on P&ID along with Flange management tags',
     titleVi: 'Lắp đặt đúng Process Blinds / Spades theo P&ID kèm Flange Tag',
     howToCheckVi:
-      'Kiểm tra các vị trí blind/spade công nghệ cố định (ví dụ blind flange chờ tương lai FUTURE hoặc flange đầu nhánh xả) đúng vật liệu/rating trên P&ID & ISO và đã treo Flange Management Tag.',
+      'Kiểm tra các vị trí blind/spade công nghệ cố định (ví dụ blind flange chờ tương lai FUTURE hoặc flange đầu branch xả) đúng vật liệu/rating trên P&ID & ISO và đã treo Flange Management Tag.',
     specReferences: ['50009-00 Sec 5.4', '50010-00 Sec 5.4'],
     evidenceType: 'PROCESS_BLINDS',
   },
@@ -396,9 +396,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.06',
     officialTextEn: 'Ensure that Spectacle blinds are in the correct position as indicated on P&ID.',
-    titleVi: 'Kiểm tra chiều xoay Spectacle Blind (Figure-8) đúng trạng thái vận hành P&ID',
+    titleVi: 'Spectacle Blind (Figure-8) xoay đúng trạng thái vận hành trên P&ID',
     howToCheckVi:
-      'Kiểm tra mọi Spectacle Blind (bích số 8) / Spacer & Spade xem phần "Open" (lỗ thông) hay phần "Closed" (đặc) đang hướng vào tâm ống khớp chính xác trạng thái vận hành bình thường trên P&ID (thường tai lồi chỉ báo ở ngoài giúp nhận diện nhanh).',
+      'Kiểm tra mọi Spectacle Blind (figure-8) / Spacer & Spade xem phần "Open" (lỗ thông) hay phần "Closed" (đặc) đang hướng vào tâm pipe khớp chính xác trạng thái vận hành bình thường trên P&ID (thường tai lồi chỉ báo ở ngoài giúp nhận diện nhanh).',
     specReferences: ['50009-00 Sec 5.3-5.4'],
     evidenceType: 'SPECTACLE_BLINDS',
   },
@@ -408,9 +408,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.07',
     officialTextEn: 'Confirm that Extended spindles and chain wheels for specified valves have been correctly installed.',
-    titleVi: 'Lắp đặt đúng tay van nối dài (Extended Spindles) & Chain Wheels',
+    titleVi: 'Lắp đặt đúng Extended Spindles & Chain Wheels',
     howToCheckVi:
-      'Kiểm tra sau khi hoàn trả van và tháo giàn giáo thử áp: tay quay nối dài, xích kéo hoạt động trơn tru, không bị cấn va vào đường ống hay kết cấu bên cạnh.',
+      'Kiểm tra sau khi hoàn trả valve và tháo giàn giáo thử áp: Extended Spindle, Chain Wheel hoạt động trơn tru, không bị cấn va vào piping hay kết cấu bên cạnh.',
     specReferences: ['50009-00 Sec 5.4'],
     evidenceType: 'EXTENDED_SPINDLES',
   },
@@ -420,9 +420,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.08',
     officialTextEn: 'Confirm that all locking devices and interlocks for specified valves have been correctly installed.',
-    titleVi: 'Lắp đủ khóa van CSO / CSC / LO / LC và trả van về đúng trạng thái P&ID',
+    titleVi: 'Lắp đủ khóa valve CSO / CSC / LO / LC và trả valve về đúng trạng thái P&ID',
     howToCheckVi:
-      'Đối chiếu từng van trên P&ID: trả toàn bộ Ball Valve từ vị trí mở 50% (lúc thử áp) về đúng trạng thái thiết kế (NC / NO / CSO / CSC / LO / LC) và gắn khóa cơ khí / Car Seal đúng vị trí!',
+      'Đối chiếu từng valve trên P&ID: trả toàn bộ Ball Valve từ vị trí mở 50% (lúc thử áp) về đúng trạng thái thiết kế (NC / NO / CSO / CSC / LO / LC) và gắn khóa cơ khí / Car Seal đúng vị trí!',
     juniorTrapWarningVi:
       'Lỗi kinh điển: Quên xoay Ball Valve từ Half-Open (45°) về đóng/mở vận hành hoặc quên bấm chì khóa Car Seal (CSO/CSC) sau khi thử áp!',
     specReferences: ['50009-00 Sec 5.4', 'P&ID Legend'],
@@ -436,7 +436,7 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     officialTextEn: 'Confirm all special items (spring hanger, corrosion probe, …) are installed in accordance the Isometrics, Pipe support drawing and P&ID.',
     titleVi: 'Hoàn trả đủ thiết bị đặc biệt (SP-items, Spring Hanger, RO, Strainer)',
     howToCheckVi:
-      'Kiểm tra đã lắp lại toàn bộ Restriction Orifice (RO — đúng chiều mũi tên/lỗ trích), Y-Strainer (SPYS — đúng hướng dòng chảy), thiết bị đặc biệt (SP-items), Air Release Valve (SPSV) theo P&ID và ISO.',
+      'Kiểm tra đã lắp lại toàn bộ Restriction Orifice (RO — đúng chiều mũi tên/lỗ trích), Y-Strainer (SPYS — đúng flow direction), thiết bị đặc biệt (SP-items), Air Release Valve (SPSV) theo P&ID và ISO.',
     specReferences: ['50009-00 Sec 5.3-5.4'],
     evidenceType: 'SPECIAL_ITEMS',
   },
@@ -446,9 +446,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.10',
     officialTextEn: 'Ensure that the Installation of Piping , Valve , Pipe support , Instruments and Mechanical equipment are installed in accordance to the Isometrics, Pipe support drawing and P&ID.',
-    titleVi: 'Kiểm tra đồng bộ Đường ống, Van, Gối đỡ, Thiết bị đo & Đầu phun Sprinkler',
+    titleVi: 'Kiểm tra đồng bộ Piping, Valve, Support, Instrument và Sprinkler',
     howToCheckVi:
-      'Kiểm tra lắp lại 100% đầu phun Deluge Spray Nozzle (đúng K-factor & góc phun trên bảng P&ID, siết giữ bushing bằng 2 cờ-lê theo 50006-00 Sec 6.6), toàn bộ Pressure Gauge/Transmitter, Van và Gối đỡ (đã siết đủ bu-lông kẹp, đủ khe hở guide, không cấn xước ống).',
+      'Kiểm tra lắp lại 100% Deluge Spray Nozzle (đúng K-factor & góc phun trên bảng P&ID, siết giữ bushing bằng 2 cờ-lê theo 50006-00 Sec 6.6), toàn bộ Pressure Gauge/Transmitter, Valve và Support (đã siết đủ bolt clamp, đủ khe hở guide, không cấn xước pipe).',
     specReferences: ['50009-00 Sec 5.3-5.4', '50006-00 Sec 6.6'],
     evidenceType: 'FULL_REINSTALL',
   },
@@ -458,9 +458,9 @@ export const P05A_CHECKLIST_ITEMS: ChecksheetClauseDefinition[] = [
     section: 'Inspection Checks',
     clauseNo: '2.11',
     officialTextEn: 'Ensure that all pipe penetration collars have been correctly installed.',
-    titleVi: 'Kiểm tra hoàn thiện cổ ống xuyên sàn (Deck Penetration Collars)',
+    titleVi: 'Lắp đủ Deck Penetration Collars',
     howToCheckVi:
-      'Đi kiểm tra từng vị trí DECK PENETRATION ghi trên ISO: đảm bảo vòng cổ xuyên sàn / seal chống cháy / lót bảo vệ ống GRE tại lỗ xuyên sàn được lắp kín và không cọ sát kim loại trực tiếp vào ống GRE.',
+      'Đi kiểm tra từng vị trí DECK PENETRATION ghi trên ISO: đảm bảo penetration collar, seal chống cháy và liner bảo vệ pipe GRE được lắp kín, kim loại không cọ trực tiếp vào pipe GRE.',
     specReferences: ['50009-00 Sec 5.4', 'ISO Drawings'],
     evidenceType: 'PENETRATION_COLLARS',
   },
@@ -577,14 +577,14 @@ export const A12_FIRE_KIT_TABLE: Record<
 };
 
 export const A12_SEVEN_STEPS_VI = [
-  'Bước 0 (Điều kiện tiên quyết): Mối dán keo PSX-60 đã đủ thời gian curing hoàn toàn (Table 2.1), đã nghiệm thu ngoại quan và ghi Joint ID.',
-  'Bước 1 (Xác nhận loại Fitting): Kiểm tra nhãn Fitting — 2000M-FP-PP-G bắt buộc phủ PSX-111 (3oz, cam đỏ); 2000M-FP-PP-B bắt buộc phủ RP-10 (6oz, đen). KHÔNG dùng để dán ống!',
+  'Bước 0 (Điều kiện tiên quyết): Bonded joint PSX-60 đã đủ thời gian curing hoàn toàn (Table 2.1), đã nghiệm thu visual và ghi Joint ID.',
+  'Bước 1 (Xác nhận loại Fitting): Kiểm tra nhãn Fitting — 2000M-FP-PP-G bắt buộc phủ PSX-111 (3oz, cam đỏ); 2000M-FP-PP-B bắt buộc phủ RP-10 (6oz, đen). KHÔNG dùng để dán pipe!',
   'Bước 2 (Đánh dấu & Mài 30 mm): Đo cách mép Fitting đúng 30 mm, dán băng keo che chắn giới hạn mép gọn, mài nhám 40–60 grit sạch khô (không bụi/dầu).',
   'Bước 3 (Kiểm soát môi trường): T <= 40°C, độ ẩm RH <= 85%, không thi công dưới trời mưa/ẩm. Nếu < 20°C (PSX-111) phải sấy ấm bề mặt >= 20°C.',
-  'Bước 4 (Kiểm tra Kit & Trộn 100%): Kiểm tra đủ số lượng Kit theo size ống, Batch No., Expiry Date (bảo quản 0–38°C). Đổ 100% Part B vào Part A, trộn đều tối thiểu 60 giây (CẤM chia lẻ kit!).',
+  'Bước 4 (Kiểm tra Kit & Trộn 100%): Kiểm tra đủ số lượng Kit theo pipe size, Batch No., Expiry Date (bảo quản 0–38°C). Đổ 100% Part B vào Part A, trộn đều tối thiểu 60 giây (CẤM chia lẻ kit!).',
   'Bước 5 (Thi công & Đo WFT khi ướt): Trét đều phủ kín tràn mép Fitting, không rỗ khí/pinhole/chảy sệ/nứt. Đo ngay bằng kim đo (pins): PSX-111 >= 7 mm (wet); RP-10 >= 2 mm (wet).',
-  'Bước 6 (Đóng rắn & Nghiệm thu): Để tự đóng rắn (không va chạm khi đang khô). Lỗi rỗ/nứt/mỏng phải mài 40–60 grit làm sạch và phủ lại.',
-  'Bước 7 (P05-A Flange Cover): Giữ hở flange khi thử áp (P02-A/P04-A). Sau thử áp ĐẠT, bọc 100% Flange Cover bằng keo Pitt-Char XP + lưới/băng thủy tinh + dây SS316, để đóng rắn 5–6 giờ.',
+  'Bước 6 (Curing & Nghiệm thu): Để tự curing (không va chạm khi đang khô). Lỗi rỗ/nứt/mỏng phải mài 40–60 grit làm sạch và phủ lại.',
+  'Bước 7 (P05-A Flange Cover): Giữ hở flange khi thử áp (P02-A/P04-A). Sau thử áp ĐẠT, bọc 100% Flange Cover bằng keo Pitt-Char XP + lưới/băng thủy tinh + dây SS316, để curing 5–6 giờ.',
 ];
 
 export const A12_FIVE_COMMON_MISTAKES_VI = [

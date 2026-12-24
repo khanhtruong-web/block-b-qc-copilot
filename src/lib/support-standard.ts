@@ -45,49 +45,49 @@ export interface SupportItem {
   mat?: string;
 }
 
-const PAD: SupportCheck = { id: 'pad', text: 'Tấm đệm cao su hoặc PVC dày 3 mm ôm hết phần ống nằm trong kẹp, không chỗ nào kim loại chạm ống', critical: true };
-const SADDLE: SupportCheck = { id: 'saddle', text: 'Blank saddle đã dán lên ống ở cả hai phía kẹp, khe tới kẹp 0–3 mm', expect: 'Mối dán do bonder có chứng chỉ thực hiện', critical: true };
-const SHOE_WELD: SupportCheck = { id: 'shoeweld', text: 'Đế shoe đã HÀN vào thép đỡ, hàn góc 6 mm kín chu vi', critical: true };
-const SHOE_FREE: SupportCheck = { id: 'shoefree', text: 'Đế shoe KHÔNG hàn, nằm phẳng và trượt được trên thép đỡ', critical: true };
-const CLAMP_BOLT: SupportCheck = { id: 'bolt', text: 'Đủ bulong kẹp hai bên, đã siết, đúng cỡ', expect: 'A193-B7 / A194-2H' };
-const FRAME_BOLT: SupportCheck = { id: 'framebolt', text: 'Khung bắt vào flange bằng bulong dài hơn một lần đường kính; siết vừa đủ, không ép nứt flange', critical: true };
-const FULL_CONTACT: SupportCheck = { id: 'contact', text: 'Đế khung nằm phẳng trên thép đỡ, không kênh, không chèn tạm' };
+const PAD: SupportCheck = { id: 'pad', text: 'Liner pad cao su hoặc PVC dày 3 mm ôm hết phần pipe nằm trong clamp, không chỗ nào kim loại chạm pipe', critical: true };
+const SADDLE: SupportCheck = { id: 'saddle', text: 'Blank saddle đã dán lên pipe ở cả hai phía clamp, khe tới clamp 0–3 mm', expect: 'Bonded joint do bonder có chứng chỉ thực hiện', critical: true };
+const SHOE_WELD: SupportCheck = { id: 'shoeweld', text: 'Shoe đã HÀN vào thép đỡ, fillet weld 6 mm kín chu vi', critical: true };
+const SHOE_FREE: SupportCheck = { id: 'shoefree', text: 'Shoe KHÔNG hàn, nằm phẳng và trượt được trên thép đỡ', critical: true };
+const CLAMP_BOLT: SupportCheck = { id: 'bolt', text: 'Đủ bolt clamp hai bên, đã siết, đúng size', expect: 'A193-B7 / A194-2H' };
+const FRAME_BOLT: SupportCheck = { id: 'framebolt', text: 'Frame bắt vào flange bằng bolt dài hơn một lần đường kính; siết vừa đủ, không ép nứt flange', critical: true };
+const FULL_CONTACT: SupportCheck = { id: 'contact', text: 'Đế frame nằm phẳng trên thép đỡ, không kênh, không chèn tạm' };
 
 export const SUPPORT_FAMILIES: Record<string, SupportFamily> = {
-  A01: { name: 'Clamp Anchor – kẹp neo', role: 'Giữ chặt mọi phương', weld: 'WELD', weldText: 'Hàn đế shoe 6 mm kín chu vi', checks: [SHOE_WELD, SADDLE, PAD, CLAMP_BOLT] },
-  A02: { name: 'U-Clamp Anchor – kẹp U neo', role: 'Giữ chặt mọi phương, ống 1"–3"', weld: 'BOLT', weldText: 'Bắt bulong vào thép đỡ', checks: [SADDLE, PAD, { id: 'strip', text: 'Tấm lót 6 mm (PTFE) nằm giữa ống và thép đỡ' }, { id: 'topgap', text: 'Khe giữa kẹp U và đỉnh ống', expect: '1–3 mm' }, CLAMP_BOLT] },
-  A03: { name: 'Clamp Vertical Stopper – kẹp chặn đứng', role: 'Đỡ tải đứng của ống đứng', weld: 'WELD', weldText: 'Hàn vào thép đỡ 6 mm kín chu vi', checks: [{ ...SHOE_WELD, text: 'Đế kẹp đã HÀN vào thép đỡ, hàn góc 6 mm kín chu vi' }, { ...SADDLE, text: 'Blank saddle đã dán lên ống phía trên kẹp và tì lên kẹp', expect: 'Đúng chiều đứng như ISO' }, PAD, CLAMP_BOLT] },
-  G02: { name: 'Clamp Guide (protection sleeve) – kẹp dẫn hướng', role: 'Ống trượt dọc trong kẹp', weld: 'WELD', weldText: 'Hàn đế shoe 6 mm kín chu vi', checks: [SHOE_WELD, { id: 'slide', text: 'Khe giữa ống bọc sleeve và kẹp để ống trượt dọc', expect: '1–3 mm, có spacer tại bulong nên siết hết vẫn không bóp ống', critical: true }, PAD, CLAMP_BOLT] },
-  G05: { name: 'U-Clamp Guide – kẹp U dẫn hướng', role: 'Ống trượt dọc, ống 1"–3"', weld: 'BOLT', weldText: 'Bắt bulong vào thép đỡ', checks: [{ id: 'topgap', text: 'Khe giữa kẹp U và đỉnh ống, ống trượt dọc được', expect: '1–3 mm', critical: true }, PAD, { id: 'strip', text: 'Tấm lót 6 mm nằm giữa ống và thép đỡ' }, CLAMP_BOLT] },
-  G07: { name: 'Clamp Rest Guide – kẹp đỡ có dẫn hướng', role: 'Shoe trượt dọc giữa hai guide', weld: 'FREE', weldText: 'KHÔNG hàn shoe; chỉ hàn guide GU-33 / GU-34', checks: [SHOE_FREE, { id: 'guide', text: 'Đủ hai guide hai bên shoe, guide đã hàn vào thép đỡ, còn khe để trượt', expect: 'Khe 3 mm mỗi bên, trừ khi ISO ghi khác', critical: true }, PAD, CLAMP_BOLT] },
-  R03: { name: 'Clamp Rest – kẹp đỡ trượt', role: 'Chỉ đỡ, shoe trượt tự do', weld: 'FREE', weldText: 'KHÔNG hàn shoe vào thép đỡ', checks: [SHOE_FREE, PAD, CLAMP_BOLT] },
-  FA: { name: 'Anchor Flange Frame – khung neo flange', role: 'Giữ chặt tại flange', weld: 'WELD', weldText: 'Hàn đế 6 mm kín chu vi', checks: [{ ...SHOE_WELD, text: 'Đế khung đã HÀN vào thép đỡ, hàn góc 6 mm kín chu vi' }, FRAME_BOLT] },
-  FG: { name: 'Guide Flange Frame – khung dẫn hướng flange', role: 'Trượt dọc, chặn ngang và chặn nhấc', weld: 'FREE', weldText: 'KHÔNG hàn đế khung; chỉ hàn guide 6 mm', checks: [{ ...SHOE_FREE, text: 'Đế khung KHÔNG hàn vào thép đỡ' }, { id: 'guide', text: 'Đủ hai guide đã hàn 6 mm vào thép đỡ', expect: 'Khe 3 mm ở cạnh bên và phía trên đế', critical: true }, FRAME_BOLT, FULL_CONTACT] },
-  FGR: { name: 'Guide Rest Flange Frame – khung đỡ có dẫn hướng', role: 'Đỡ tại flange, trượt dọc, chặn ngang', weld: 'FREE', weldText: 'KHÔNG hàn đế khung; chỉ hàn guide 6 mm', checks: [{ ...SHOE_FREE, text: 'Đế khung KHÔNG hàn vào thép đỡ' }, { id: 'guide', text: 'Đủ hai guide hai bên đế, đã hàn 6 mm vào thép đỡ', expect: 'Khe 0–3 mm mỗi bên', critical: true }, FRAME_BOLT, FULL_CONTACT] },
-  FR: { name: 'Rest Flange Frame – khung đỡ flange', role: 'Chỉ đỡ tại flange', weld: 'FREE', weldText: 'KHÔNG hàn đế khung', checks: [{ ...SHOE_FREE, text: 'Đế khung KHÔNG hàn vào thép đỡ' }, FRAME_BOLT, FULL_CONTACT] },
-  GU31: { name: 'Guide cho ống trần', role: 'Chặn ngang, ống trượt dọc', weld: 'WELD', weldText: 'Hàn guide vào thép đỡ, mặt trong không hàn', checks: [{ id: 'gap', text: 'Khe giữa ống và guide hai bên', critical: true }, { id: 'irod', text: 'Đủ thanh I-Rod phi kim trên guide và tấm lót dưới ống, thép không chạm ống', critical: true }, { id: 'weld', text: 'Guide đã hàn vào thép đỡ; mặt trong không hàn, đã trám kín và sơn' }] },
-  GU32: { name: 'Chặn dọc cho ống trần', role: 'Chặn dọc trục', weld: 'PIPE', weldText: 'Hàn theo bản vẽ GU-32', checks: [{ id: 'gap', text: 'Khe giữa cữ chặn và thép đỡ hai phía', critical: true }, { id: 'weld', text: 'Cữ chặn đã hàn đủ, đúng số lượng' }] },
-  GU33: { name: 'Guide for Shoes – guide hai bên shoe', role: 'Chặn ngang, shoe trượt dọc', weld: 'WELD', weldText: 'Hàn guide vào thép đỡ, mặt trong không hàn', checks: [{ id: 'gap', text: 'Khe giữa đế shoe và guide, đo hai bên', critical: true }, { id: 'weld', text: 'Guide đã hàn vào thép đỡ, đầu guide hàn kín; mặt trong KHÔNG hàn, đã trám kín và sơn' }] },
-  GU34: { name: 'Heavy Guide for Shoes – guide nặng', role: 'Chặn ngang, shoe trượt dọc', weld: 'WELD', weldText: 'Hàn guide vào thép đỡ', checks: [{ id: 'gap', text: 'Khe giữa đế shoe và guide, đo hai bên', critical: true }, { id: 'weld', text: 'Guide đã hàn đủ vào thép đỡ' }] },
-  GU37: { name: 'Guide / Hold Down for Shoes', role: 'Chặn ngang và chặn nhấc shoe', weld: 'WELD', weldText: 'Hàn guide vào thép đỡ, không hàn vào shoe', checks: [{ id: 'gap', text: 'Khe ngang và khe đứng giữa đế shoe và hold-down', critical: true }, { id: 'set', text: 'Đủ bộ: cỡ 1–3 một bộ, cỡ 4–6 hai bộ' }, { id: 'weld', text: 'Hold-down hàn vào thép đỡ, KHÔNG dính vào shoe' }] },
-  GU39: { name: 'Axial Stop for Shoe – chặn dọc shoe', role: 'Chặn dọc trục', weld: 'WELD', weldText: 'Hàn cữ chặn vào đáy shoe', checks: [{ id: 'gap', text: 'Khe giữa cữ chặn và thép đỡ, cả hai phía', critical: true }, { id: 'edge', text: 'Cữ chặn cách mép shoe', expect: 'Tối thiểu 25 mm' }, { id: 'stiff', text: 'Dầm đỡ có tấm tăng cứng tại chỗ chặn nếu bản vẽ yêu cầu' }] },
-  CL45: { name: 'Covered U-Bolt (non-grip) – ống CS/SS/DSS', role: 'Dẫn hướng, ống trượt dọc', weld: 'BOLT', weldText: 'Bắt bulong, không hàn', checks: [{ id: 'gap', text: 'Khe giữa ống và U-bolt ở hai bên và phía trên', expect: '3 mm', critical: true }, { id: 'sheath', text: 'U-bolt có vỏ neoprene, có thanh I-Rod dưới ống', critical: true }, { id: 'nuts', text: 'Đai ốc khoá phía trên, long-đền phẳng; ren nhô khỏi đai ốc dưới', expect: 'Tối thiểu 10 mm' }] },
-  CL46: { name: 'Covered U-Bolt (grip) – ống CS/SS/DSS', role: 'Kẹp giữ ống', weld: 'BOLT', weldText: 'Bắt bulong, không hàn', checks: [{ id: 'grip', text: 'U-bolt ôm sát ống, vỏ neoprene có rãnh, có thanh I-Rod dưới ống', critical: true }, { id: 'nuts', text: 'Hai đai ốc phía dưới mỗi nhánh; ren nhô ra', expect: 'Tối thiểu 10 mm' }] },
-  CL47: { name: 'Covered U-Bolt (non-grip) – ống Cu-Ni', role: 'Dẫn hướng, ống trượt dọc', weld: 'BOLT', weldText: 'Bắt bulong, không hàn', checks: [{ id: 'gap', text: 'Khe giữa ống và U-bolt ở hai bên và phía trên', expect: '3 mm', critical: true }, { id: 'sheath', text: 'U-bolt có vỏ neoprene, có thanh I-Rod dưới ống, có wear pad nếu yêu cầu', critical: true }, { id: 'nuts', text: 'Đai ốc khoá phía trên, long-đền phẳng; ren nhô khỏi đai ốc dưới', expect: 'Tối thiểu 10 mm' }] },
-  CL48: { name: 'Covered U-Bolt (grip) – ống Cu-Ni', role: 'Kẹp giữ ống', weld: 'BOLT', weldText: 'Bắt bulong, không hàn', checks: [{ id: 'grip', text: 'U-bolt ôm sát ống, vỏ neoprene có rãnh, có thanh I-Rod dưới ống', critical: true }, { id: 'nuts', text: 'Hai đai ốc phía dưới mỗi nhánh; ren nhô ra', expect: 'Tối thiểu 10 mm' }] },
-  SH23: { name: 'Clamped Shoe – shoe kẹp', role: 'Đỡ ống, shoe bắt bằng kẹp', weld: 'FREE', weldText: 'Shoe trượt; hàn hay không theo loại guide/stop đi kèm trên ISO', checks: [{ id: 'liner', text: 'Đủ hai kẹp có lớp lót PL-16; shoe dài từ 500 mm có thêm kẹp giữa', critical: true }, { id: 'centre', text: 'Tâm shoe nằm đúng tâm dầm đỡ, trừ khi ISO ghi khác' }, { id: 'bolt', text: 'Bulong kẹp đủ, đã siết' }] },
+  A01: { name: 'Clamp Anchor', role: 'Giữ chặt mọi phương', weld: 'WELD', weldText: 'Hàn shoe 6 mm kín chu vi', checks: [SHOE_WELD, SADDLE, PAD, CLAMP_BOLT] },
+  A02: { name: 'U-Clamp Anchor', role: 'Giữ chặt mọi phương, pipe 1"–3"', weld: 'BOLT', weldText: 'Bắt bolt vào thép đỡ', checks: [SADDLE, PAD, { id: 'strip', text: 'Liner strip 6 mm (PTFE) nằm giữa pipe và thép đỡ' }, { id: 'topgap', text: 'Khe giữa U-clamp và đỉnh pipe', expect: '1–3 mm' }, CLAMP_BOLT] },
+  A03: { name: 'Clamp Vertical Stopper', role: 'Đỡ tải đứng của pipe đứng', weld: 'WELD', weldText: 'Hàn vào thép đỡ 6 mm kín chu vi', checks: [{ ...SHOE_WELD, text: 'Đế clamp đã HÀN vào thép đỡ, fillet weld 6 mm kín chu vi' }, { ...SADDLE, text: 'Blank saddle đã dán lên pipe phía trên clamp và tì lên clamp', expect: 'Đúng chiều đứng như ISO' }, PAD, CLAMP_BOLT] },
+  G02: { name: 'Clamp Guide (protection sleeve)', role: 'Pipe trượt dọc trong clamp', weld: 'WELD', weldText: 'Hàn shoe 6 mm kín chu vi', checks: [SHOE_WELD, { id: 'slide', text: 'Khe giữa pipe bọc sleeve và clamp để pipe trượt dọc', expect: '1–3 mm, có spacer tại bolt nên siết hết vẫn không bóp pipe', critical: true }, PAD, CLAMP_BOLT] },
+  G05: { name: 'U-Clamp Guide', role: 'Pipe trượt dọc, pipe 1"–3"', weld: 'BOLT', weldText: 'Bắt bolt vào thép đỡ', checks: [{ id: 'topgap', text: 'Khe giữa U-clamp và đỉnh pipe, pipe trượt dọc được', expect: '1–3 mm', critical: true }, PAD, { id: 'strip', text: 'Liner strip 6 mm nằm giữa pipe và thép đỡ' }, CLAMP_BOLT] },
+  G07: { name: 'Clamp Rest Guide', role: 'Shoe trượt dọc giữa hai guide', weld: 'FREE', weldText: 'KHÔNG hàn shoe; chỉ hàn guide GU-33 / GU-34', checks: [SHOE_FREE, { id: 'guide', text: 'Đủ hai guide hai bên shoe, guide đã hàn vào thép đỡ, còn khe để trượt', expect: 'Khe 3 mm mỗi bên, trừ khi ISO ghi khác', critical: true }, PAD, CLAMP_BOLT] },
+  R03: { name: 'Clamp Rest', role: 'Chỉ đỡ, shoe trượt tự do', weld: 'FREE', weldText: 'KHÔNG hàn shoe vào thép đỡ', checks: [SHOE_FREE, PAD, CLAMP_BOLT] },
+  FA: { name: 'Anchor Flange Frame', role: 'Giữ chặt tại flange', weld: 'WELD', weldText: 'Hàn đế 6 mm kín chu vi', checks: [{ ...SHOE_WELD, text: 'Đế frame đã HÀN vào thép đỡ, fillet weld 6 mm kín chu vi' }, FRAME_BOLT] },
+  FG: { name: 'Guide Flange Frame', role: 'Trượt dọc, chặn ngang và chặn nhấc', weld: 'FREE', weldText: 'KHÔNG hàn đế frame; chỉ hàn guide 6 mm', checks: [{ ...SHOE_FREE, text: 'Đế frame KHÔNG hàn vào thép đỡ' }, { id: 'guide', text: 'Đủ hai guide đã hàn 6 mm vào thép đỡ', expect: 'Khe 3 mm ở cạnh bên và phía trên đế', critical: true }, FRAME_BOLT, FULL_CONTACT] },
+  FGR: { name: 'Guide Rest Flange Frame', role: 'Đỡ tại flange, trượt dọc, chặn ngang', weld: 'FREE', weldText: 'KHÔNG hàn đế frame; chỉ hàn guide 6 mm', checks: [{ ...SHOE_FREE, text: 'Đế frame KHÔNG hàn vào thép đỡ' }, { id: 'guide', text: 'Đủ hai guide hai bên đế, đã hàn 6 mm vào thép đỡ', expect: 'Khe 0–3 mm mỗi bên', critical: true }, FRAME_BOLT, FULL_CONTACT] },
+  FR: { name: 'Rest Flange Frame', role: 'Chỉ đỡ tại flange', weld: 'FREE', weldText: 'KHÔNG hàn đế frame', checks: [{ ...SHOE_FREE, text: 'Đế frame KHÔNG hàn vào thép đỡ' }, FRAME_BOLT, FULL_CONTACT] },
+  GU31: { name: 'Guide for Bare Pipe', role: 'Chặn ngang, pipe trượt dọc', weld: 'WELD', weldText: 'Hàn guide vào thép đỡ, mặt trong không hàn', checks: [{ id: 'gap', text: 'Khe giữa pipe và guide hai bên', critical: true }, { id: 'irod', text: 'Đủ I-Rod phi kim trên guide và liner plate dưới pipe, thép không chạm pipe', critical: true }, { id: 'weld', text: 'Guide đã hàn vào thép đỡ; mặt trong không hàn, đã trám kín và sơn' }] },
+  GU32: { name: 'Axial Stop for Bare Pipe', role: 'Chặn dọc trục', weld: 'PIPE', weldText: 'Hàn theo bản vẽ GU-32', checks: [{ id: 'gap', text: 'Khe giữa stopper và thép đỡ hai phía', critical: true }, { id: 'weld', text: 'Stopper đã hàn đủ, đúng số lượng' }] },
+  GU33: { name: 'Guide for Shoes', role: 'Chặn ngang, shoe trượt dọc', weld: 'WELD', weldText: 'Hàn guide vào thép đỡ, mặt trong không hàn', checks: [{ id: 'gap', text: 'Khe giữa shoe và guide, đo hai bên', critical: true }, { id: 'weld', text: 'Guide đã hàn vào thép đỡ, đầu guide seal weld; mặt trong KHÔNG hàn, đã trám kín và sơn' }] },
+  GU34: { name: 'Heavy Guide for Shoes', role: 'Chặn ngang, shoe trượt dọc', weld: 'WELD', weldText: 'Hàn guide vào thép đỡ', checks: [{ id: 'gap', text: 'Khe giữa shoe và guide, đo hai bên', critical: true }, { id: 'weld', text: 'Guide đã hàn đủ vào thép đỡ' }] },
+  GU37: { name: 'Guide / Hold Down for Shoes', role: 'Chặn ngang và chặn nhấc shoe', weld: 'WELD', weldText: 'Hàn guide vào thép đỡ, không hàn vào shoe', checks: [{ id: 'gap', text: 'Khe ngang và khe đứng giữa shoe và hold-down', critical: true }, { id: 'set', text: 'Đủ bộ: size 1–3 một bộ, size 4–6 hai bộ' }, { id: 'weld', text: 'Hold-down hàn vào thép đỡ, KHÔNG dính vào shoe' }] },
+  GU39: { name: 'Axial Stop for Shoe', role: 'Chặn dọc trục', weld: 'WELD', weldText: 'Hàn stopper vào đáy shoe', checks: [{ id: 'gap', text: 'Khe giữa stopper và thép đỡ, cả hai phía', critical: true }, { id: 'edge', text: 'Stopper cách mép shoe', expect: 'Tối thiểu 25 mm' }, { id: 'stiff', text: 'Dầm đỡ có stiffener tại chỗ chặn nếu bản vẽ yêu cầu' }] },
+  CL45: { name: 'Covered U-Bolt (non-grip), CS/SS/DSS', role: 'Dẫn hướng, pipe trượt dọc', weld: 'BOLT', weldText: 'Bắt bolt, không hàn', checks: [{ id: 'gap', text: 'Khe giữa pipe và U-bolt ở hai bên và phía trên', expect: '3 mm', critical: true }, { id: 'sheath', text: 'U-bolt có neoprene sheath, có I-Rod dưới pipe', critical: true }, { id: 'nuts', text: 'Lock nut phía trên, flat washer; thread nhô khỏi nut dưới', expect: 'Tối thiểu 10 mm' }] },
+  CL46: { name: 'Covered U-Bolt (grip), CS/SS/DSS', role: 'Giữ chặt pipe', weld: 'BOLT', weldText: 'Bắt bolt, không hàn', checks: [{ id: 'grip', text: 'U-bolt ôm sát pipe, neoprene sheath có rãnh, có I-Rod dưới pipe', critical: true }, { id: 'nuts', text: 'Hai nut phía dưới mỗi nhánh; thread nhô ra', expect: 'Tối thiểu 10 mm' }] },
+  CL47: { name: 'Covered U-Bolt (non-grip), Cu-Ni', role: 'Dẫn hướng, pipe trượt dọc', weld: 'BOLT', weldText: 'Bắt bolt, không hàn', checks: [{ id: 'gap', text: 'Khe giữa pipe và U-bolt ở hai bên và phía trên', expect: '3 mm', critical: true }, { id: 'sheath', text: 'U-bolt có neoprene sheath, có I-Rod dưới pipe, có wear pad nếu yêu cầu', critical: true }, { id: 'nuts', text: 'Lock nut phía trên, flat washer; thread nhô khỏi nut dưới', expect: 'Tối thiểu 10 mm' }] },
+  CL48: { name: 'Covered U-Bolt (grip), Cu-Ni', role: 'Giữ chặt pipe', weld: 'BOLT', weldText: 'Bắt bolt, không hàn', checks: [{ id: 'grip', text: 'U-bolt ôm sát pipe, neoprene sheath có rãnh, có I-Rod dưới pipe', critical: true }, { id: 'nuts', text: 'Hai nut phía dưới mỗi nhánh; thread nhô ra', expect: 'Tối thiểu 10 mm' }] },
+  SH23: { name: 'Clamped Shoe', role: 'Đỡ pipe, shoe bắt bằng clamp', weld: 'FREE', weldText: 'Shoe trượt; hàn hay không theo loại guide/stop đi kèm trên ISO', checks: [{ id: 'liner', text: 'Đủ hai clamp có liner PL-16; shoe dài từ 500 mm có thêm clamp giữa', critical: true }, { id: 'centre', text: 'Tâm shoe nằm đúng tâm dầm đỡ, trừ khi ISO ghi khác' }, { id: 'bolt', text: 'Bolt clamp đủ, đã siết' }] },
 };
 
 /** Họ không có quy tắc riêng thì dùng quy tắc chung theo nhóm */
 const GROUPS: [RegExp, SupportFamily][] = [
-  [/^SH/, { name: 'Welded Pipe Shoe – shoe hàn', role: 'Đỡ ống, trượt trên thép đỡ', weld: 'FREE', weldText: 'Shoe hàn vào pad ống; đế không hàn vào thép đỡ trừ khi ISO ghi', checks: [{ id: 'weld', text: 'Mối hàn shoe–pad–ống hoàn tất, đạt NDE theo yêu cầu, xong trước khi thử áp', critical: true, only: 'P02' }, { id: 'free', text: 'Đế shoe không bị hàn dính vào thép đỡ, trừ khi ISO ghi neo', critical: true }, { id: 'centre', text: 'Tâm shoe nằm đúng tâm dầm đỡ, shoe không tụt khỏi dầm' }, { id: 'vent', text: 'Lỗ thoát 6 mm trên pad để hở khi thử áp, trám mastic sau thử áp' }] }],
-  [/^VA(11|16|23|24|25|26)/, { name: 'Trunnion – chân đỡ', role: 'Đỡ ống bằng chân hàn vào ống hoặc co', weld: 'PIPE', weldText: 'Trunnion hàn vào wear pad; đế trượt tự do, không hàn trừ khi ISO ghi neo', checks: [{ id: 'weld', text: 'Mối hàn trunnion–pad–ống hoàn tất trước khi thử áp, không khoét lỗ vào ống', critical: true, only: 'P02' }, { id: 'free', text: 'Đế trunnion trượt tự do trên bearing plate GU-20, KHÔNG hàn dính, trừ khi ISO ghi neo', critical: true }, { id: 'vent', text: 'Lỗ thoát 6 mm để hở khi thử áp; sau thử áp trám bằng mastic, không hàn kín', critical: true }] }],
-  [/^VA/, { name: 'Phụ kiện hàn vào ống', role: 'Pad, lug, khung đỡ gắn vào ống', weld: 'PIPE', weldText: 'Hàn vào ống theo bản vẽ', checks: [{ id: 'weld', text: 'Mối hàn hoàn tất trước khi thử áp, đạt NDE', critical: true, only: 'P02' }, { id: 'vent', text: 'Lỗ thoát trên pad đã trám mastic sau thử áp', only: 'P05' }] }],
+  [/^SH/, { name: 'Welded Pipe Shoe', role: 'Đỡ pipe, trượt trên thép đỡ', weld: 'FREE', weldText: 'Shoe hàn vào wear pad; đế không hàn vào thép đỡ trừ khi ISO ghi', checks: [{ id: 'weld', text: 'Weld shoe–pad–pipe hoàn tất, đạt NDE theo yêu cầu, xong trước khi thử áp', critical: true, only: 'P02' }, { id: 'free', text: 'Shoe không bị hàn dính vào thép đỡ, trừ khi ISO ghi neo', critical: true }, { id: 'centre', text: 'Tâm shoe nằm đúng tâm dầm đỡ, shoe không tụt khỏi dầm' }, { id: 'vent', text: 'Vent hole 6 mm trên pad để hở khi thử áp, trám mastic sau thử áp' }] }],
+  [/^VA(11|16|23|24|25|26)/, { name: 'Trunnion', role: 'Đỡ pipe bằng chân hàn vào pipe hoặc elbow', weld: 'PIPE', weldText: 'Trunnion hàn vào wear pad; đế trượt tự do, không hàn trừ khi ISO ghi neo', checks: [{ id: 'weld', text: 'Weld trunnion–pad–pipe hoàn tất trước khi thử áp, không khoét lỗ vào pipe', critical: true, only: 'P02' }, { id: 'free', text: 'Đế trunnion trượt tự do trên bearing plate GU-20, KHÔNG hàn dính, trừ khi ISO ghi neo', critical: true }, { id: 'vent', text: 'Vent hole 6 mm để hở khi thử áp; sau thử áp trám bằng mastic, không seal weld', critical: true }] }],
+  [/^VA/, { name: 'Welded Attachment', role: 'Pad, lug, frame đỡ gắn vào pipe', weld: 'PIPE', weldText: 'Hàn vào pipe theo bản vẽ', checks: [{ id: 'weld', text: 'Weld hoàn tất trước khi thử áp, đạt NDE', critical: true, only: 'P02' }, { id: 'vent', text: 'Vent hole trên pad đã trám mastic sau thử áp', only: 'P05' }] }],
   [/^GU/, { name: 'Guide / Stop', role: 'Dẫn hướng hoặc chặn dọc', weld: 'WELD', weldText: 'Hàn vào thép đỡ theo bản vẽ', checks: [{ id: 'gap', text: 'Khe guide/stop đúng mã hàng, đo cả hai phía', critical: true }, { id: 'weld', text: 'Đã hàn đủ vào thép đỡ, không hàn dính vào shoe hoặc trunnion' }] }],
-  [/^CL/, { name: 'Kẹp ống / U-bolt / phụ kiện treo', role: 'Giữ hoặc dẫn hướng ống', weld: 'BOLT', weldText: 'Bắt bulong', checks: [{ id: 'liner', text: 'Đủ lớp lót, kim loại không chạm ống', critical: true }, { id: 'bolt', text: 'Đủ bulong, đai ốc khoá, đã siết' }] }],
-  [/^PL/, { name: 'Tấm lót / tấm trượt', role: 'Cách ly hoặc giảm ma sát', weld: 'NONE', weldText: 'Theo bản vẽ', checks: [{ id: 'plate', text: 'Tấm lót đúng loại, đúng mặt, không rách, không lệch khỏi ống', critical: true }] }],
-  [/^BR/, { name: 'Giằng nhánh nhỏ', role: 'Chống rung nhánh ≤ 1 1/2"', weld: 'PIPE', weldText: 'Theo bản vẽ', checks: [{ id: 'brace', text: 'Giằng đủ hai phương, đúng kiểu', critical: true }] }],
-  [/^LG/, { name: 'Lug treo', role: 'Đỡ tại lug', weld: 'PIPE', weldText: 'Hàn vào ống hoặc co', checks: [{ id: 'weld', text: 'Mối hàn lug hoàn tất trước khi thử áp', critical: true, only: 'P02' }] }],
+  [/^CL/, { name: 'Pipe clamp, U-bolt, hanger', role: 'Giữ hoặc dẫn hướng pipe', weld: 'BOLT', weldText: 'Bắt bolt', checks: [{ id: 'liner', text: 'Đủ liner, kim loại không chạm pipe', critical: true }, { id: 'bolt', text: 'Đủ bolt, lock nut, đã siết' }] }],
+  [/^PL/, { name: 'Liner plate, slide plate', role: 'Cách ly hoặc giảm ma sát', weld: 'NONE', weldText: 'Theo bản vẽ', checks: [{ id: 'plate', text: 'Liner plate đúng loại, đúng mặt, không rách, không lệch khỏi pipe', critical: true }] }],
+  [/^BR/, { name: 'Small bore bracing', role: 'Chống rung branch ≤ 1 1/2"', weld: 'PIPE', weldText: 'Theo bản vẽ', checks: [{ id: 'brace', text: 'Bracing đủ hai phương, đúng kiểu', critical: true }] }],
+  [/^LG/, { name: 'Hanging lug', role: 'Đỡ tại lug', weld: 'PIPE', weldText: 'Hàn vào pipe hoặc elbow', checks: [{ id: 'weld', text: 'Weld lug hoàn tất trước khi thử áp', critical: true, only: 'P02' }] }],
 ];
 
 export function familyOf(item: SupportItem): SupportFamily | undefined {
@@ -190,6 +190,19 @@ export interface StdSection {
   pages: number[];
 }
 
+/** Tên phần trong số liệu bóc sẵn đã nằm trên máy người dùng: đổi từ kỹ thuật sang tiếng Anh lúc hiển thị */
+const SECTION_WORDS: [RegExp, string][] = [
+  [/Mặt bích và mối nối bích/, 'Flange và flange joint'],
+  [/Bảng nhánh/, 'Branch table'],
+  [/thép \(CS/, 'steel (CS'],
+  [/Vật liệu và bulong/, 'Vật liệu và bolt'],
+  [/Bảng chọn phụ kiện inline/, 'Bảng chọn inline fitting'],
+  [/support ống FRP/, 'support pipe FRP'],
+  [/bản vẽ thép/, 'bản vẽ steel'],
+  [/Ghi chú chung/, 'General notes'],
+];
+export const sectionTitle = (t: string): string => SECTION_WORDS.reduce((s, [a, b]) => s.replace(a, b), t);
+
 /** Trang → ý kiến COMPANY ghi trên bản Code 2 */
 export type StdComments = Record<string, string[]>;
 
@@ -290,13 +303,13 @@ export function buildSupportStandard(pages: StdPage[], fileName: string): Suppor
 
 /** Tên cột dễ hiểu; các chữ còn lại xem trên bản vẽ */
 export const DIM_LABEL: Record<string, string> = {
-  BOLT: 'Bulong',
-  HOLES: 'Số lỗ bắt vào bích',
+  BOLT: 'Bolt',
+  HOLES: 'Số lỗ bắt vào flange',
   THK: 'Dày blank saddle',
   'VER.': 'Tải đứng cho phép (kN)',
   'LAT.': 'Tải ngang cho phép (kN)',
   AXIAL: 'Tải dọc cho phép (kN)',
-  'OD ống': 'OD ống (mm)',
+  'OD ống': 'Pipe OD (mm)',
   '(mm)': 'DN',
 };
 
@@ -328,9 +341,9 @@ export function verifySupport(item: SupportItem, o: { std?: SupportStandard | nu
 
   const want = o.pipeClass ? seriesOfClass[o.pipeClass] : undefined;
   if (item.series && want && !want.includes(item.series))
-    out.push({ level: 'NG', text: `Kẹp cho ống Bondstrand ${item.series}, nhưng tuyến class ${o.pipeClass} dùng ${want.join('/')}`, detail: 'Đường kính trong của kẹp khác nhau: kẹp lỏng hoặc bóp ống. Yêu cầu nhà thầu xác nhận.' });
+    out.push({ level: 'NG', text: `Clamp cho pipe Bondstrand ${item.series}, nhưng line class ${o.pipeClass} dùng ${want.join('/')}`, detail: 'Đường kính trong của clamp khác nhau: clamp lỏng hoặc bóp pipe. Yêu cầu nhà thầu xác nhận.' });
   if (o.pipeSizes?.length && !o.pipeSizes.includes(item.nps))
-    out.push({ level: 'WARN', text: `Support cỡ ${item.nps}", đường kính ống trên ISO chỉ có ${o.pipeSizes.join('", ')}"` });
+    out.push({ level: 'WARN', text: `Support size ${item.nps}", pipe trên ISO chỉ có ${o.pipeSizes.join('", ')}"` });
 
   const d = dimsFor(o.std, item);
   if (item.h && /^F/.test(item.family) && d) {
@@ -346,7 +359,7 @@ export function verifySupport(item: SupportItem, o: { std?: SupportStandard | nu
   if (o.note && /NOT WELD/i.test(o.note) && known?.weld === 'WELD')
     out.push({ level: 'NG', text: 'ISO ghi không hàn, nhưng loại này theo chuẩn phải hàn', detail: 'Hỏi Engineering trước khi nghiệm thu.' });
   if (o.stressCritical && /^CL4[56]$/.test(item.family))
-    out.push({ level: 'NG', text: `${item.std} chỉ dùng cho tuyến không stress critical, mà tuyến này stress critical`, detail: 'Note trên bản vẽ chuẩn.' });
+    out.push({ level: 'NG', text: `${item.std} chỉ dùng cho line không stress critical, mà line này stress critical`, detail: 'Note trên bản vẽ chuẩn.' });
   // ISO hay ghi góc lệch như S24E trong khi mã hàng chỉ ghi E: có chung một hướng là khớp
   const dirs = (s?: string): string[] => s?.toUpperCase().match(/^(UP|DOWN|[UDNSEW](?:[\d.]*[EWUD])?)/)?.[0].replace(/UP/, 'U').replace(/DOWN/, 'D').match(/[UDNSEW]/g) ?? [];
   const [a, b] = [dirs(item.ori), dirs(o.ori)];
