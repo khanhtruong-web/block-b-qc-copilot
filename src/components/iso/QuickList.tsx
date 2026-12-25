@@ -74,11 +74,11 @@ export default function QuickList(p: Props) {
 
   return (
     <div className="flex h-full flex-col bg-white" data-testid="quick-list">
-      <div className="flex items-center gap-2 border-b border-slate-200 px-3 pb-2">
-        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-400 px-2.5">
-          <Search className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
+      <div className="flex items-center gap-2 border-b-2 border-slate-300 px-3 pb-2">
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border-2 border-slate-600 bg-white px-2.5">
+          <Search className="h-5 w-5 shrink-0 text-slate-900" aria-hidden />
           <span className="sr-only">Tìm số in trên bản giấy</span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm số trên bản in: FLJ, STD, valve, joint" autoComplete="off" autoCorrect="off" className="h-full min-w-0 flex-1 bg-transparent text-base outline-none" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm số trên bản in: FLJ, STD, valve, joint" autoComplete="off" autoCorrect="off" className="h-full min-w-0 flex-1 bg-transparent text-base font-medium text-black placeholder:text-slate-600 outline-none" />
           {q && (
             <button type="button" onClick={() => setQ('')} aria-label="Xoá ô tìm" className="-mr-1.5 flex h-11 w-9 items-center justify-center">
               <X className="h-5 w-5" />
@@ -90,12 +90,12 @@ export default function QuickList(p: Props) {
       <div ref={box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {plain && (
           <>
-            <div className={`flex items-center gap-3 border-b border-slate-200 px-3 py-2 ${p.print === 'NG' ? 'bg-red-50' : p.print ? 'bg-emerald-50' : 'bg-amber-50'}`} data-testid="print-row">
+            <div className={`flex items-center gap-3 border-b border-slate-300 px-3 py-2 ${p.print === 'NG' ? 'bg-red-50' : p.print ? 'bg-emerald-50' : 'bg-amber-50'}`} data-testid="print-row">
               <div className="min-w-0 flex-1">
-                <p className="text-base leading-snug font-bold text-slate-950">
-                  Bản in đúng Rev <span className="rounded bg-slate-900 px-1.5 py-0.5 text-sm font-bold text-amber-300">{sheet.rev || '?'}</span>?
+                <p className="text-base leading-snug font-bold text-black">
+                  Bản in đúng Rev <span className="rounded bg-slate-950 px-1.5 py-0.5 text-sm font-bold text-amber-300">{sheet.rev || '?'}</span>?
                 </p>
-                <p className="text-sm text-slate-700">Xem title block trên bản in</p>
+                <p className="text-sm font-semibold text-slate-900">Xem title block trên bản in</p>
               </div>
               <VerdictButtons name="Bản in đúng Rev" value={p.print} onOk={() => p.onPrint('OK')} onNg={() => p.onPrint('NG')} />
             </div>
@@ -104,38 +104,38 @@ export default function QuickList(p: Props) {
                 type="button"
                 onClick={() => p.onCompare(bad[0]?.id)}
                 data-testid="pid-row"
-                className={`flex min-h-13 w-full items-center gap-3 border-b border-slate-200 px-3 py-2 text-left ${
-                  bad.length ? 'bg-red-50' : see.length ? 'bg-amber-50/60' : 'bg-emerald-50/50'
+                className={`flex min-h-13 w-full items-center gap-3 border-b border-slate-300 px-3 py-2 text-left ${
+                  bad.length ? 'bg-red-50' : see.length ? 'bg-amber-50' : 'bg-emerald-50/75'
                 }`}
               >
                 <GitCompareArrows
-                  className={`h-6 w-6 shrink-0 ${bad.length ? 'text-red-700' : see.length ? 'text-amber-700' : 'text-emerald-700'}`}
+                  className={`h-6 w-6 shrink-0 ${bad.length ? 'text-red-800' : see.length ? 'text-amber-800' : 'text-emerald-800'}`}
                   aria-hidden
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <span className={`text-base leading-snug font-bold ${bad.length ? 'text-red-900' : 'text-slate-950'}`}>{pidTitle}</span>
+                    <span className={`text-base leading-snug font-bold ${bad.length ? 'text-red-950' : 'text-black'}`}>{pidTitle}</span>
                     <span
                       className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
                         bad.length
                           ? 'bg-red-700 text-white'
                           : see.length
-                            ? 'bg-amber-200 text-amber-950'
+                            ? 'bg-amber-300 text-slate-950'
                             : 'bg-emerald-700 text-white'
                       }`}
                     >
                       {bad.length ? `${bad.length} lệch` : see.length ? `${see.length} cần xem` : 'Khớp'}
                     </span>
                   </span>
-                  <span className="line-clamp-2 text-sm text-slate-700">{pidDetail}</span>
+                  <span className="line-clamp-2 text-sm font-medium text-slate-900">{pidDetail}</span>
                 </span>
-                <ChevronRight className="h-5 w-5 shrink-0 text-slate-600" aria-hidden />
+                <ChevronRight className="h-5 w-5 shrink-0 text-slate-900" aria-hidden />
               </button>
             )}
           </>
         )}
 
-        <ul className="divide-y divide-slate-200">
+        <ul className="divide-y divide-slate-300">
           {items.map(({ spot, also }) => (
             <SpotRow key={spot.id} spot={spot} sheet={sheet} phase={phase} ctx={ctx} status={statusOf(spot.id)} here={p.at === spot.id} onOk={() => p.onOk([spot, ...also], false)} onNg={() => p.onNg(spot)} onOpen={() => p.onOpen(spot.id)} />
           ))}
@@ -207,19 +207,19 @@ function SpotRow({ spot, sheet, phase, ctx, status, here, onOk, onNg, onOpen }: 
   return (
     <li data-spot={spot.id} className={`flex items-center gap-2 border-l-4 py-1.5 pr-3 pl-2 ${here ? 'border-orange-600' : status === 'DONE' ? 'border-emerald-600' : status === 'NG' ? 'border-red-600' : 'border-transparent'} ${ROW[status]}`}>
       <button type="button" onClick={onOpen} aria-label={`Mở ${b.title}`} className="min-h-13 min-w-0 flex-1 py-0.5 text-left">
-        <span className="flex flex-wrap items-center gap-1.5 text-base leading-snug font-bold text-slate-950">
-          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 uppercase">
+        <span className="flex flex-wrap items-center gap-1.5 text-base leading-snug font-bold text-black">
+          <span className="rounded border border-slate-500 bg-slate-200 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950 uppercase">
             {KIND_LABEL[spot.kind]}
           </span>
           <span className="truncate">{b.title}</span>
-          {callout && <span className="rounded bg-slate-900 px-1.5 py-0.5 text-xs font-bold text-amber-300 tabular-nums">{callout}</span>}
+          {callout && <span className="rounded bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-amber-300 tabular-nums">{callout}</span>}
         </span>
-        <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-slate-800">
-          {b.hex && <span aria-hidden className="mr-1.5 inline-block h-3 w-4 rounded-sm border border-slate-600 align-baseline" style={{ backgroundColor: b.hex }} />}
+        <span className="mt-0.5 line-clamp-2 text-sm leading-snug font-semibold text-slate-900">
+          {b.hex && <span aria-hidden className="mr-1.5 inline-block h-3.5 w-4.5 rounded-xs border-2 border-slate-900 align-baseline" style={{ backgroundColor: b.hex }} />}
           {b.text}
         </span>
       </button>
-      {spot.out ? <span className="w-24 shrink-0 text-right text-sm font-bold text-slate-600">Gói khác kiểm</span> : <VerdictButtons name={b.title} value={VERDICT[status]} onOk={onOk} onNg={onNg} />}
+      {spot.out ? <span className="w-24 shrink-0 text-right text-sm font-bold text-slate-900">Gói khác kiểm</span> : <VerdictButtons name={b.title} value={VERDICT[status]} onOk={onOk} onNg={onNg} />}
     </li>
   );
 }
@@ -232,11 +232,11 @@ function GroupRow({ group: g, statusOf, onOk, onOpen }: { group: WalkGroup; stat
   return (
     <li data-group={g.key} className={`flex items-center gap-2 border-l-4 border-transparent py-1 pr-3 pl-2 ${ng ? 'bg-red-50' : done === st.length ? 'bg-emerald-50' : ''}`}>
       <button type="button" onClick={onOpen} aria-label={`Mở từng cái: ${g.title}`} className="min-h-13 min-w-0 flex-1 py-0.5 text-left">
-        <span className="block text-base leading-snug font-bold text-slate-950">
+        <span className="block text-base leading-snug font-bold text-black">
           {g.title}
-          {(done > 0 || ng > 0) && <span className="ml-2 text-sm text-slate-700 tabular-nums">{ng ? `${ng} lỗi` : `${done}/${st.length}`}</span>}
+          {(done > 0 || ng > 0) && <span className="ml-2 text-sm font-bold text-slate-900 tabular-nums">{ng ? `${ng} lỗi` : `${done}/${st.length}`}</span>}
         </span>
-        <span className="line-clamp-2 text-sm leading-snug text-slate-800">{g.text}</span>
+        <span className="line-clamp-2 text-sm leading-snug font-semibold text-slate-900">{g.text}</span>
       </button>
       {/* Bấm lỗi thì mở từng cái ra để chỉ đúng mối nào */}
       <VerdictButtons name={g.title} value={value} onOk={onOk} onNg={onOpen} />

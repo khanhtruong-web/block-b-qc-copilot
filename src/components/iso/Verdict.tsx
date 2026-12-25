@@ -20,10 +20,10 @@ export default function VerdictButtons({ name, value, onOk, onNg }: { name: stri
         }}
         className={`${base} ${
           ok
-            ? 'border-emerald-700 bg-emerald-700 text-white shadow-xs'
+            ? 'border-emerald-800 bg-emerald-700 text-white shadow-xs'
             : value === 'PART'
-              ? 'border-amber-600 bg-amber-100 text-amber-950'
-              : 'border-emerald-600/65 bg-emerald-50/50 text-emerald-800 hover:bg-emerald-100'
+              ? 'border-amber-700 bg-amber-100 text-amber-950'
+              : 'border-emerald-700 bg-white text-emerald-900 hover:bg-emerald-50'
         }`}
       >
         <Check className="h-6 w-6" strokeWidth={3} />
@@ -38,8 +38,8 @@ export default function VerdictButtons({ name, value, onOk, onNg }: { name: stri
         }}
         className={`${base} ${
           ng
-            ? 'border-red-700 bg-red-700 text-white shadow-xs'
-            : 'border-red-500/65 bg-red-50/50 text-red-700 hover:bg-red-100'
+            ? 'border-red-800 bg-red-700 text-white shadow-xs'
+            : 'border-red-700 bg-white text-red-800 hover:bg-red-50'
         }`}
       >
         <X className="h-6 w-6" strokeWidth={3} />

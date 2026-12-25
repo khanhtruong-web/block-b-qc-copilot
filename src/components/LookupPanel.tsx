@@ -17,15 +17,15 @@ export default function LookupPanel({ result: r, onLink, onClose }: Props) {
   const head = bad ? { t: 'Không khớp', c: 'bg-red-100 text-red-900' } : ok && !r.verdicts.some((v) => v.level === 'WARN') ? { t: 'Khớp', c: 'bg-emerald-100 text-emerald-900' } : r.verdicts.some((v) => v.level === 'WARN') ? { t: 'Cần xem lại', c: 'bg-amber-100 text-amber-900' } : null;
   return (
     <div className="flex h-full flex-col bg-white" data-testid="lookup-panel">
-      <div data-drag className="flex touch-none items-start gap-2 border-b border-slate-200 px-3 pb-2">
+      <div data-drag className="flex touch-none items-start gap-2 border-b-2 border-slate-300 px-3 pb-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
-            <h2 className="text-lg leading-tight font-bold break-all text-slate-950">{r.title}</h2>
+            <h2 className="text-lg leading-tight font-extrabold break-all text-black">{r.title}</h2>
             {head && <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${head.c}`}>{head.t}</span>}
           </div>
-          <p className="text-sm text-slate-700">{r.kind}</p>
+          <p className="text-sm font-semibold text-slate-900">{r.kind}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Đóng tra cứu" className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700">
+        <button type="button" onClick={onClose} aria-label="Đóng tra cứu" className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-950">
           <X className="h-6 w-6" />
         </button>
       </div>
@@ -41,11 +41,11 @@ export default function LookupPanel({ result: r, onLink, onClose }: Props) {
           </div>
         )}
         {r.facts.length > 0 && (
-          <dl className="mt-2 divide-y divide-slate-200 border-y border-slate-200 text-sm">
+          <dl className="mt-2 divide-y divide-slate-300 border-y border-slate-300 text-sm">
             {r.facts.map(([k, v]) => (
               <div key={k} className="flex gap-3 py-1.5">
-                <dt className="w-28 shrink-0 text-slate-600">{k}</dt>
-                <dd className="min-w-0 flex-1 font-bold break-words text-slate-950">{v}</dd>
+                <dt className="w-28 shrink-0 font-semibold text-slate-800">{k}</dt>
+                <dd className="min-w-0 flex-1 font-bold break-words text-black">{v}</dd>
               </div>
             ))}
           </dl>

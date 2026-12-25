@@ -44,12 +44,12 @@ function Thumb({ page, label, hosted, onOpen }: { page: number; label: string; h
     };
   }, [page, hosted]);
   return (
-    <button type="button" onClick={onOpen} className="mt-2 block w-full overflow-hidden rounded-lg border border-slate-400 text-left" data-testid="std-thumb">
+    <button type="button" onClick={onOpen} className="mt-2 block w-full overflow-hidden rounded-lg border-2 border-slate-600 text-left" data-testid="std-thumb">
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt={`Bản vẽ chuẩn ${label}`} className="aspect-[2/1] w-full bg-white object-cover object-top" />
       )}
-      <span className="flex min-h-11 items-center justify-between px-3 text-sm font-bold text-sky-900">
+      <span className="flex min-h-11 items-center justify-between bg-sky-50 px-3 text-sm font-bold text-[#003366]">
         Bản vẽ chuẩn {label}
         <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
       </span>
@@ -62,10 +62,10 @@ export function DocLine({ label, value, state, onOpen }: { label: string; value?
   const inner = (
     <>
       <span className="min-w-0 flex-1 text-sm leading-snug">
-        <span className="font-bold text-slate-950">{label}</span>
-        {value && <span className={`block break-words ${state === 'NG' ? 'font-bold text-red-800' : 'text-slate-800'}`}>{value}</span>}
+        <span className="font-bold text-black">{label}</span>
+        {value && <span className={`block break-words ${state === 'NG' ? 'font-bold text-red-900' : 'font-semibold text-slate-900'}`}>{value}</span>}
       </span>
-      {onOpen && <ChevronRight className="h-5 w-5 shrink-0 text-sky-900" aria-hidden />}
+      {onOpen && <ChevronRight className="h-5 w-5 shrink-0 text-[#003366]" aria-hidden />}
     </>
   );
   return (
@@ -101,11 +101,11 @@ export function SupportDocs({ spot, sheet, ctx, page, onStd, onPage }: { spot: I
         return (
           <div key={item.raw}>
             {entry && <Thumb page={entry.pages[0]} label={item.std} hosted={hostedOk(ctx.std, 'SUP')} onOpen={() => onStd('SUP', entry.pages[0])} />}
-            {size.length > 0 && <p className="mt-1 text-sm text-slate-800">{size.join(', ')}</p>}
+            {size.length > 0 && <p className="mt-1 text-sm font-semibold text-slate-950">{size.join(', ')}</p>}
           </div>
         );
       })}
-      <ul className="mt-1 divide-y divide-slate-200">
+      <ul className="mt-1 divide-y divide-slate-300">
         {framePage && doc && (
           <DocLine
             label={`Bản vẽ frame ${doc.supportCode}`}
@@ -135,10 +135,10 @@ export function BandRow({ band }: { band: Band }) {
         ))}
       </span>
       <div className="min-w-0 text-sm">
-        <p className="font-bold">
+        <p className="font-bold text-black">
           Băng sơn {band.service} ({band.code}): {band.colours.length ? band.colours.map((c) => `${c.vi.toLowerCase()} RAL ${c.ral}`).join(' + ') : 'không quy định màu'}
         </p>
-        <p className="text-slate-700">
+        <p className="font-semibold text-slate-900">
           Rộng {band.width} mm, chữ cao {band.letters} mm. {BAND_RULE}
         </p>
       </div>

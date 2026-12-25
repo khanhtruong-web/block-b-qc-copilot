@@ -66,10 +66,10 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
     <div className="space-y-3 px-3 py-3 lg:space-y-4 lg:py-5">
       <div className={`${CARD} p-3.5 lg:p-5`}>
         <div className="flex items-baseline justify-between gap-2">
-          <h1 className="text-[16px] font-bold text-slate-950 lg:text-lg">Line walk theo ISO</h1>
-          <p className="text-xs font-bold text-slate-600 tabular-nums lg:text-sm">
-            <span className="text-slate-950">{all.done}</span>/{all.total} vị trí
-            {all.ng ? <span className="text-rose-600"> · {all.ng} lỗi</span> : ''}
+          <h1 className="text-[16px] font-bold text-black lg:text-lg">Line walk theo ISO</h1>
+          <p className="text-xs font-bold text-slate-900 tabular-nums lg:text-sm">
+            <span className="text-black">{all.done}</span>/{all.total} vị trí
+            {all.ng ? <span className="text-red-700"> · {all.ng} lỗi</span> : ''}
           </p>
         </div>
         <div className="mt-2">
@@ -77,10 +77,10 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
         </div>
         <div className="mt-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:gap-3">
           <div className="flex min-w-0 flex-1 gap-2">
-            <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
-              <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+            <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-slate-500 bg-white px-3">
+              <Search className="h-4 w-4 shrink-0 text-slate-800" aria-hidden />
               <span className="sr-only">Tìm ISO, line, FLJ, valve, support</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm ISO, line, FLJ, valve, support..." className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm ISO, line, FLJ, valve, support..." className="h-full min-w-0 flex-1 bg-transparent text-sm font-medium text-black placeholder:text-slate-600 outline-none" />
             </label>
             <button type="button" onClick={() => onMap3d({ kind: 'pack', code: packNo })} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0F1E3A] px-3.5 text-xs font-bold text-white shadow-xs hover:bg-slate-800">
               <Box className="h-4 w-4" /> Map 3D
@@ -93,8 +93,8 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
                 type="button"
                 aria-pressed={filter === f}
                 onClick={() => setFilter(f)}
-                className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-bold tabular-nums transition lg:h-10 ${
-                  filter === f ? 'border-[#0F1E3A] bg-[#0F1E3A] text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                className={`h-9 shrink-0 rounded-xl border-2 px-3 text-xs font-bold tabular-nums transition lg:h-10 ${
+                  filter === f ? 'border-[#0F1E3A] bg-[#0F1E3A] text-white' : 'border-slate-400 bg-white text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 {l}
@@ -113,24 +113,24 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
             <li key={s.page} className={`${CARD} flex items-stretch overflow-hidden transition hover:border-sky-300 hover:shadow-md`}>
               <button type="button" onClick={() => onOpen(s.isoDrawing)} className="min-w-0 flex-1 px-3.5 py-3 text-left transition hover:bg-slate-50/70 active:bg-slate-50">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="text-[14px] font-bold text-slate-950 tabular-nums lg:text-[15px]">
-                    {isoKey(s.isoDrawing)} <span className="text-xs font-normal text-slate-500">Rev {s.rev || '?'}</span>
+                  <span className="text-[14px] font-bold text-black tabular-nums lg:text-[15px]">
+                    {isoKey(s.isoDrawing)} <span className="text-xs font-semibold text-slate-800">Rev {s.rev || '?'}</span>
                   </span>
-                  <span className="text-xs font-bold text-slate-700 tabular-nums">
+                  <span className="text-xs font-bold text-slate-950 tabular-nums">
                     {p.done}/{p.total}
                   </span>
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-slate-600">{s.lineNo}</span>
+                <span className="mt-0.5 block truncate text-xs font-semibold text-slate-900">{s.lineNo}</span>
                 <span className="mt-2 block">
                   <Bar {...p} label={`${p.done} trên ${p.total} vị trí đạt`} />
                 </span>
                 {(p.ng > 0 || remove > 0 || limit > 0 || rev || doc > 0) && (
                   <span className="mt-2 flex flex-wrap gap-1 text-[11px] font-bold">
-                    {p.ng > 0 && <span className="rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-rose-800">{p.ng} vị trí lỗi</span>}
-                    {remove > 0 && <span className="rounded-md border border-rose-200 bg-rose-50/70 px-1.5 py-0.5 text-rose-700">{remove} phải tháo</span>}
-                    {limit > 0 && <span className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-slate-700">{limit} cờ đỏ</span>}
-                    {doc > 0 && <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-amber-900">{doc} sai khác hồ sơ</span>}
-                    {rev && <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-sky-900">Có sửa đổi Rev</span>}
+                    {p.ng > 0 && <span className="rounded-md border border-red-600 bg-red-100 px-1.5 py-0.5 text-red-950">{p.ng} vị trí lỗi</span>}
+                    {remove > 0 && <span className="rounded-md border border-red-500 bg-red-50 px-1.5 py-0.5 text-red-900">{remove} phải tháo</span>}
+                    {limit > 0 && <span className="rounded-md border border-slate-500 bg-slate-200 px-1.5 py-0.5 text-slate-950">{limit} cờ đỏ</span>}
+                    {doc > 0 && <span className="rounded-md border border-amber-600 bg-amber-100 px-1.5 py-0.5 text-amber-950">{doc} sai khác hồ sơ</span>}
+                    {rev && <span className="rounded-md border border-sky-600 bg-sky-100 px-1.5 py-0.5 text-sky-950">Có sửa đổi Rev</span>}
                   </span>
                 )}
               </button>

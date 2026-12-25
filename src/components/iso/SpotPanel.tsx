@@ -18,23 +18,23 @@ import { BOLT_DOC_NO, BOLT_DOC_REV } from '@/lib/torque';
 
 export const STATUS_TEXT: Record<SpotStatus, string> = { NONE: 'Chưa kiểm', PART: 'Kiểm dở', DONE: 'Đạt', NG: 'Có lỗi' };
 export const STATUS_CLASS: Record<SpotStatus, string> = {
-  NONE: 'bg-slate-200 text-slate-800',
-  PART: 'bg-amber-100 text-amber-950 border border-amber-400',
+  NONE: 'border border-slate-500 bg-slate-200 text-slate-950',
+  PART: 'border border-amber-600 bg-amber-100 text-amber-950',
   DONE: 'bg-emerald-700 text-white',
   NG: 'bg-red-700 text-white',
 };
 
 const KIND_BADGE: Partial<Record<SpotKind, string>> = {
-  REMOVE: 'bg-red-100 text-red-900 border-red-300',
-  NOTEST: 'bg-red-100 text-red-900 border-red-300',
-  LIMIT: 'bg-red-100 text-red-900 border-red-300',
-  FLANGE: 'bg-sky-100 text-sky-950 border-sky-300',
-  SUPPORT: 'bg-purple-100 text-purple-950 border-purple-300',
-  VALVE: 'bg-teal-100 text-teal-950 border-teal-300',
-  JOINT: 'bg-indigo-100 text-indigo-950 border-indigo-300',
+  REMOVE: 'bg-red-100 text-red-950 border-red-600',
+  NOTEST: 'bg-red-100 text-red-950 border-red-600',
+  LIMIT: 'bg-red-100 text-red-950 border-red-600',
+  FLANGE: 'bg-sky-100 text-slate-950 border-sky-700',
+  SUPPORT: 'bg-purple-100 text-purple-950 border-purple-700',
+  VALVE: 'bg-teal-100 text-teal-950 border-teal-700',
+  JOINT: 'bg-indigo-100 text-indigo-950 border-indigo-700',
 };
 
-/** Thẻ thông tin gọn như bảng mẫu: badge vị trí + tên đậm + thông số + Code sạch + mô tả gốc 1 chạm */
+/** Thẻ thông tin tương phản cao cho môi trường nắng gắt ngoài giàn/công trường */
 function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
   const [openRaw, setOpenRaw] = useState(false);
   const showRaw = expandAll || openRaw;
@@ -42,17 +42,17 @@ function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
 
   if (f.bom) {
     return (
-      <div className="space-y-0.5 py-0.5" data-testid="bom-fact">
+      <div className="space-y-1 py-0.5" data-testid="bom-fact">
         <div className="flex flex-wrap items-center gap-2 leading-snug">
           {badgeText && (
-            <span className="shrink-0 rounded-md border-[1.5px] border-slate-800 bg-white px-1.5 py-0.5 text-xs font-bold text-slate-950 tabular-nums">
+            <span className="shrink-0 rounded-md border-2 border-slate-950 bg-slate-100 px-1.5 py-0.5 text-xs font-extrabold text-black tabular-nums">
               {badgeText}
             </span>
           )}
-          <span className="min-w-0 flex-1 text-[14px] leading-snug text-slate-950">
+          <span className="min-w-0 flex-1 text-[15px] leading-snug text-black">
             <b className="font-bold">{f.text.split(' · ')[0]}</b>
             {f.text.includes(' · ') && (
-              <span className="block text-[13px] font-normal text-slate-600">
+              <span className="mt-0.5 block text-[13.5px] font-semibold text-slate-900">
                 {f.text.split(' · ').slice(1).join(' · ')}
               </span>
             )}
@@ -60,15 +60,15 @@ function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
           {f.hex && (
             <span
               aria-hidden
-              className="h-3.5 w-6 shrink-0 rounded-xs border border-slate-700"
+              className="h-4 w-7 shrink-0 rounded-xs border-2 border-slate-900"
               style={{ backgroundColor: f.hex }}
             />
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-0.5 text-xs">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-0.5 text-xs">
           {f.bom.code && (
-            <span className="font-semibold text-[#0E4D64] tabular-nums" data-testid="bom-item-code">
+            <span className="rounded border border-sky-700 bg-sky-50 px-1.5 py-0.5 font-bold text-[#003366] tabular-nums" data-testid="bom-item-code">
               Code: {f.bom.code}
             </span>
           )}
@@ -76,23 +76,23 @@ function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
             type="button"
             onClick={() => setOpenRaw((v) => !v)}
             data-testid="bom-raw-toggle"
-            className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-[#0E4D64]"
+            className="inline-flex items-center gap-0.5 font-bold text-slate-900 underline decoration-slate-500 underline-offset-2 hover:text-[#003366]"
           >
             {showRaw ? '▾ Ẩn mô tả gốc' : '▸ Mô tả gốc'}
           </button>
         </div>
 
         {f.bom.borrowedFrom && (
-          <p className="text-xs font-semibold text-amber-800">
+          <p className="text-xs font-bold text-amber-950">
             ↳ Bolt xuyên valve (lấy theo bảng ISO từ {f.bom.borrowedFrom})
           </p>
         )}
 
         {showRaw && (
-          <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50/90 px-2.5 py-1.5 text-xs leading-relaxed break-words text-slate-600" data-testid="bom-raw-detail">
+          <div className="mt-1 rounded-lg border border-slate-400 bg-slate-100 px-2.5 py-1.5 text-xs leading-relaxed font-medium break-words text-slate-950" data-testid="bom-raw-detail">
             <p>{f.bom.desc || 'Không có mô tả gốc'}</p>
             {(f.bom.qty || (f.bom.wt && f.bom.wt !== '0.00')) && (
-              <p className="mt-0.5 font-semibold text-slate-500 tabular-nums">
+              <p className="mt-0.5 font-bold text-slate-900 tabular-nums">
                 {f.bom.qty ? `QTY cả ISO: ${f.bom.qty}` : ''}
                 {f.bom.qty && f.bom.wt && f.bom.wt !== '0.00' ? ' · ' : ''}
                 {f.bom.wt && f.bom.wt !== '0.00' ? `${f.bom.wt} kg` : ''}
@@ -106,21 +106,21 @@ function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
 
   if (f.tone === 'DANGER') {
     return (
-      <p className="rounded-r-md border-l-[3px] border-rose-600 bg-rose-50/85 px-2.5 py-1 text-xs leading-snug font-bold break-words text-rose-900">
+      <p className="rounded-r-md border-l-4 border-red-700 bg-red-100 px-2.5 py-1.5 text-[13px] leading-snug font-bold break-words text-red-950">
         {f.text}
       </p>
     );
   }
   if (f.tone === 'WARN') {
     return (
-      <p className="rounded-r-md border-l-[3px] border-amber-500 bg-amber-50/75 px-2.5 py-1 text-xs leading-snug font-semibold break-words text-amber-950">
+      <p className="rounded-r-md border-l-4 border-amber-600 bg-amber-100 px-2.5 py-1.5 text-[13px] leading-snug font-bold break-words text-amber-950">
         {f.text}
       </p>
     );
   }
   if (f.tone === 'SPEC') {
     return (
-      <p className="text-[13px] leading-snug font-bold break-words text-[#0E4D64]">
+      <p className="text-[14px] leading-snug font-extrabold break-words text-[#003366]">
         {badgeText && <span className="mr-1.5 rounded bg-[#0F1E3A] px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">{badgeText}</span>}
         {f.text}
       </p>
@@ -128,10 +128,10 @@ function FactLine({ f, expandAll }: { f: Fact; expandAll: boolean }) {
   }
 
   return (
-    <p className={`text-[13px] leading-snug break-words ${f.strong ? 'font-bold text-slate-900' : 'text-slate-600'}`}>
-      {badgeText && <span className="mr-1.5 rounded border border-slate-600 px-1 text-xs font-bold tabular-nums">{badgeText}</span>}
+    <p className={`text-[13.5px] leading-snug break-words ${f.strong ? 'font-bold text-black' : 'font-semibold text-slate-900'}`}>
+      {badgeText && <span className="mr-1.5 rounded border-2 border-slate-900 px-1 text-xs font-bold text-black tabular-nums">{badgeText}</span>}
       {f.text}
-      {f.hex && <span aria-hidden className="ml-1.5 inline-block h-3 w-5 rounded-xs border border-slate-600 align-baseline" style={{ backgroundColor: f.hex }} />}
+      {f.hex && <span aria-hidden className="ml-1.5 inline-block h-3.5 w-5 rounded-xs border-2 border-slate-900 align-baseline" style={{ backgroundColor: f.hex }} />}
     </p>
   );
 }
@@ -145,32 +145,32 @@ function Row({ row, mark, expandAll, away, onSet, onFail }: { row: QuickRow; mar
       data-row={row.key}
       className={`px-3 py-2.5 transition-colors ${
         v === 'NG'
-          ? 'border-l-4 border-l-rose-600 bg-rose-50/55'
+          ? 'border-l-4 border-l-red-700 bg-red-50'
           : v === 'OK' || v === 'NA'
-            ? 'border-l-4 border-l-emerald-600 bg-emerald-50/45'
+            ? 'border-l-4 border-l-emerald-700 bg-emerald-50/75'
             : 'border-l-4 border-l-transparent'
       }`}
     >
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-1 items-start gap-2">
           <span
-            className={`mt-0.5 shrink-0 text-[13px] font-bold tabular-nums ${
-              row.critical ? 'rounded bg-rose-600 px-1.5 py-0.5 text-[11px] text-white' : 'min-w-8 text-slate-500'
+            className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-xs font-bold tabular-nums ${
+              row.critical ? 'bg-red-700 text-white' : 'border border-slate-400 bg-slate-100 text-slate-950'
             }`}
           >
             {row.clause}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] leading-snug font-medium text-slate-950">{row.text}</p>
-            {redo && <p className="mt-1 rounded bg-rose-700 px-2 py-1 text-[13px] font-bold text-white">App đã sửa số lực siết của joint này. Kết quả cũ không còn tính, kiểm lại theo số dưới đây.</p>}
-          {row.facts.length > 0 && (
-              <div className="mt-1 space-y-1.5">
+            <p className="text-[15px] leading-snug font-bold text-black">{row.text}</p>
+            {redo && <p className="mt-1 rounded bg-red-700 px-2 py-1 text-[13px] font-bold text-white">App đã sửa số lực siết của joint này. Kết quả cũ không còn tính, kiểm lại theo số dưới đây.</p>}
+            {row.facts.length > 0 && (
+              <div className="mt-1.5 space-y-1.5">
                 {row.facts.map((f, i) => (
                   <FactLine key={i} f={f} expandAll={expandAll} />
                 ))}
               </div>
             )}
-            {row.ref && <p className="mt-1 text-xs text-slate-500">{row.ref}</p>}
+            {row.ref && <p className="mt-1.5 text-xs font-semibold text-slate-800">{row.ref}</p>}
           </div>
         </div>
         {!away && <VerdictButtons name={row.text} value={v} onOk={() => onSet(v === 'OK' || v === 'NA' ? null : 'OK')} onNg={onFail} />}
@@ -217,7 +217,7 @@ interface PanelProps {
   onClose: () => void;
 }
 
-const TOOL = 'relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border text-xs font-bold active:opacity-80';
+const TOOL = 'relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border-2 text-xs font-bold active:opacity-80';
 
 export default function SpotPanel(p: PanelProps) {
   const { sheet, spot, phase, ctx, mark, status } = p;
@@ -243,16 +243,16 @@ export default function SpotPanel(p: PanelProps) {
 
   return (
     <div className="flex h-full flex-col bg-white" data-testid="spot-panel">
-      {/* Đầu bảng gọn gàng như hình mẫu */}
-      <div data-drag className="flex touch-none items-center gap-2 border-b border-slate-200 pr-1 pb-2 pl-3">
+      {/* Đầu bảng gọn gàng, tương phản rõ ngoài nắng */}
+      <div data-drag className="flex touch-none items-center gap-2 border-b-2 border-slate-300 pr-1 pb-2 pl-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <h2 className="text-lg leading-tight font-bold break-words text-slate-950">{spot.kind === 'JOINT' ? spot.title : brief.title}</h2>
+            <h2 className="text-lg leading-tight font-extrabold break-words text-black">{spot.kind === 'JOINT' ? spot.title : brief.title}</h2>
             {callout && callout !== brief.title && (
-              <span className="rounded bg-slate-900 px-1.5 py-0.5 text-xs font-bold text-amber-300 tabular-nums">{callout}</span>
+              <span className="rounded bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-amber-300 tabular-nums">{callout}</span>
             )}
             {spot.out ? (
-              <span className="rounded bg-slate-700 px-2 py-0.5 text-xs font-bold text-white">Gói test khác</span>
+              <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-white">Gói test khác</span>
             ) : (
               <span className={`rounded px-2 py-0.5 text-xs font-bold ${STATUS_CLASS[status]}`}>
                 {STATUS_TEXT[status]}
@@ -260,16 +260,16 @@ export default function SpotPanel(p: PanelProps) {
               </span>
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-            <span className={`rounded border px-1.5 py-0.5 text-[11px] font-bold ${KIND_BADGE[spot.kind] ?? 'border-slate-300 bg-slate-100 text-slate-800'}`}>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <span className={`rounded border px-1.5 py-0.5 text-[11px] font-bold ${KIND_BADGE[spot.kind] ?? 'border-slate-500 bg-slate-100 text-slate-950'}`}>
               {KIND_LABEL[spot.kind]}
             </span>
             {heading !== brief.title && heading !== KIND_LABEL[spot.kind] && (
-              <span className="truncate text-xs font-semibold text-slate-700">{heading}</span>
+              <span className="truncate text-xs font-bold text-slate-950">{heading}</span>
             )}
           </div>
         </div>
-        <button type="button" onClick={p.onClose} aria-label="Về danh sách" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700">
+        <button type="button" onClick={p.onClose} aria-label="Về danh sách" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-950">
           <X className="h-6 w-6" />
         </button>
       </div>
@@ -283,7 +283,7 @@ export default function SpotPanel(p: PanelProps) {
                 key={s.id}
                 type="button"
                 onClick={() => p.onPick(s.id)}
-                className={`h-10 shrink-0 rounded-lg border px-2.5 text-xs font-bold ${s.id === spot.id ? 'border-orange-600 bg-orange-50 text-orange-900' : 'border-slate-300 text-slate-700'}`}
+                className={`h-10 shrink-0 rounded-lg border-2 px-2.5 text-xs font-bold ${s.id === spot.id ? 'border-orange-700 bg-orange-100 text-orange-950' : 'border-slate-500 bg-white text-slate-950'}`}
               >
                 {s.kind === 'JOINT' ? `Joint ${s.tag ?? ''}` : briefOf(s, sheet, phase, ctx).title}
               </button>
@@ -307,27 +307,27 @@ export default function SpotPanel(p: PanelProps) {
         {p.pair && (
           <div
             data-testid="spot-pid-card"
-            className={`mx-3 mt-2 rounded-xl border p-2.5 ${
+            className={`mx-3 mt-2 rounded-xl border-2 p-2.5 ${
               pidBad
-                ? 'border-red-400 bg-red-50'
+                ? 'border-red-600 bg-red-50'
                 : p.pair.state === 'NOTE'
-                  ? 'border-amber-400 bg-amber-50'
-                  : 'border-emerald-300 bg-emerald-50/60'
+                  ? 'border-amber-600 bg-amber-50'
+                  : 'border-emerald-600 bg-emerald-50/80'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <GitCompareArrows
-                  className={`h-4 w-4 shrink-0 ${pidBad ? 'text-red-700' : p.pair.state === 'NOTE' ? 'text-amber-800' : 'text-emerald-700'}`}
+                  className={`h-4 w-4 shrink-0 ${pidBad ? 'text-red-800' : p.pair.state === 'NOTE' ? 'text-amber-900' : 'text-emerald-800'}`}
                   aria-hidden
                 />
-                <span className="text-xs font-bold text-slate-800">Đối chiếu P&amp;ID</span>
+                <span className="text-xs font-bold text-black">Đối chiếu P&amp;ID</span>
                 <span
                   className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
                     pidBad
                       ? 'bg-red-700 text-white'
                       : p.pair.state === 'NOTE'
-                        ? 'bg-amber-200 text-amber-950'
+                        ? 'bg-amber-300 text-slate-950'
                         : 'bg-emerald-700 text-white'
                   }`}
                 >
@@ -337,27 +337,27 @@ export default function SpotPanel(p: PanelProps) {
               <button
                 type="button"
                 onClick={p.onCompare}
-                className="flex h-8 items-center gap-1 rounded-lg border border-slate-700 bg-white px-2 text-xs font-bold text-slate-900"
+                className="flex h-8 items-center gap-1 rounded-lg border-2 border-slate-900 bg-white px-2 text-xs font-bold text-black"
               >
                 So 2 bản vẽ <ChevronRight className="h-3.5 w-3.5" aria-hidden />
               </button>
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-xs">
-              <div className={`rounded border px-2 py-1 ${p.pair.isoText ? 'border-sky-200 bg-white' : 'border-red-300 bg-white'}`}>
-                <span className="block text-[10px] font-bold text-sky-900 uppercase">ISO ghi</span>
-                <span className={`font-bold break-words ${p.pair.isoText ? 'text-slate-950' : 'text-red-700'}`}>
+              <div className={`rounded border px-2 py-1 ${p.pair.isoText ? 'border-sky-600 bg-white' : 'border-red-600 bg-white'}`}>
+                <span className="block text-[10px] font-extrabold text-[#003366] uppercase">ISO ghi</span>
+                <span className={`font-bold break-words ${p.pair.isoText ? 'text-black' : 'text-red-800'}`}>
                   {p.pair.isoText || 'Không vẽ trên ISO'}
                 </span>
               </div>
-              <div className={`rounded border px-2 py-1 ${p.pair.pidText ? 'border-emerald-200 bg-white' : 'border-red-300 bg-white'}`}>
-                <span className="block text-[10px] font-bold text-emerald-900 uppercase">P&amp;ID ghi</span>
-                <span className={`font-bold break-words ${p.pair.pidText ? 'text-slate-950' : 'text-red-700'}`}>
+              <div className={`rounded border px-2 py-1 ${p.pair.pidText ? 'border-emerald-700 bg-white' : 'border-red-600 bg-white'}`}>
+                <span className="block text-[10px] font-extrabold text-emerald-950 uppercase">P&amp;ID ghi</span>
+                <span className={`font-bold break-words ${p.pair.pidText ? 'text-black' : 'text-red-800'}`}>
                   {p.pair.pidText || 'Không có trên P&ID'}
                 </span>
               </div>
             </div>
             {p.pair.why && (
-              <p className={`mt-1 text-xs font-bold ${pidBad ? 'text-red-900' : p.pair.state === 'NOTE' ? 'text-amber-950' : 'text-slate-700'}`}>
+              <p className={`mt-1 text-xs font-bold ${pidBad ? 'text-red-950' : p.pair.state === 'NOTE' ? 'text-amber-950' : 'text-slate-950'}`}>
                 {p.pair.why}
               </p>
             )}
@@ -372,14 +372,14 @@ export default function SpotPanel(p: PanelProps) {
               type="button"
               onClick={() => p.onFinding(f)}
               data-testid="spot-finding"
-              className={`mx-3 mt-2 flex w-[calc(100%-1.5rem)] items-start gap-2 rounded-lg border p-2 text-left text-sm ${
-                f.level === 'ERROR' ? 'border-red-300 bg-red-50 text-red-950' : 'border-amber-300 bg-amber-50 text-amber-950'
+              className={`mx-3 mt-2 flex w-[calc(100%-1.5rem)] items-start gap-2 rounded-lg border-2 p-2 text-left text-sm ${
+                f.level === 'ERROR' ? 'border-red-600 bg-red-50 text-red-950' : 'border-amber-600 bg-amber-50 text-amber-950'
               }`}
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block font-bold">{f.title.replace(/^\d{5}-\d{2}: /, '')}</span>
-                {f.detail && <span className="block break-words text-xs">{f.detail}</span>}
+                {f.detail && <span className="block font-semibold break-words text-xs">{f.detail}</span>}
               </span>
               {(f.pair || f.otherPage) && <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />}
             </button>
@@ -393,8 +393,8 @@ export default function SpotPanel(p: PanelProps) {
         {spot.kind === 'SPOOL' && spot.lines[0] && <SpoolSequence sheet={sheet} seq={spot.lines[0]} />}
 
         {/* Tiêu đề mục kiểm + nút mở/thu gọn toàn bộ mô tả gốc */}
-          <div className="flex items-center justify-between border-y border-slate-200 bg-slate-50/90 px-3 py-1.5">
-            <span className="text-[13px] font-bold text-slate-800">
+          <div className="flex items-center justify-between border-y border-slate-300 bg-slate-100 px-3 py-1.5">
+            <span className="text-[13px] font-bold text-slate-950">
               {spot.out ? 'Thông tin theo ISO' : `Kiểm theo ${phase === 'P02' ? 'P02-A' : 'P05-A'} (${done}/${rows.length})`}
             </span>
             {hasBomDetails && (
@@ -402,7 +402,7 @@ export default function SpotPanel(p: PanelProps) {
                 type="button"
                 data-testid="toggle-bom-raw"
                 onClick={() => setExpandAllBom((v) => !v)}
-                className="flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-[#075985]"
+                className="flex h-7 items-center gap-1 rounded-lg border border-slate-500 bg-white px-2 text-xs font-bold text-[#003366]"
               >
                 {expandAllBom ? <ChevronUp className="h-3.5 w-3.5" aria-hidden /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden />}
                 {expandAllBom ? 'Thu gọn mô tả gốc' : 'Mở hết mô tả gốc'}
@@ -410,7 +410,7 @@ export default function SpotPanel(p: PanelProps) {
             )}
           </div>
 
-        <ul className="divide-y divide-slate-200 border-b border-slate-200" data-testid="rows">
+        <ul className="divide-y divide-slate-300 border-b border-slate-300" data-testid="rows">
           {rows.map((r) => (
             <Row key={r.key} row={r} mark={mark} expandAll={expandAllBom} away={spot.out} onSet={(v) => p.onRow(r, v)} onFail={() => p.onFail(r)} />
           ))}
@@ -425,40 +425,40 @@ export default function SpotPanel(p: PanelProps) {
               data-testid="bolt-50010-link"
               className={`mt-2.5 flex w-full items-start gap-2.5 rounded-xl border-2 p-2.5 text-left transition active:opacity-85 ${
                 recBad
-                  ? 'border-red-500 bg-red-50'
-                  : 'border-amber-500 bg-amber-50/80'
+                  ? 'border-red-700 bg-red-50'
+                  : 'border-amber-600 bg-amber-50'
               }`}
             >
-              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-amber-300">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-950 text-amber-300">
                 <Wrench className="h-5 w-5" aria-hidden />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-bold text-slate-950">
+                  <span className="text-sm font-bold text-black">
                     {facts.torque.proc.rev ? `Bảng lực siết ${BOLT_DOC_NO} (${BOLT_DOC_REV})` : 'Bảng lực siết GRE FF–RF, gasket cao su'}
                   </span>
-                  <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">
+                  <span className="rounded bg-slate-950 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">
                     {facts.torque.proc.appendix}
                   </span>
                 </span>
-                <span className="mt-0.5 block text-xs font-bold text-sky-950">
+                <span className="mt-0.5 block text-xs font-extrabold text-[#003366]">
                   {facts.torque.nm !== undefined
                     ? `${facts.torque.proc.rev ? 'Chuẩn 50010-00' : 'Theo KUKIL INNTOT'}: ${facts.torque.nm} Nm${facts.torque.max ? ` (tối đa ${facts.torque.max} Nm)` : ''}`
                     : facts.torque.proc.tableTitle}
                   {flangeCodes.length > 0 ? ` · Item Code: ${flangeCodes[0]}` : ''}
                 </span>
-                <span className={`mt-0.5 block text-xs ${recBad ? 'font-bold text-red-800' : 'text-slate-700'}`}>
+                <span className={`mt-0.5 block text-xs font-semibold ${recBad ? 'font-bold text-red-900' : 'text-slate-900'}`}>
                   {rec
                     ? `Đối chiếu P-05A: ${[rec.sizeClassType, rec.torqueLoadSpec, rec.testedOrWitness !== 'Pending' && rec.testedOrWitness].filter(Boolean).join(', ')}`
                     : 'Bấm để tra đúng bảng lực siết theo Item Code trong ISO'}
                 </span>
               </span>
-              <ChevronRight className="mt-2 h-5 w-5 shrink-0 text-slate-800" aria-hidden />
+              <ChevronRight className="mt-2 h-5 w-5 shrink-0 text-slate-950" aria-hidden />
             </button>
           )}
           {spot.kind === 'SUPPORT' && <SupportDocs spot={spot} sheet={sheet} ctx={ctx} page={p.supportPage} onStd={p.onStd} onPage={p.onOpenPage} />}
           {p.photos.length > 0 && <PhotoStrip photos={p.photos} onOpenCamera={p.onOpenCamera} onUpdate={p.onUpdatePhoto} onDelete={p.onDeletePhoto} />}
-          <label className="mt-3 block text-sm font-bold text-slate-950" htmlFor="spot-note">
+          <label className="mt-3 block text-sm font-bold text-black" htmlFor="spot-note">
             Ghi chú tại chỗ
           </label>
           <textarea
@@ -467,10 +467,10 @@ export default function SpotPanel(p: PanelProps) {
             defaultValue={mark?.note ?? ''}
             onBlur={(e) => e.target.value !== (mark?.note ?? '') && p.onNote(e.target.value)}
             rows={1}
-            className="mt-1 min-h-11 w-full rounded-lg border border-slate-400 p-2 text-sm"
+            className="mt-1 min-h-11 w-full rounded-lg border-2 border-slate-500 p-2 text-sm font-medium text-black"
           />
           {mark && (
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs font-semibold text-slate-800">
               {mark.bulk ? 'Xác nhận theo nhóm' : 'Kiểm từng vị trí'}, {mark.by || 'chưa ghi tên'}, {new Date(mark.at).toLocaleString('vi-VN')}
             </p>
           )}
@@ -478,12 +478,12 @@ export default function SpotPanel(p: PanelProps) {
       </div>
 
       {/* Vùng ngón cái 1 tay ở đáy: hàng nút thao tác nhanh + nút bước tới/đạt hết */}
-      <div className="border-t border-slate-300 bg-slate-50 px-2 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))]">
+      <div className="border-t-2 border-slate-300 bg-slate-100 px-2 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))]">
         <div className="mb-1.5 flex gap-1.5" data-testid="spot-tools">
           <button type="button" onClick={() => p.onFail()} className={`${TOOL} border-red-700 bg-white text-red-900`}>
             <TriangleAlert className="h-4 w-4" aria-hidden /> Lập punch
           </button>
-          <button type="button" onClick={p.onOpenCamera} data-testid="spot-photo-btn" className={`${TOOL} border-slate-400 bg-white text-slate-800`}>
+          <button type="button" onClick={p.onOpenCamera} data-testid="spot-photo-btn" className={`${TOOL} border-slate-700 bg-white text-slate-950`}>
             <Camera className="h-4 w-4" aria-hidden /> Ảnh{p.photos.length > 0 ? ` (${p.photos.length})` : ''}
           </button>
           <button
@@ -491,17 +491,17 @@ export default function SpotPanel(p: PanelProps) {
             onClick={p.onCompare}
             className={`${TOOL} ${
               pidBad
-                ? 'border-red-600 bg-red-50 text-red-900'
+                ? 'border-red-700 bg-red-100 text-red-950'
                 : p.pair
-                  ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                  : 'border-slate-400 bg-white text-slate-800'
+                  ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                  : 'border-slate-700 bg-white text-slate-950'
             }`}
           >
             {pidBad && <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-red-600" aria-hidden />}
             <GitCompareArrows className="h-4 w-4" aria-hidden /> P&amp;ID
           </button>
           {p.canMap3d && (
-            <button type="button" onClick={p.onMap3d} className={`${TOOL} border-sky-600 bg-sky-50 text-sky-950`}>
+            <button type="button" onClick={p.onMap3d} className={`${TOOL} border-sky-700 bg-sky-50 text-sky-950`}>
               <Cube className="h-4 w-4" aria-hidden /> Map 3D
             </button>
           )}
@@ -555,29 +555,29 @@ function SpoolSequence({ sheet, seq }: { sheet: IsoSheet; seq: string }) {
 export function BomPanel({ row, users, onPick, onClose }: { row: BomRow; users: IsoSpot[]; onPick: (id: string) => void; onClose: () => void }) {
   return (
     <div className="flex h-full flex-col bg-white" data-testid="bom-panel">
-      <div data-drag className="flex touch-none items-start gap-2 border-b border-slate-200 px-3 pb-2">
+      <div data-drag className="flex touch-none items-start gap-2 border-b-2 border-slate-300 px-3 pb-2">
         <div className="min-w-0 flex-1">
-          <h2 className="text-[17px] leading-tight font-bold text-slate-950">
+          <h2 className="text-[17px] leading-tight font-extrabold text-black">
             {shortName(row)} {row.ns && `${row.ns}"`}
           </h2>
           {row.code && (
-            <p className="mt-0.5 text-xs font-bold text-[#075985] tabular-nums">Code: {row.code}</p>
+            <p className="mt-0.5 text-xs font-bold text-[#003366] tabular-nums">Code: {row.code}</p>
           )}
         </div>
-        <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-11 w-11 items-center justify-center text-slate-700">
+        <button type="button" onClick={onClose} aria-label="Đóng" className="flex h-11 w-11 items-center justify-center text-slate-950">
           <X className="h-6 w-6" />
         </button>
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-2.5 text-sm">
-        <p className="text-xs leading-relaxed break-words text-slate-600">{row.desc}</p>
-        <p className="mt-1 text-xs font-semibold text-slate-500">
+        <p className="text-xs leading-relaxed font-semibold break-words text-slate-950">{row.desc}</p>
+        <p className="mt-1 text-xs font-bold text-slate-900">
           {row.qty ? `QTY cả ISO: ${row.qty}` : ''}
           {row.wt && row.wt !== '0.00' ? ` · ${row.wt} kg` : ''}
         </p>
-        <h3 className="mt-3 text-sm font-bold text-slate-900">Dùng tại {users.length} vị trí trên hình</h3>
+        <h3 className="mt-3 text-sm font-bold text-black">Dùng tại {users.length} vị trí trên hình</h3>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {users.map((u) => (
-            <button key={u.id} type="button" onClick={() => onPick(u.id)} className="h-10 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-[#075985]">
+            <button key={u.id} type="button" onClick={() => onPick(u.id)} className="h-10 rounded-xl border-2 border-slate-500 bg-slate-50 px-3 text-xs font-bold text-[#003366]">
               {u.tag ?? u.title}
             </button>
           ))}

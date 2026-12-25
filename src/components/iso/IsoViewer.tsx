@@ -610,9 +610,9 @@ export default function IsoViewer(p: Props) {
                 </span>
               )}
             </p>
-            <p className="truncate text-[11px] text-slate-300 tabular-nums">
+            <p className="truncate text-[11px] font-medium text-slate-100 tabular-nums">
               {p.sheets.length > 1 && <span className="min-[400px]:hidden">{no + 1}/{p.sheets.length} · </span>}
-              <b className="text-white">Rev {sheet.rev || '?'}</b> · {prog.done}/{prog.total} xong{prog.ng ? `, ${prog.ng} lỗi` : ''} · {sheet.lineNo}
+              <b className="text-amber-300">Rev {sheet.rev || '?'}</b> · {prog.done}/{prog.total} xong{prog.ng ? `, ${prog.ng} lỗi` : ''} · {sheet.lineNo}
             </p>
           </button>
 
@@ -744,17 +744,17 @@ export default function IsoViewer(p: Props) {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-bold text-slate-950 tabular-nums">
+                          <span className="truncate text-sm font-bold text-black tabular-nums">
                             {isoKey(s.isoDrawing)}{' '}
-                            <span className="text-xs font-normal text-slate-600">Rev {s.rev || '?'}</span>
+                            <span className="text-xs font-semibold text-slate-800">Rev {s.rev || '?'}</span>
                             {current && <span className="ml-1.5 rounded bg-sky-800 px-1.5 py-0.5 text-[10px] text-white">Đang mở</span>}
                           </span>
-                          <span className="shrink-0 text-xs font-bold text-slate-700 tabular-nums">
+                          <span className="shrink-0 text-xs font-bold text-slate-900 tabular-nums">
                             {pr.done}/{pr.total}
                             {pr.ng ? <span className="ml-1 text-red-700">· {pr.ng} lỗi</span> : ''}
                           </span>
                         </span>
-                        <span className="block truncate text-xs text-slate-600">{s.lineNo}</span>
+                        <span className="block truncate text-xs font-semibold text-slate-800">{s.lineNo}</span>
                         <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                           <span
                             className={`block h-full ${pr.ng ? 'bg-red-600' : 'bg-emerald-600'}`}
@@ -793,14 +793,14 @@ export default function IsoViewer(p: Props) {
                   setInfo(null);
                   setSnap((v) => (v === 'PEEK' ? 'HALF' : v));
                 }}
-                className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-bold tabular-nums transition ${
+                className={`h-9 shrink-0 rounded-xl border-2 px-3 text-xs font-bold tabular-nums transition ${
                   on
                     ? 'border-[#0F1E3A] bg-[#0F1E3A] text-white'
                     : c.ng
-                      ? 'border-rose-300 bg-rose-50/70 text-rose-800'
+                      ? 'border-red-700 bg-red-100 text-red-950'
                       : c.done === c.n
-                        ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
-                        : 'border-slate-200 bg-slate-50 text-slate-700'
+                        ? 'border-emerald-700 bg-emerald-100 text-emerald-950'
+                        : 'border-slate-500 bg-white text-slate-950'
                 }`}
               >
                 {KIND_LABEL[k]} {c.done}/{c.n}
