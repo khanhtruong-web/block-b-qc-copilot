@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { BookOpen, Box, ClipboardCheck, FileText, FolderOpen, Home, Route, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import PackTab, { PrepState } from '@/components/PackTab';
+import SafeDeleteModal, { DeleteTarget } from '@/components/SafeDeleteModal';
 import { PHASE_LINE, PhaseSwitch } from '@/components/ui';
 import { Finding, buildContext, crossCheck, warmChecks } from '@/lib/cross-check';
 import { APP_VERSION, COPYRIGHT } from '@/lib/about';
@@ -27,6 +28,7 @@ import {
   getAllTestPacks,
   getBackupMap,
   getCheckStates,
+  getDriveSyncMap,
   getMarks,
   getPdf,
   getPidMaps,
@@ -49,8 +51,28 @@ import {
   saveSettings,
   saveTestPack,
   stampRev,
+  trackDeletedId,
   updatePhotoMeta,
 } from '@/lib/db';
+import {
+  DEFAULT_DRIVE_PREFS,
+  DriveAuthError,
+  DriveManifest,
+  DrivePackEntry,
+  DriveSessionInfo,
+  DriveSyncPrefs,
+  deletePackOnDrive,
+  downloadPackFromDrive,
+  loadCachedManifest,
+  loadDriveManifest,
+  loadDrivePrefs,
+  logoutDrive,
+  restoreFirebaseDriveSession,
+  saveDrivePrefs,
+  signInGoogleDrive,
+  syncPackState,
+  uploadPackToDrive,
+} from '@/lib/drive-sync';
 import { EMPTY_CONTEXT, Phase, isoKey } from '@/lib/iso-checks';
 import type { IsoSheet } from '@/lib/iso-parser';
 import type { StdDoc } from '@/lib/lookup';
@@ -156,10 +178,41 @@ export default function QcCopilotApp() {
   const [message, setMessage] = useState('');
   const [prep, setPrep] = useState<PrepState | null>(null);
   const [storageVersion, setStorageVersion] = useState(0);
+  const [quotaWarning, setQuotaWarning] = useState(false);
   const [backups, setBackups] = useState<Record<string, string>>({});
+  const [driveSyncs, setDriveSyncs] = useState<Record<string, string>>({});
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+
+  const [driveSession, setDriveSession] = useState<DriveSessionInfo>({ configured: true, authenticated: false, driveReady: false });
+  const [drivePrefs, setDrivePrefs] = useState<DriveSyncPrefs>(DEFAULT_DRIVE_PREFS);
+  const [driveManifest, setDriveManifest] = useState<DriveManifest | null>(null);
+  const [driveAuthBusy, setDriveAuthBusy] = useState(false);
+  const [driveBusyText, setDriveBusyText] = useState('');
+  const [driveError, setDriveError] = useState('');
+  const [driveLastSyncedAt, setDriveLastSyncedAt] = useState('');
+
   const [layers, setLayers] = useState<Layer[]>([]);
   const serial = useRef(0);
   const reparsed = useRef(new Set<string>());
+  const uploadedSigs = useRef(new Set<string>());
+  const dirtyPackIds = useRef(new Set<string>());
+  const stateSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const packsRef = useRef<TestPackData[]>([]);
+  const activeRef = useRef<TestPackData | null>(null);
+  const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
+  const driveSessionRef = useRef<DriveSessionInfo>(driveSession);
+  const drivePrefsRef = useRef<DriveSyncPrefs>(drivePrefs);
+  const driveManifestRef = useRef<DriveManifest | null>(driveManifest);
+  const onlineRef = useRef(true);
+  useEffect(() => {
+    packsRef.current = packs;
+    activeRef.current = active;
+    settingsRef.current = settings;
+    driveSessionRef.current = driveSession;
+    drivePrefsRef.current = drivePrefs;
+    driveManifestRef.current = driveManifest;
+    onlineRef.current = online;
+  });
 
   const activeId = active?.id;
   const far = useMemo(() => farSupports(packs.filter((p) => p.id !== activeId)), [packs, activeId]);
@@ -373,22 +426,291 @@ export default function QcCopilotApp() {
     }
   };
 
-  const removePack = async (id: string) => {
+  const requestDeletePack = (id: string) => {
     const p = packs.find((x) => x.id === id);
-    if (!p || !window.confirm(`Xoá gói ${p.cover.testPackNo} khỏi máy này?\n\nBản vẽ, kết quả kiểm và punch của gói sẽ mất, không khôi phục được. Nên “Chia sẻ cho đội” để giữ một bản trước.`)) return;
-    if (active?.id === id) {
+    if (!p) return;
+    setDeleteTarget({ mode: 'PACK', packs: [p] });
+  };
+
+  const requestClearAllStorage = (reason?: string) => {
+    if (!packs.length) return;
+    setDeleteTarget({
+      mode: 'CLEAR_ALL',
+      packs,
+      reason: reason || 'Xoá toàn bộ các gói trên máy để giải phóng bộ nhớ. Hãy đảm bảo đã tải file backup (.qcpack).',
+    });
+  };
+
+  const executeDeletePacks = async (targetPacks: TestPackData[], alsoDeleteDrive: boolean) => {
+    const ids = new Set(targetPacks.map((x) => x.id));
+    const removingActive = Boolean(active && ids.has(active.id));
+    if (removingActive) {
       setActive(null);
       setSheets([]);
       closeSession();
       await settled();
     }
-    await deleteTestPack(id);
+    for (const p of targetPacks) {
+      await deleteTestPack(p.id);
+      if (alsoDeleteDrive && driveSessionRef.current.authenticated && onlineRef.current) {
+        try {
+          if (!driveSessionRef.current.driveReady) {
+            const ok = await ensureDriveConnected(false);
+            if (!ok) throw new Error('Cần kết nối lại Google Drive để xoá bản trên Drive.');
+          }
+          const nextM = await deletePackOnDrive(p.id);
+          setDriveManifest(nextM);
+        } catch (e) {
+          setDriveError(`Đã xoá trên máy nhưng chưa xoá được trên Drive: ${errorText(e)}`);
+        }
+      }
+    }
     const left = await getAllTestPacks();
     setPacks(left);
     setPunches(await getAllPunchItems());
+    setA12(await getAllA12Records());
     setPdfIds(await listPdfIds());
     setStorageVersion((v) => v + 1);
-    if (active?.id === id && left[0]) await activate(left[0]);
+    setQuotaWarning(false);
+    setDeleteTarget(null);
+    if (removingActive && left[0]) await activate(left[0]);
+    setToast(
+      targetPacks.length === 1
+        ? `Đã xoá gói ${targetPacks[0].cover.testPackNo}${alsoDeleteDrive ? ' (trên máy và Google Drive)' : ' khỏi máy này'}.`
+        : `Đã xoá ${targetPacks.length} gói khỏi máy này.`
+    );
+  };
+
+  const backupThenDeletePacks = async (targetPacks: TestPackData[], alsoDeleteDrive: boolean) => {
+    const [{ buildPackFile }, { saveBlob }] = await Promise.all([import('@/lib/pack-file'), import('@/lib/export-utils')]);
+    for (const pack of targetPacks) {
+      const blob = await buildPackFile(pack, settingsRef.current.inspectorName);
+      saveBlob(blob, `${pack.cover.testPackNo}.qcpack`);
+      const at = markPackBackedUp(pack.id);
+      setBackups((b) => ({ ...b, [pack.id]: at }));
+      if (targetPacks.length > 1) await new Promise((r) => setTimeout(r, 250));
+    }
+    await executeDeletePacks(targetPacks, alsoDeleteDrive);
+  };
+
+  /* ---------- Đồng bộ Google Drive (chỉ chạy khi đã đăng nhập Gmail) ---------- */
+  const handleDriveError = useCallback((e: unknown, prefix = '') => {
+    const msg = errorText(e);
+    if (e instanceof DriveAuthError) {
+      setDriveSession((s) => ({ ...s, driveReady: false }));
+      setDriveError(msg);
+      return;
+    }
+    setDriveError(prefix ? `${prefix}: ${msg}` : msg);
+  }, []);
+
+  const ensureDriveConnected = useCallback(async (selectAccount = false): Promise<boolean> => {
+    if (!selectAccount && driveSessionRef.current.authenticated && driveSessionRef.current.driveReady) return true;
+    setDriveAuthBusy(true);
+    setDriveError('');
+    try {
+      const next = await signInGoogleDrive({
+        selectAccount,
+        loginHint: selectAccount ? undefined : driveSessionRef.current.user?.email,
+      });
+      if (!next) {
+        setToast('Đang chuyển sang đăng nhập Google…');
+        return false;
+      }
+      driveSessionRef.current = next;
+      setDriveSession(next);
+      return true;
+    } catch (e) {
+      setDriveError(errorText(e));
+      return false;
+    } finally {
+      setDriveAuthBusy(false);
+    }
+  }, []);
+
+  const reloadActiveStateFromDb = useCallback(async (packId: string) => {
+    if (activeRef.current?.id !== packId) return;
+    const [m, c, ph, pl, a12All] = await Promise.all([
+      getMarks(packId),
+      getCheckStates(packId),
+      listPhotos(packId),
+      getAllPunchItems(),
+      getAllA12Records(),
+    ]);
+    if (activeRef.current?.id !== packId) return;
+    setMarks(m);
+    setChecks(c);
+    setPhotos(ph);
+    setPunches(pl);
+    setA12(a12All);
+  }, []);
+
+  const refreshDrive = useCallback(
+    async (syncStates = true, interactive = false) => {
+      if (!onlineRef.current) return;
+      if (interactive) {
+        const ok = await ensureDriveConnected(false);
+        if (!ok) return;
+      } else if (!driveSessionRef.current.authenticated || !driveSessionRef.current.driveReady) {
+        return;
+      }
+      setDriveError('');
+      setDriveBusyText('Đang kiểm tra dữ liệu trên Google Drive…');
+      try {
+        const { manifest } = await loadDriveManifest();
+        setDriveManifest(manifest);
+        if (syncStates) {
+          const localPacks = packsRef.current;
+          for (const p of localPacks) {
+            const entry = manifest.packs[p.id];
+            if (!entry || entry.deleted) continue;
+            setDriveBusyText(`Đang đồng bộ trạng thái ${p.cover.testPackNo}…`);
+            const r = await syncPackState(p.id, settingsRef.current.inspectorName, entry.stateFileId);
+            setDriveSyncs((m) => ({ ...m, [p.id]: r.syncedAt }));
+            await reloadActiveStateFromDb(p.id);
+          }
+        }
+        const now = new Date().toISOString();
+        setDriveLastSyncedAt(now);
+      } catch (e) {
+        handleDriveError(e, 'Đồng bộ Google Drive lỗi');
+      } finally {
+        setDriveBusyText('');
+      }
+    },
+    [ensureDriveConnected, handleDriveError, reloadActiveStateFromDb]
+  );
+
+  const onDriveLogin = async (selectAccount = false) => {
+    const ok = await ensureDriveConnected(selectAccount);
+    if (!ok) return;
+    setToast(`Đã kết nối Google Drive (${driveSessionRef.current.user?.email ?? ''}).`);
+    await refreshDrive(drivePrefsRef.current.autoSyncState, false);
+  };
+
+  const scheduleStateSync = useCallback(
+    (packId: string) => {
+      if (!packId) return;
+      if (!driveSessionRef.current.authenticated || !drivePrefsRef.current.autoSyncState) return;
+      dirtyPackIds.current.add(packId);
+      if (stateSyncTimer.current) clearTimeout(stateSyncTimer.current);
+      stateSyncTimer.current = setTimeout(async () => {
+        if (!driveSessionRef.current.authenticated || !driveSessionRef.current.driveReady || !onlineRef.current) return;
+        const todo = [...dirtyPackIds.current];
+        dirtyPackIds.current.clear();
+        for (const id of todo) {
+          const entry = driveManifestRef.current?.packs[id];
+          // Chỉ đồng bộ state cho gói đã tồn tại trên Drive; gói mới chưa đẩy thì auto-upload hoặc user bấm Đẩy lên Drive
+          if (!entry || entry.deleted) continue;
+          try {
+            const r = await syncPackState(id, settingsRef.current.inspectorName, entry.stateFileId);
+            setDriveSyncs((m) => ({ ...m, [id]: r.syncedAt }));
+            setDriveLastSyncedAt(r.syncedAt);
+            await reloadActiveStateFromDb(id);
+          } catch (e) {
+            dirtyPackIds.current.add(id);
+            handleDriveError(e, 'Chưa đồng bộ được trạng thái lên Drive');
+          }
+        }
+      }, 3500);
+    },
+    [handleDriveError, reloadActiveStateFromDb]
+  );
+
+  const uploadPackNow = useCallback(
+    async (pack: TestPackData, silent = false, interactive = false) => {
+      if (!onlineRef.current) return;
+      if (interactive) {
+        const ok = await ensureDriveConnected(false);
+        if (!ok) return;
+      } else if (!driveSessionRef.current.authenticated || !driveSessionRef.current.driveReady) {
+        return;
+      }
+      setDriveError('');
+      setDriveBusyText(`Đang đẩy ${pack.cover.testPackNo} lên Google Drive…`);
+      try {
+        const nextM = await uploadPackToDrive(pack, {
+          by: settingsRef.current.inspectorName,
+          includePdf: drivePrefsRef.current.includePdf,
+          onStep: (_pct, text) => setDriveBusyText(text),
+        });
+        setDriveManifest(nextM);
+        const now = new Date().toISOString();
+        setDriveLastSyncedAt(now);
+        setBackups((b) => ({ ...b, [pack.id]: now }));
+        setDriveSyncs((m) => ({ ...m, [pack.id]: now }));
+        if (!silent) setToast(`Đã đồng bộ ${pack.cover.testPackNo} lên Google Drive.`);
+      } catch (e) {
+        handleDriveError(e, `Chưa đẩy được ${pack.cover.testPackNo} lên Drive`);
+      } finally {
+        setDriveBusyText('');
+      }
+    },
+    [ensureDriveConnected, handleDriveError]
+  );
+
+  const downloadFromDrive = async (entry: DrivePackEntry) => {
+    if (!onlineRef.current) return;
+    const ok = await ensureDriveConnected(false);
+    if (!ok) return;
+    setBusy({ pct: 3, text: `Đang tải ${entry.testPackNo} từ Google Drive…` });
+    setMessage('');
+    setDriveError('');
+    try {
+      await settled();
+      const got = await downloadPackFromDrive(entry, {
+        by: settingsRef.current.inspectorName,
+        includePdf: drivePrefsRef.current.includePdf,
+        onStep: (pct, text) => setBusy({ pct, text }),
+      });
+      setPacks(await getAllTestPacks());
+      setPunches(await getAllPunchItems());
+      setA12(await getAllA12Records());
+      setPdfIds(await listPdfIds());
+      setStd(await getStd());
+      setStorageVersion((v) => v + 1);
+      const now = new Date().toISOString();
+      setBackups((b) => ({ ...b, [got.pack.id]: now }));
+      setDriveSyncs((m) => ({ ...m, [got.pack.id]: now }));
+      setDriveLastSyncedAt(now);
+      await select(got.pack);
+      await fillSps([got.pack]);
+      if (got.note) setMessage(got.note);
+      setToast(`Đã tải sẵn ${got.pack.cover.testPackNo} từ Google Drive — mở kiểm ngay.`);
+    } catch (e) {
+      handleDriveError(e, `Không tải được ${entry.testPackNo} từ Drive`);
+      setMessage(`Không tải được ${entry.testPackNo} từ Google Drive: ${errorText(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const uploadAllUnsyncedLocal = async () => {
+    if (!onlineRef.current) return;
+    const ok = await ensureDriveConnected(false);
+    if (!ok) return;
+    const remotePacks = driveManifestRef.current?.packs ?? {};
+    const todo = packsRef.current.filter((p) => {
+      const e = remotePacks[p.id];
+      return !e || e.deleted || !e.packFileId;
+    });
+    if (!todo.length) {
+      setToast('Tất cả gói trên máy đều đã có trên Google Drive.');
+      return;
+    }
+    for (const p of todo) {
+      await uploadPackNow(p, true, false);
+    }
+    setToast(`Đã đẩy xong ${todo.length} gói lên Google Drive.`);
+  };
+
+  const onDriveLogout = async () => {
+    await logoutDrive().catch(() => undefined);
+    setDriveSession({ configured: true, authenticated: false, driveReady: false });
+    setDriveManifest(null);
+    setDriveError('');
+    setDriveBusyText('');
+    setToast('Đã đăng xuất Google Drive. Dữ liệu trên máy vẫn giữ nguyên để dùng offline.');
   };
 
   /** Gói lưu từ bản app trước: đọc thêm số liệu các tờ SPS và khung tên P&ID từ lớp chữ đã có trên máy */
@@ -452,6 +774,8 @@ export default function QcCopilotApp() {
       const ui = readUi();
       setSettings(loadSettings());
       setBackups(getBackupMap());
+      setDriveSyncs(getDriveSyncMap());
+      setDrivePrefs(loadDrivePrefs());
       if (ui.phase) setPhaseState(ui.phase);
       setOnline(navigator.onLine);
       setInstalled(window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as { standalone?: boolean }).standalone));
@@ -466,6 +790,20 @@ export default function QcCopilotApp() {
       const start = p.find((x) => x.id === ui.packId) ?? p[0];
       if (start) await select(start);
       await fillSps(p);
+      // Khôi phục phiên Firebase Gmail (0 ms cho người dùng chung chưa từng đăng nhập)
+      restoreFirebaseDriveSession()
+        .then(({ session, error }) => {
+          setDriveSession(session);
+          if (session.authenticated) {
+            const cachedM = loadCachedManifest();
+            if (cachedM) setDriveManifest(cachedM);
+          }
+          if (error) {
+            setDriveError(error);
+            setTab('REPORT');
+          }
+        })
+        .catch(() => undefined);
     })()
       .catch((e: unknown) => setMessage(`Không đọc được dữ liệu trên máy: ${errorText(e)}`))
       .finally(() => setBooted(true));
@@ -587,6 +925,35 @@ export default function QcCopilotApp() {
     return () => ac.abort();
   }, [packReady, active, std, coded]);
 
+  // Khi đã đăng nhập Gmail & có Drive token còn hạn: tải danh mục Drive + đồng bộ trạng thái nhẹ các gói đang có trên máy
+  useEffect(() => {
+    if (!booted || !online || !driveSession.authenticated || !driveSession.driveReady) return;
+    const t = setTimeout(() => {
+      refreshDrive(drivePrefs.autoSyncState, false).catch(() => undefined);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [booted, online, driveSession.authenticated, driveSession.driveReady, drivePrefs.autoSyncState, refreshDrive]);
+
+  // Máy tính vừa đọc & dựng xong gói PDF mới -> tự đẩy lên Google Drive để điện thoại mở lên có sẵn
+  useEffect(() => {
+    if (!packReady || !active || !hasPdf || !online || !driveSession.authenticated || !driveSession.driveReady || !drivePrefs.autoUploadPacks || !driveManifest) return;
+    const sig = `${active.id}|${active.parsedAt}|${sheets.length}`;
+    if (uploadedSigs.current.has(sig)) return;
+    const remote = driveManifest.packs[active.id];
+    const remoteFresh = Boolean(remote && !remote.deleted && remote.packFileId && remote.packUpdatedAt && remote.packUpdatedAt >= active.parsedAt);
+    if (remoteFresh) {
+      uploadedSigs.current.add(sig);
+      return;
+    }
+    uploadedSigs.current.add(sig);
+    const t = setTimeout(() => {
+      uploadPackNow(active, false, false).catch(() => {
+        uploadedSigs.current.delete(sig);
+      });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [packReady, active, hasPdf, online, driveSession.authenticated, driveSession.driveReady, drivePrefs.autoUploadPacks, driveManifest, sheets.length, uploadPackNow]);
+
   // Giữ màn hình sáng khi đang đọc PDF hoặc dựng bản vẽ
   const working = importing || Boolean(hasPdf && prep && !prep.error && (prep.left || prep.done < prep.total));
   useEffect(() => {
@@ -617,15 +984,36 @@ export default function QcCopilotApp() {
     setPhaseState(p);
     writeUi({ phase: p });
   };
-  const failSave = (e: unknown) => setToast(`CHƯA LƯU ĐƯỢC: ${errorText(e)}. Hãy giải phóng bộ nhớ máy rồi bấm lại.`);
+  const failSave = (e: unknown) => {
+    const text = errorText(e);
+    const isFull =
+      (e instanceof DOMException && e.name === 'QuotaExceededError') ||
+      /quota|đầy/i.test(text);
+    if (isFull) {
+      setQuotaWarning(true);
+      if (packsRef.current.length) {
+        setDeleteTarget({
+          mode: 'CLEAR_ALL',
+          packs: packsRef.current,
+          reason: 'Bộ nhớ thiết bị đã đầy nên chưa lưu được! Hãy tải file backup (.qcpack) rồi xoá bớt dữ liệu trên máy.',
+        });
+      }
+    }
+    setToast(`CHƯA LƯU ĐƯỢC: ${text}. Hãy giải phóng bộ nhớ máy rồi bấm lại.`);
+  };
   const onMarks = (m: IsoMarks) => {
     setMarks((all) => ({ ...all, [m.iso]: m }));
-    saveMarks(m).catch(failSave);
+    saveMarks(m)
+      .then(() => scheduleStateSync(m.packId))
+      .catch(failSave);
   };
   const putChecks = (next: Record<string, CheckItemState>) => {
     if (!active) return;
+    const packId = active.id;
     setChecks(next);
-    saveCheckStates(active.id, next).catch(failSave);
+    saveCheckStates(packId, next)
+      .then(() => scheduleStateSync(packId))
+      .catch(failSave);
   };
   const onCheck = (clauseId: string, status: CheckStatus, notes?: string) => {
     const old = checks[clauseId];
@@ -640,7 +1028,9 @@ export default function QcCopilotApp() {
   const savePunch = (p: PunchItem, seed: PunchSeed, wrong: string[], freshPhoto?: { blob: Blob; note: string }) => {
     markWrong(seed, wrong);
     setPunches((all) => [p, ...all]);
-    savePunchItem(p).catch(failSave);
+    savePunchItem(p)
+      .then(() => scheduleStateSync(p.packId))
+      .catch(failSave);
     // Nếu chụp/tải ảnh mới trong form Punch thì lưu luôn vào đúng vị trí trên ISO kèm loại Punch
     if (freshPhoto && active && p.isoDrawing) {
       const targetSpotId =
@@ -676,6 +1066,7 @@ export default function QcCopilotApp() {
     const info: PhotoInfo = { id: uid, packId: active.id, iso, spotId, phase, text, punchCat, punchId, by: settings.inspectorName, at };
     await savePhoto({ ...info, blob });
     setPhotos((all) => [...all, info]);
+    scheduleStateSync(active.id);
   };
   const addPhotos = (iso: string, spotId: string, shots: CapturedPhoto[]) => {
     (async () => {
@@ -687,11 +1078,16 @@ export default function QcCopilotApp() {
   };
   const updatePhoto = (id: string, patch: { text?: string; punchCat?: 'A' | 'B' | 'C' }) => {
     setPhotos((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-    updatePhotoMeta(id, patch).catch(failSave);
+    updatePhotoMeta(id, patch)
+      .then(() => active && scheduleStateSync(active.id))
+      .catch(failSave);
   };
   const dropPhoto = (id: string) => {
     setPhotos((all) => all.filter((x) => x.id !== id));
-    deletePhoto(id).catch(failSave);
+    if (active) trackDeletedId('photos', active.id, id);
+    deletePhoto(id)
+      .then(() => active && scheduleStateSync(active.id))
+      .catch(failSave);
   };
   /** ISO còn vị trí chưa kiểm, tính từ tờ đang mở trở đi rồi vòng lại đầu */
   const nextIso = (from?: string) => {
@@ -797,7 +1193,8 @@ export default function QcCopilotApp() {
               const p = packs.find((x) => x.id === id);
               if (p && p.id !== active?.id) select(p).catch((e: unknown) => setMessage(errorText(e)));
             }}
-            onDelete={(id) => removePack(id).catch(failSave)}
+            onDelete={(id) => requestDeletePack(id)}
+            onClearAllStorage={(reason) => requestClearAllStorage(reason)}
             onFreePdf={async (id) => {
               if (!window.confirm('Xoá file PDF gốc để nhẹ máy? Ảnh bản vẽ và kết quả kiểm vẫn giữ. Các trang chưa dựng ảnh sẽ không mở được nữa.')) return;
               closeSession();
@@ -820,7 +1217,22 @@ export default function QcCopilotApp() {
             onInstall={askInstall}
             installed={installed}
             storageVersion={storageVersion}
+            quotaWarning={quotaWarning}
             lastBackupAt={active ? backups[active.id] : undefined}
+            lastDriveSyncAt={active ? driveSyncs[active.id] : undefined}
+            driveAuthenticated={driveSession.authenticated}
+            drivePacks={driveManifest?.packs}
+            driveBusyText={driveBusyText}
+            online={online}
+            onDownloadDrivePack={(entry) => {
+              downloadFromDrive(entry).catch(failSave);
+            }}
+            onUploadActiveToDrive={() => {
+              if (active) uploadPackNow(active, false, true).catch(() => undefined);
+            }}
+            onRefreshDrive={() => {
+              refreshDrive(true, true).catch(() => undefined);
+            }}
             onFinding={openFinding}
             onPage={openPage}
             onPhase={setPhase}
@@ -861,7 +1273,9 @@ export default function QcCopilotApp() {
             a12Records={a12.filter((r) => r.packId === active?.id)}
             onSaveA12Record={(r) => {
               setA12((all) => [r, ...all]);
-              saveA12Record(r).catch(failSave);
+              saveA12Record(r)
+                .then(() => scheduleStateSync(r.packId))
+                .catch(failSave);
             }}
             std={std}
             onStd={openStd}
@@ -881,13 +1295,18 @@ export default function QcCopilotApp() {
               const at = new Date().toISOString();
               const next: PunchItem = { ...p, status: p.status === 'OPEN' ? 'CLOSED' : 'OPEN', closedAt: p.status === 'OPEN' ? at : undefined, updatedAt: at };
               setPunches((all) => all.map((x) => (x.id === p.id ? next : x)));
-              savePunchItem(next).catch(failSave);
+              savePunchItem(next)
+                .then(() => scheduleStateSync(next.packId))
+                .catch(failSave);
               if (next.status === 'CLOSED') setToast('Đã đóng punch. Nhớ mở lại vị trí trên ISO và đổi dấu X thành ✓ sau khi kiểm lại.');
             }}
             onDeletePunch={(p) => {
               if (!window.confirm(`Xoá ${p.id}? Không khôi phục được.`)) return;
               setPunches((all) => all.filter((x) => x.id !== p.id));
-              deletePunchItem(p.id).catch(failSave);
+              trackDeletedId('punches', p.packId, p.id);
+              deletePunchItem(p.id)
+                .then(() => scheduleStateSync(p.packId))
+                .catch(failSave);
               if (p.clauseId && checks[p.clauseId]?.punchId === p.id) onCheck(p.clauseId, 'PENDING');
             }}
             onOpenPunch={openPunch}
@@ -895,6 +1314,41 @@ export default function QcCopilotApp() {
             onShareLink={shareLink}
             onInstall={askInstall}
             onMap3d={() => openMap3d({ kind: 'pack', code: active?.cover.testPackNo ?? '' })}
+            online={online}
+            driveSession={driveSession}
+            drivePrefs={drivePrefs}
+            driveManifest={driveManifest}
+            driveBusyText={driveBusyText}
+            driveError={driveError}
+            driveLastSyncedAt={driveLastSyncedAt}
+            driveAuthBusy={driveAuthBusy}
+            unsyncedLocalCount={
+              driveSession.authenticated && driveManifest
+                ? packs.filter((k) => {
+                    const e = driveManifest.packs[k.id];
+                    return !e || e.deleted || !e.packFileId;
+                  }).length
+                : 0
+            }
+            onDriveLogin={(selectAccount) => {
+              onDriveLogin(selectAccount).catch(() => undefined);
+            }}
+            onDrivePrefs={(next) => {
+              setDrivePrefs(next);
+              saveDrivePrefs(next);
+            }}
+            onDriveSyncNow={() => {
+              refreshDrive(true, true).catch(() => undefined);
+            }}
+            onDriveUploadActive={() => {
+              if (active) uploadPackNow(active, false, true).catch(() => undefined);
+            }}
+            onDriveUploadAllLocal={() => {
+              uploadAllUnsyncedLocal().catch(() => undefined);
+            }}
+            onDriveLogout={() => {
+              onDriveLogout().catch(() => undefined);
+            }}
           />
         )}
         {booted && (
@@ -1061,6 +1515,19 @@ export default function QcCopilotApp() {
           />
         ) : null;
       })}
+
+      {deleteTarget && (
+        <SafeDeleteModal
+          target={deleteTarget}
+          backups={backups}
+          driveSyncs={driveSyncs}
+          driveAuthenticated={driveSession.authenticated}
+          drivePacks={driveManifest?.packs ?? {}}
+          onCancel={() => setDeleteTarget(null)}
+          onBackupAndDelete={backupThenDeletePacks}
+          onConfirmDelete={executeDeletePacks}
+        />
+      )}
 
       {toast && (
         <div className="fixed inset-x-2 top-[calc(8px+env(safe-area-inset-top))] z-[90] mx-auto flex max-w-lg items-center rounded-lg bg-slate-950 text-sm font-bold text-white shadow-xl" role="status">

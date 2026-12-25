@@ -9,6 +9,7 @@ import {
   SpotPhoto,
   StdLibrary,
   fixClauseIds,
+  getAllA12Records,
   getAllPunchItems,
   getCheckStates,
   getImage,
@@ -22,6 +23,7 @@ import {
   listPhotos,
   replaceSheets,
   replaceTexts,
+  saveA12Record,
   saveCheckStates,
   saveImage,
   saveMarks,
@@ -40,7 +42,7 @@ import { PageTokens } from '@/lib/page-text';
 import type { PidMap } from '@/lib/pid-map';
 import type { PipingSpec } from '@/lib/piping-class';
 import { stdPagesFor } from '@/lib/std-docs';
-import { CheckItemState, PunchItem, TestPackData } from '@/types/qc';
+import { A12CoatingRecord, CheckItemState, PunchItem, TestPackData } from '@/types/qc';
 
 const MAGIC = 'BBQC1';
 
@@ -54,6 +56,7 @@ interface Header {
   checks: Record<string, CheckItemState>;
   punches: PunchItem[];
   marks: IsoMarks[];
+  a12?: A12CoatingRecord[];
   texts?: PageTokens[];
   /** line, van, thiết bị đọc từ P&ID: máy nhận không có PDF vẫn so được với ISO */
   pids?: PidMap[];
@@ -61,16 +64,18 @@ interface Header {
   photos?: (Omit<SpotPhoto, 'blob'> & { type: string; size: number })[];
 }
 
-export async function buildPackFile(pack: TestPackData, by: string): Promise<Blob> {
-  const [sheets, pages, checks, punches, marks, texts, std, photos, pids] = await Promise.all([
+export async function buildPackFile(pack: TestPackData, by: string, opts?: { includePhotos?: boolean }): Promise<Blob> {
+  const includePhotos = opts?.includePhotos ?? true;
+  const [sheets, pages, checks, punches, marks, a12, texts, std, photos, pids] = await Promise.all([
     getSheets(pack.id),
     listImagePages(pack.id),
     getCheckStates(pack.id),
     getAllPunchItems(),
     getMarks(pack.id),
+    getAllA12Records(),
     getTexts(pack.id),
     getStd(),
-    listPhotos(pack.id),
+    includePhotos ? listPhotos(pack.id) : Promise.resolve([]),
     getPidMaps(pack.id),
   ]);
   // Chỉ kèm trang chuẩn mà gói này dùng tới, máy đã tải cả tài liệu thì file cũng không phình ra
@@ -95,6 +100,7 @@ export async function buildPackFile(pack: TestPackData, by: string): Promise<Blo
     checks,
     punches: punches.filter((p) => p.packId === pack.id),
     marks: Object.values(marks),
+    a12: a12.filter((r) => r.packId === pack.id),
     texts,
     pids,
     std,
@@ -248,6 +254,13 @@ export async function importPackFile(file: Blob, onStep: (pct: number) => void =
   for (const p of h.punches) {
     const x = mine.get(p.id);
     if (!x || touched(x) < touched(p)) await savePunchItem(p);
+  }
+  if (h.a12?.length) {
+    const mineA12 = new Map((await getAllA12Records()).map((r) => [r.id, r]));
+    for (const r of h.a12) {
+      const x = mineA12.get(r.id);
+      if (!x || x.updatedAt < r.updatedAt) await saveA12Record(r);
+    }
   }
   return { pack: use === 'THEIRS' ? h.pack : old!, note };
 }

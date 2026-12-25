@@ -2,7 +2,9 @@
 
 import { Box, FileSpreadsheet, Link2, Plus, Printer, Share2 } from 'lucide-react';
 import { useState } from 'react';
+import DriveSyncCard from '@/components/DriveSyncCard';
 import { CARD, Fold } from '@/components/ui';
+import type { DriveManifest, DriveSessionInfo, DriveSyncPrefs } from '@/lib/drive-sync';
 import { ReportData, exportExcel, openReport } from '@/lib/export-utils';
 import { isoKey } from '@/lib/iso-checks';
 import { AppSettings, PunchItem } from '@/types/qc';
@@ -20,6 +22,21 @@ interface Props {
   onShareLink: () => void;
   onInstall: () => void;
   onMap3d: () => void;
+  online: boolean;
+  driveSession: DriveSessionInfo;
+  drivePrefs: DriveSyncPrefs;
+  driveManifest: DriveManifest | null;
+  driveBusyText: string;
+  driveError: string;
+  driveLastSyncedAt: string;
+  driveAuthBusy: boolean;
+  unsyncedLocalCount: number;
+  onDriveLogin: (selectAccount?: boolean) => void;
+  onDrivePrefs: (next: DriveSyncPrefs) => void;
+  onDriveSyncNow: () => void;
+  onDriveUploadActive: () => void;
+  onDriveUploadAllLocal: () => void;
+  onDriveLogout: () => void;
 }
 
 export default function ReportTab(p: Props) {
@@ -155,6 +172,26 @@ export default function ReportTab(p: Props) {
           </button>
         </div>
       </section>
+
+      <DriveSyncCard
+        session={p.driveSession}
+        prefs={p.drivePrefs}
+        manifest={p.driveManifest}
+        online={p.online}
+        hasActivePack={Boolean(p.data?.pack)}
+        activePackNo={p.data?.pack.cover.testPackNo}
+        unsyncedLocalCount={p.unsyncedLocalCount}
+        syncingText={p.driveBusyText}
+        syncError={p.driveError}
+        lastSyncedAt={p.driveLastSyncedAt}
+        authBusy={p.driveAuthBusy}
+        onLogin={p.onDriveLogin}
+        onPrefs={p.onDrivePrefs}
+        onSyncNow={p.onDriveSyncNow}
+        onUploadActive={p.onDriveUploadActive}
+        onUploadAllLocal={p.onDriveUploadAllLocal}
+        onLogout={p.onDriveLogout}
+      />
 
       <Fold title="Cài đặt nâng cao">
         {(

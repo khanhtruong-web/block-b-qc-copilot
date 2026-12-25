@@ -161,13 +161,34 @@ export async function getAllTestPacks(): Promise<TestPackData[]> {
   return withStore<TestPackData[]>(STORES.PACKS, 'readonly', (s) => s.getAll());
 }
 
-/** Xoá gói cùng bản vẽ. Kết quả kiểm (marks, checks, punch) xoá theo để không lẫn với lần nạp sau */
+/** Xoá gói cùng bản vẽ. Kết quả kiểm (marks, checks, punch, a12) xoá theo để không lẫn với lần nạp sau */
 export async function deleteTestPack(packId: string): Promise<void> {
   await withStore(STORES.PACKS, 'readwrite', (s) => s.delete(packId));
   await withStore(STORES.PDF_BLOBS, 'readwrite', (s) => s.delete(packId));
   await withStore(STORES.CHECKS, 'readwrite', (s) => s.delete(packId));
   for (const x of await getAllPunchItems()) if (x.packId === packId) await deletePunchItem(x.id);
+  for (const x of await getAllA12Records()) if (x.packId === packId) await deleteA12Record(x.id);
   await Promise.all([STORES.SHEETS, STORES.IMAGES, STORES.MARKS, STORES.TEXTS, STORES.PHOTOS, STORES.PIDS].map((n) => deleteByPack(n, packId)));
+  if (typeof window !== 'undefined') {
+    try {
+      const b = getBackupMap();
+      if (packId in b) {
+        delete b[packId];
+        window.localStorage.setItem(BACKUP_KEY, JSON.stringify(b));
+      }
+      const d = getDriveSyncMap();
+      if (packId in d) {
+        delete d[packId];
+        window.localStorage.setItem(DRIVE_SYNC_KEY, JSON.stringify(d));
+      }
+    } catch {}
+  }
+}
+
+/** Xoá toàn bộ các gói test pack trên máy (giữ nguyên cài đặt và tài liệu chuẩn đã tải) */
+export async function clearAllTestPacks(): Promise<void> {
+  const all = await getAllTestPacks();
+  for (const p of all) await deleteTestPack(p.id);
 }
 
 export async function savePdf(packId: string, blob: Blob): Promise<void> {
@@ -423,6 +444,95 @@ export function markPackBackedUp(packId: string): string {
   return at;
 }
 
+const DRIVE_SYNC_KEY = 'block_b_qc_drive_sync_v1';
+
+export function getDriveSyncMap(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(DRIVE_SYNC_KEY) ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export function markPackDriveSynced(packId: string, at = new Date().toISOString()): string {
+  if (typeof window === 'undefined') return at;
+  try {
+    const map = getDriveSyncMap();
+    map[packId] = at;
+    window.localStorage.setItem(DRIVE_SYNC_KEY, JSON.stringify(map));
+  } catch {}
+  return at;
+}
+
+const TOMBSTONE_KEY = 'block_b_qc_tombstones_v1';
+
+interface Tombstones {
+  punches: Record<string, string[]>;
+  photos: Record<string, string[]>;
+}
+
+function readTombstones(): Tombstones {
+  if (typeof window === 'undefined') return { punches: {}, photos: {} };
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(TOMBSTONE_KEY) ?? '{}') as Partial<Tombstones>;
+    return { punches: raw.punches ?? {}, photos: raw.photos ?? {} };
+  } catch {
+    return { punches: {}, photos: {} };
+  }
+}
+
+function writeTombstones(t: Tombstones): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(TOMBSTONE_KEY, JSON.stringify(t));
+  } catch {}
+}
+
+export function getDeletedIds(kind: 'punches' | 'photos', packId: string): string[] {
+  return readTombstones()[kind][packId] ?? [];
+}
+
+export function trackDeletedId(kind: 'punches' | 'photos', packId: string, id: string): void {
+  const t = readTombstones();
+  const list = new Set(t[kind][packId] ?? []);
+  list.add(id);
+  t[kind][packId] = [...list].slice(-500);
+  writeTombstones(t);
+}
+
+export function mergeDeletedIds(kind: 'punches' | 'photos', packId: string, ids: string[]): string[] {
+  const t = readTombstones();
+  const list = new Set([...(t[kind][packId] ?? []), ...ids]);
+  const out = [...list].slice(-500);
+  t[kind][packId] = out;
+  writeTombstones(t);
+  return out;
+}
+
+/** Thời điểm chỉnh sửa mới nhất của một gói (marks, checks, punches, a12, photos) để kiểm tra đã sao lưu chưa */
+export async function getPackLastModifiedAt(packId: string): Promise<string> {
+  const [marks, checks, punches, a12, photos] = await Promise.all([
+    getMarks(packId),
+    getCheckStates(packId),
+    getAllPunchItems(),
+    getAllA12Records(),
+    listPhotos(packId),
+  ]);
+  let latest = '';
+  const bump = (t?: string) => {
+    if (t && t > latest) latest = t;
+  };
+  for (const m of Object.values(marks)) {
+    for (const sm of [...Object.values(m.P02), ...Object.values(m.P05)]) bump(sm.at);
+  }
+  for (const c of Object.values(checks)) bump(c.updatedAt);
+  for (const p of punches) if (p.packId === packId) bump(p.updatedAt ?? p.closedAt ?? p.createdAt);
+  for (const r of a12) if (r.packId === packId) bump(r.updatedAt);
+  for (const ph of photos) bump(ph.at);
+  return latest;
+}
+
 /* ---------------- Kết quả đối chiếu tại từng vị trí ISO ---------------- */
 
 export interface SpotMark {
@@ -539,6 +649,10 @@ export async function deletePunchItem(id: string): Promise<void> {
 
 export async function saveA12Record(rec: A12CoatingRecord): Promise<void> {
   await withStore(STORES.A12, 'readwrite', (s) => s.put(rec));
+}
+
+export async function deleteA12Record(id: string): Promise<void> {
+  await withStore(STORES.A12, 'readwrite', (s) => s.delete(id));
 }
 
 export async function getAllA12Records(): Promise<A12CoatingRecord[]> {

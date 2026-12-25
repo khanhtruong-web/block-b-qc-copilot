@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Box, FileUp, Play, Route, Search, Share2, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Box, Cloud, CloudDownload, CloudUpload, FileUp, Play, RefreshCw, Route, Search, Share2, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import AiPanel from '@/components/AiPanel';
 import PackDashboard from '@/components/PackDashboard';
@@ -8,6 +8,7 @@ import StorageManager from '@/components/StorageManager';
 import { Bar, CARD, Fold, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
 import type { IsoMarks } from '@/lib/db';
+import type { DrivePackEntry } from '@/lib/drive-sync';
 import { PackContext, Phase } from '@/lib/iso-checks';
 import { runTrapEngine } from '@/lib/rules-engine';
 import type { IsoSheet } from '@/lib/iso-parser';
@@ -49,13 +50,23 @@ interface Props {
   onContinue: () => void;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
+  onClearAllStorage: (reason?: string) => void;
   onFreePdf: (id: string) => void;
   onArchivePack: (id: string) => void;
   onShare: () => void;
   onInstall: () => void;
   installed: boolean;
   storageVersion: number;
+  quotaWarning?: boolean;
   lastBackupAt?: string;
+  lastDriveSyncAt?: string;
+  driveAuthenticated?: boolean;
+  drivePacks?: Record<string, DrivePackEntry>;
+  driveBusyText?: string;
+  online?: boolean;
+  onDownloadDrivePack?: (entry: DrivePackEntry) => void;
+  onUploadActiveToDrive?: () => void;
+  onRefreshDrive?: () => void;
   onFinding: (f: Finding) => void;
   onPage: (page: number, query?: string) => void;
   onPhase: (phase: Phase) => void;
@@ -78,6 +89,14 @@ export default function PackTab(p: Props) {
   const errors = p.findings.filter((f) => f.level === 'ERROR' && f.group !== 'P&ID');
   const confirms = p.findings.filter((f) => f.level === 'CONFIRM');
   const others = p.packs.filter((k) => k.id !== a?.id);
+  const localIds = useMemo(() => new Set(p.packs.map((k) => k.id)), [p.packs]);
+  const cloudOnlyPacks = useMemo(() => {
+    if (!p.driveAuthenticated || !p.drivePacks) return [];
+    return Object.values(p.drivePacks)
+      .filter((e) => !e.deleted && Boolean(e.packFileId) && !localIds.has(e.id))
+      .sort((x, y) => (y.packUpdatedAt ?? '').localeCompare(x.packUpdatedAt ?? ''));
+  }, [p.driveAuthenticated, p.drivePacks, localIds]);
+  const activeOnDrive = Boolean(a && p.driveAuthenticated && p.drivePacks?.[a.id] && !p.drivePacks[a.id].deleted && p.drivePacks[a.id].packFileId);
   // Tính lại mỗi lần mở, gói nạp từ bản trước vẫn dùng quy tắc và chữ của bản đang chạy
   const traps = useMemo(() => (a ? runTrapEngine(a) : []), [a]);
   const filteredOthers = useMemo(() => {
@@ -91,7 +110,7 @@ export default function PackTab(p: Props) {
     );
   }, [others, packQuery]);
 
-  // Kiểm tra có kết quả kiểm / punch mới hơn lần sao lưu .qcpack gần nhất không
+  // Kiểm tra có kết quả kiểm / punch mới hơn lần sao lưu .qcpack hoặc đồng bộ Drive gần nhất không
   const needsBackup = useMemo(() => {
     if (!a) return false;
     let latest = '';
@@ -105,8 +124,9 @@ export default function PackTab(p: Props) {
       if (t > latest) latest = t;
     }
     if (!latest) return false;
-    return !p.lastBackupAt || latest > p.lastBackupAt;
-  }, [a, p.marks, p.punches, p.lastBackupAt]);
+    const safeAt = [p.lastBackupAt, p.driveAuthenticated ? p.lastDriveSyncAt : undefined].filter(Boolean).sort().pop();
+    return !safeAt || latest > safeAt;
+  }, [a, p.marks, p.punches, p.lastBackupAt, p.lastDriveSyncAt, p.driveAuthenticated]);
 
   const g = p.progress ?? { total: 0, done: 0, ng: 0, left: 0 };
   const left = g.total - g.done - g.ng;
@@ -185,6 +205,61 @@ export default function PackTab(p: Props) {
         </p>
       )}
 
+      {/* Danh sách gói trên Google Drive chưa tải về máy này (chỉ hiện khi chủ app đã đăng nhập Gmail) */}
+      {p.driveAuthenticated && cloudOnlyPacks.length > 0 && (
+        <section className={`${CARD} overflow-hidden border-sky-200`} data-testid="drive-cloud-packs">
+          <div className="flex items-center justify-between gap-2 border-b border-sky-100 bg-sky-50/70 px-3.5 py-2.5">
+            <div className="flex items-center gap-1.5">
+              <Cloud className="h-4 w-4 text-sky-800" aria-hidden />
+              <h2 className="text-[13px] font-bold text-sky-950">
+                Có sẵn trên Google Drive ({cloudOnlyPacks.length})
+              </h2>
+            </div>
+            {p.onRefreshDrive && (
+              <button
+                type="button"
+                disabled={!p.online || Boolean(p.busy) || Boolean(p.driveBusyText)}
+                onClick={p.onRefreshDrive}
+                className="flex h-7 items-center gap-1 rounded-lg border border-sky-300 bg-white px-2 text-[11px] font-bold text-sky-900 disabled:opacity-40"
+              >
+                <RefreshCw className={`h-3 w-3 ${p.driveBusyText ? 'animate-spin' : ''}`} aria-hidden /> Làm mới
+              </button>
+            )}
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {cloudOnlyPacks.map((entry) => (
+              <li key={entry.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="truncate text-sm font-bold text-slate-950">{entry.testPackNo}</span>
+                    <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900">
+                      Trên Drive
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-slate-500 tabular-nums">
+                    {entry.isoCount} ISO
+                    {entry.packSizeBytes ? ` · ${(entry.packSizeBytes / 1e6).toFixed(1)} MB` : ''}
+                    {entry.subSystemDesc ? ` · ${entry.subSystemDesc}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!p.online || Boolean(p.busy) || Boolean(p.driveBusyText)}
+                  onClick={() => p.onDownloadDrivePack?.(entry)}
+                  data-testid={`download-drive-pack-${entry.id}`}
+                  className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#0F1E3A] px-3 text-xs font-bold text-white shadow-xs disabled:opacity-40"
+                >
+                  <CloudDownload className="h-4 w-4" aria-hidden /> Tải về máy
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-slate-100 bg-slate-50/70 px-3.5 py-1.5 text-[11px] text-slate-500">
+            Bản vẽ đã bóc sẵn từ máy tính — tải về mở kiểm ngay, không cần load lại PDF từ đầu.
+          </p>
+        </section>
+      )}
+
       {/* Tag Gói đang mở + Thanh thao tác nhanh */}
       {a && (
         <section className={`${CARD} p-3.5`} data-testid="active-pack">
@@ -197,6 +272,22 @@ export default function PackTab(p: Props) {
                 <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 tabular-nums">
                   {a.cover.testMedium || '?'} · {a.cover.testPressureBarg ? `${a.cover.testPressureBarg} barg` : '?'}
                 </span>
+                {p.driveAuthenticated && (
+                  activeOnDrive ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
+                      <Cloud className="h-3 w-3" aria-hidden /> Đã đồng bộ Drive
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!p.online || Boolean(p.busy) || Boolean(p.driveBusyText)}
+                      onClick={p.onUploadActiveToDrive}
+                      className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-900 disabled:opacity-40"
+                    >
+                      <CloudUpload className="h-3 w-3" aria-hidden /> Đẩy lên Drive
+                    </button>
+                  )
+                )}
               </div>
               <h1 className="mt-1.5 text-[17px] leading-tight font-bold break-all text-slate-950">
                 {a.cover.testPackNo}
@@ -470,8 +561,13 @@ export default function PackTab(p: Props) {
         activeId={a?.id}
         installed={p.installed}
         version={p.storageVersion}
+        quotaWarning={p.quotaWarning}
+        driveAuthenticated={p.driveAuthenticated}
+        drivePacks={p.drivePacks}
         onFreePdf={p.onFreePdf}
         onArchivePack={p.onArchivePack}
+        onDeletePack={p.onDelete}
+        onClearAll={p.onClearAllStorage}
         onInstall={p.onInstall}
       />
     </div>
