@@ -62,7 +62,7 @@ export interface PidMap {
   tried?: boolean;
 }
 
-export const PID_MAP_V = 3;
+export const PID_MAP_V = 4;
 /** Nhánh vent, drain trên P&ID ngắn hơn mức này */
 const STUB = 90;
 /** Tờ P&ID thường có vài trăm đoạn ống; quá mức này là nét hoa văn, không phải ống, lần theo chỉ làm đứng máy */
@@ -672,9 +672,11 @@ function scopeLines(net: Net, lines: PidLine[], words: Word[], pack = ''): PidLi
   // Nét cùng màu nằm rời, không nhãn nào với tới: theo nét đã có chủ gần nhất
   const owned = segs.filter((s) => s.no);
   const mixed = tags.some((t) => t.no !== mine);
+  // Tờ chỉ có một gói mà tô bằng hai cỡ bút cùng màu thì cả hai là của gói; tờ nhiều gói thì khác cỡ bút là khác gói
+  const alike = (p: (typeof segs)[number], q: (typeof segs)[number]) => p.k === q.k || (!mixed && p.l.c === q.l.c && p.sure && q.sure);
   const ownerOf = (s: (typeof segs)[number]) => {
     if (s.no) return s.no;
-    const o = owned.filter((v) => v.k === s.k).map((v) => ({ v, d: apart(v.l, s.l) })).sort((a, b) => a.d - b.d)[0];
+    const o = owned.filter((v) => alike(v, s)).map((v) => ({ v, d: apart(v.l, s.l) })).sort((a, b) => a.d - b.d)[0];
     return o && (!mixed || o.d < 450) ? o.v.no : '';
   };
   const got = segs.filter((s) => ownerOf(s) === mine).map((s) => s.l);
