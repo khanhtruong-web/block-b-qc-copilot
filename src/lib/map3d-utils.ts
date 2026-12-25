@@ -87,28 +87,36 @@ export function shortSpoolLabel(spoolNo: string): string {
   return clean.slice(-10);
 }
 
-export function buildBridgeMap3DUrl(
-  target: Map3DTarget,
-  packNo: string,
-  baseUrl = 'https://bb1-3d-piping.vercel.app/'
-): string {
-  const cleanBase = (baseUrl || 'https://bb1-3d-piping.vercel.app/').replace(/\?.*$/, '').replace(/\/?$/, '/');
+export const MAP3D_URL = 'https://bb1-3d-piping.vercel.app/';
+
+/**
+ * Khung 3D chạy ở địa chỉ thứ hai của cùng bản deploy, khác địa chỉ của app. Code của trang 3D là của bên khác,
+ * tách địa chỉ thì trình duyệt không cho nó đọc gói test, ảnh và Gemini key đang lưu trong app.
+ */
+const MAP3D_FRAME = 'https://block-b-qc-copilot-khanh-truong.vercel.app';
+const frameOrigin = () => (/^(localhost|127\.0\.0\.1)$|-khanh-truong\.vercel\.app$/.test(window.location.hostname) ? '' : MAP3D_FRAME);
+
+const cleanMapUrl = (url?: string) => (url || MAP3D_URL).replace(/\?.*$/, '').replace(/\/?$/, '/');
+
+/** Người dùng đổi địa chỉ Map 3D ở Cài đặt nâng cao thì mở thẳng trang đó, không qua cầu nối */
+export const isOwnMap3D = (baseUrl?: string) => cleanMapUrl(baseUrl) !== MAP3D_URL;
+
+/** embed: khung nằm trong app, app gửi mục tiêu khi model sẵn sàng. Mở ở tab riêng thì trang tự đọc mục tiêu từ địa chỉ */
+export function buildBridgeMap3DUrl(target: Map3DTarget, packNo: string, embed = false): string {
   const params = new URLSearchParams();
-  params.set('base', cleanBase);
+  if (embed) params.set('embed', '1');
   params.set('kind', target.kind);
   params.set('code', target.code);
   if (packNo) params.set('pack', packNo);
   if (target.isoDrawing) params.set('iso', stripIsoShopSuffix(target.isoDrawing));
   if (target.lineNo) params.set('line', target.lineNo);
-  return `/map3d-bridge.html?${params.toString()}`;
+  return `${frameOrigin()}/map3d-bridge.html?${params.toString()}`;
 }
 
-export function buildExternalMap3DUrl(baseUrl: string, target: Map3DTarget): string {
-  const cleanBase = (baseUrl || 'https://bb1-3d-piping.vercel.app/').replace(/\?.*$/, '').replace(/\/?$/, '/');
-  if (target.kind === 'spool' && target.code) {
-    return `${cleanBase}?spool=${encodeURIComponent(target.code)}`;
-  }
-  return cleanBase;
+/** Trang 3D gốc chỉ nhận ?spool=. Mục tiêu khác thì mở tại một spool cùng ISO, đỡ phải tìm từ đầu */
+export function buildExternalMap3DUrl(baseUrl: string, target: Map3DTarget, spools: SpoolIndexItem[] = []): string {
+  const spool = target.kind === 'spool' ? target.code : target.kind === 'pack' ? '' : spools[0]?.spoolNo;
+  return `${cleanMapUrl(baseUrl)}${spool ? `?spool=${encodeURIComponent(spool)}` : ''}`;
 }
 
 export function getSearchTokenForTarget(target: Map3DTarget, packNo: string): string {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Check,
@@ -23,6 +23,7 @@ import {
   buildExternalMap3DUrl,
   getSearchTokenForTarget,
   getSpoolsForIso,
+  isOwnMap3D,
   shortSpoolLabel,
   stripIsoShopSuffix,
 } from '@/lib/map3d-utils';
@@ -72,6 +73,9 @@ const KIND_LABELS: Record<Map3DTargetKind, string> = {
   tag: 'VALVE, ITEM',
 };
 
+const NEAR: Record<string, string> = { iso: 'ISO', line: 'line', pack: 'cả gói', spool: 'spool', sup: 'support', tag: 'tag' };
+const TONE = { INFO: 'text-slate-200', OK: 'text-emerald-300', WARN: 'text-amber-300', ERROR: 'text-red-300' } as const;
+
 const defaultBrowseTab = (kind?: Map3DTargetKind): BrowseTab => {
   if (kind === 'sup') return 'SUPPORT';
   if (kind === 'tag') return 'ITEM';
@@ -92,7 +96,11 @@ export default function Map3DDrawer({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [overrideTarget, setOverrideTarget] = useState<Map3DTarget | null>(null);
-  const [focusedStatus, setFocusedStatus] = useState<string>('');
+  const [status, setStatus] = useState<{ text: string; tone: 'INFO' | 'OK' | 'WARN' | 'ERROR' }>({ text: 'Đang tải model 3D…', tone: 'INFO' });
+  /** Ngày giờ của dữ liệu 3D đang xem, trang 3D tự cho biết */
+  const [built, setBuilt] = useState('');
+  // Cầu nối không trả lời, ghép vào mà trang 3D báo lỗi, hoặc người dùng tự đặt trang 3D khác: mở thẳng trang 3D gốc
+  const [direct, setDirect] = useState(() => isOwnMap3D(baseUrl));
   const [browseTab, setBrowseTab] = useState<BrowseTab>(() => defaultBrowseTab(target?.kind));
   const [panelOpen, setPanelOpen] = useState(true);
   const [search, setSearch] = useState('');
@@ -112,20 +120,7 @@ export default function Map3DDrawer({
     [target, packNo]
   );
 
-  const bridgeSrc = useMemo(
-    () => buildBridgeMap3DUrl(initialTarget, packNo, baseUrl),
-    [initialTarget, packNo, baseUrl]
-  );
-
-  const fullScreenBridgeUrl = useMemo(
-    () => buildBridgeMap3DUrl(effectiveTarget, packNo, baseUrl),
-    [effectiveTarget, packNo, baseUrl]
-  );
-
-  const externalOriginalUrl = useMemo(
-    () => buildExternalMap3DUrl(baseUrl, effectiveTarget),
-    [baseUrl, effectiveTarget]
-  );
+  const bridgeSrc = useMemo(() => buildBridgeMap3DUrl(initialTarget, packNo, true), [initialTarget, packNo]);
 
   const searchToken = getSearchTokenForTarget(effectiveTarget, packNo);
 
@@ -170,6 +165,9 @@ export default function Map3DDrawer({
 
     return { iso: matchedIso, spools };
   }, [pack, effectiveTarget]);
+
+  const externalUrl = buildExternalMap3DUrl(baseUrl, effectiveTarget, relatedIsoAndSpools.iso ? relatedIsoAndSpools.spools : []);
+  const fullScreenUrl = direct ? externalUrl : buildBridgeMap3DUrl(effectiveTarget, packNo);
 
   // Build complete Support index across sheets + pack.supports for 3D vs Drawing comparison
   const allSupports = useMemo<Support3DEntry[]>(() => {
@@ -337,21 +335,70 @@ export default function Map3DDrawer({
     return null;
   }, [pack, effectiveTarget, allSupports, allSmallItems, relatedIsoAndSpools]);
 
-  // Listen to feedback from map3d-bridge.html
+  const ready = useRef(false);
+  const wanted = useRef(effectiveTarget);
   useEffect(() => {
-    if (!open) return;
+    wanted.current = effectiveTarget;
+  }, [effectiveTarget]);
+
+  const sendFocus = useCallback(
+    (t: Map3DTarget) => {
+      setStatus({ text: `Đang tìm ${t.code} trên model…`, tone: 'INFO' });
+      iframeRef.current?.contentWindow?.postMessage(
+        {
+          type: 'BB1_FOCUS',
+          kind: t.kind,
+          code: t.code,
+          pack: packNo,
+          iso: t.isoDrawing ? stripIsoShopSuffix(t.isoDrawing) : '',
+          line: t.lineNo || '',
+        },
+        '*'
+      );
+    },
+    [packNo]
+  );
+
+  // Nghe trang cầu nối public/map3d-bridge.html: đã mở, model sẵn sàng, đã tới vị trí, hoặc lỗi
+  useEffect(() => {
+    if (!open || direct) return;
+    const lost = setTimeout(() => {
+      if (navigator.onLine) setDirect(true);
+      else setStatus({ text: 'Không có mạng. Map 3D cần mạng để tải model.', tone: 'ERROR' });
+    }, 15000);
     const onMsg = (ev: MessageEvent) => {
-      if (ev.data && ev.data.type === 'BB1_FOCUSED') {
-        if (ev.data.matched) {
-          setFocusedStatus(`✓ Đã định vị trên 3D: ${ev.data.code}`);
-        } else {
-          setFocusedStatus(`Đang tìm kiếm "${ev.data.code}" trên model 3D...`);
-        }
+      const m = ev.data;
+      if (ev.source !== iframeRef.current?.contentWindow || typeof m?.type !== 'string') return;
+      clearTimeout(lost);
+      if (m.type === 'BB1_HELLO') {
+        ready.current = false;
+        setStatus({ text: 'Đang tải model 3D…', tone: 'INFO' });
+      } else if (m.type === 'BB1_READY') {
+        ready.current = true;
+        setBuilt(String(m.built ?? '').replace(/^(\d{4})-(\d\d)-(\d\d)/, '$3/$2/$1'));
+        sendFocus(wanted.current);
+      } else if (m.type === 'BB1_UPDATED') {
+        setStatus({ text: 'Map 3D vừa có bản mới, đang nạp lại…', tone: 'INFO' });
+      } else if (m.type === 'BB1_ERROR') {
+        // Trang 3D gốc có thể vẫn chạy tốt, chỉ là không ghép được phần định vị của app
+        if (m.why === 'PAGE') setDirect(true);
+        else setStatus({ text: String(m.text), tone: 'ERROR' });
+      } else if (m.type === 'BB1_FOCUSED') {
+        setStatus(
+          !m.matched
+            ? { text: `Model 3D không có ${m.want}. Thử tìm theo ISO hoặc line.`, tone: 'WARN' }
+            : m.exact
+              ? { text: `✓ Đã tới ${m.code}`, tone: 'OK' }
+              : { text: `Model 3D không có ${m.want}. Đang hiện ${NEAR[m.kind] ?? ''} ${m.kind === 'iso' ? isoKey(m.code) : m.code}`, tone: 'WARN' }
+        );
       }
     };
     window.addEventListener('message', onMsg);
-    return () => window.removeEventListener('message', onMsg);
-  }, [open]);
+    return () => {
+      clearTimeout(lost);
+      window.removeEventListener('message', onMsg);
+    };
+  }, [open, direct, sendFocus]);
 
   // Auto-copy active code to clipboard
   useEffect(() => {
@@ -367,18 +414,9 @@ export default function Map3DDrawer({
 
   const switchFocusTarget = (next: Map3DTarget) => {
     setOverrideTarget(next);
-    setFocusedStatus(`Đang chuyển camera tới ${next.code}...`);
-    iframeRef.current?.contentWindow?.postMessage(
-      {
-        type: 'BB1_FOCUS',
-        kind: next.kind,
-        code: next.code,
-        pack: packNo,
-        iso: next.isoDrawing ? stripIsoShopSuffix(next.isoDrawing) : '',
-        line: next.lineNo || '',
-      },
-      '*'
-    );
+    // Model chưa tải xong thì thôi gửi: lúc sẵn sàng app gửi mục tiêu mới nhất
+    if (ready.current && !direct) sendFocus(next);
+    else if (!direct) setStatus({ text: `Đang tải model 3D, xong sẽ tới ${next.code}`, tone: 'INFO' });
   };
 
   const q = search.trim().toLowerCase();
@@ -462,8 +500,9 @@ export default function Map3DDrawer({
                   {effectiveTarget.label || effectiveTarget.code || packNo}
                 </span>
               </div>
-              <div className="truncate text-xs text-emerald-300">
-                {focusedStatus || 'Đang nạp model 3D Block B & định vị mục tiêu...'}
+              <div className={`line-clamp-2 text-xs ${direct ? TONE.WARN : TONE[status.tone]}`} role="status" data-testid="map3d-status">
+                {direct ? 'Đang mở thẳng trang 3D gốc. Mã đã copy, dán vào ô tìm của trang 3D để tới đúng vị trí.' : status.text}
+                {built && !direct && <span className="text-slate-300"> · Dữ liệu 3D {built}</span>}
               </div>
             </div>
           </div>
@@ -498,7 +537,7 @@ export default function Map3DDrawer({
               {copied ? 'Đã copy' : 'Copy mã'}
             </button>
             <a
-              href={fullScreenBridgeUrl}
+              href={fullScreenUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="flex h-10 items-center gap-1 rounded-lg bg-sky-600 px-2.5 text-xs font-bold text-white"
@@ -506,7 +545,7 @@ export default function Map3DDrawer({
               <Maximize2 className="h-3.5 w-3.5" /> Full 3D
             </a>
             <a
-              href={externalOriginalUrl}
+              href={externalUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="hidden h-10 items-center gap-1 rounded-lg bg-slate-700 px-2.5 text-xs font-bold text-white sm:inline-flex"
@@ -836,14 +875,16 @@ export default function Map3DDrawer({
           </div>
         )}
 
-        {/* Live 3D Map Bridge Iframe */}
+        {/* Code trong khung là của trang 3D: không cho nó chuyển trang của app hay đọc clipboard */}
         <div className="relative flex-1 bg-slate-100">
           <iframe
+            key={direct ? externalUrl : 'bridge'}
             ref={iframeRef}
-            src={bridgeSrc}
-            title="Block B 3D Piping Map"
+            src={direct ? externalUrl : bridgeSrc}
+            title="Map 3D"
             className="h-full w-full border-0"
-            allow="clipboard-read; clipboard-write; fullscreen"
+            allow="clipboard-write; fullscreen"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads"
           />
         </div>
       </div>

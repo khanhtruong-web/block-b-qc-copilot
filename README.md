@@ -27,6 +27,15 @@ ISO lên Rev mới: kết quả ghi ở Rev cũ không còn tính là đạt, ap
 
 App lên bản mới có đọc lại ISO: máy còn PDF gốc thì app tự đọc lại dưới nền, kết quả đã kiểm giữ nguyên. Máy đã xoá PDF, hoặc nhận `.qcpack` xuất từ bản cũ, thì mục *Gói* nhắc nạp lại PDF.
 
+### Map 3D cập nhật thì app không phải sửa
+
+App không giữ bản chép của trang 3D (bb1-3d-piping.vercel.app). Mỗi lần mở, `public/map3d-bridge.html` lấy đúng trang đang chạy rồi gắn thêm phần đi tới support, valve, ISO, line, spool.
+
+- Trang 3D ra bản mới lúc đang mở: khung tự nạp lại và quay về mục tiêu đang xem.
+- Trang 3D đổi tên hàm: app chuyển sang gõ mã vào ô tìm kiếm của trang đó.
+- Ghép vào mà lỗi, hoặc cầu nối không trả lời trong 15 giây: app mở thẳng trang 3D gốc.
+- Khung chạy ở địa chỉ `block-b-qc-copilot-khanh-truong.vercel.app`, khác địa chỉ của app, nên code của trang 3D không đọc được gói test. Đổi tên project hoặc team trên Vercel thì sửa địa chỉ này trong `public/map3d-bridge.html` và `src/lib/map3d-utils.ts`.
+
 ### Lực siết flange GRE
 
 - GRE FF với flange GRE FF: bảng của GRE NOTE.
@@ -76,6 +85,7 @@ npm run lint && npm run typecheck
 | Bóc callout ISO, lần leader tới điểm thật trên ống | `src/lib/iso-parser.ts`, `src/lib/iso-leader.ts` |
 | Phạm vi gói test theo cờ đỏ | `src/lib/iso-scope.ts` |
 | Chọn điểm khi chạm vào bản vẽ | `src/lib/hit.ts` |
+| Map 3D: cầu nối tới trang 3D đang chạy | `public/map3d-bridge.html`, `src/components/Map3DDrawer.tsx`, `src/lib/map3d-utils.ts` |
 | Mục kiểm cho từng loại vị trí, kèm điều khoản | `src/lib/iso-checks.ts` |
 | Gom mục kiểm thành 1 đến 4 dòng, thứ tự đi dọc ống | `src/lib/quick.ts`, `src/lib/walk.ts`, `src/lib/route.ts` |
 | Ghi dấu, câu punch viết sẵn | `src/lib/marks.ts`, `src/lib/punch-seed.ts` |
