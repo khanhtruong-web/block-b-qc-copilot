@@ -31,54 +31,60 @@ export default function GreGuide({ pack, records, onSave }: { pack: TestPackData
   const seg = (on: boolean) => `min-h-13 rounded-lg border-2 px-2 text-sm font-bold ${on ? 'border-sky-900 bg-sky-900 text-white' : 'border-slate-300 bg-white text-slate-900'}`;
 
   return (
-    <div data-testid="gre-guide">
-      <section className="bg-white px-3 py-3">
-        <h1 className="text-lg font-bold">Keo chống cháy mép bonded joint (A12)</h1>
-        <p className="mt-1 text-base">Nhìn nhãn trên fitting để chọn keo. Cả hai loại đều không dùng để dán pipe.</p>
-        <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Loại keo">
-          {(['PSX-111', 'RP-10'] as const).map((c) => (
-            <button key={c} type="button" aria-pressed={coat === c} onClick={() => setCoat(c)} className={seg(coat === c)}>
-              {NEED[c].fit.replace('2000M-', '')} dùng {c}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-base">
-          {coat} ({NEED[coat].look}), WFT ít nhất <b>{NEED[coat].mm} mm</b>.
-        </p>
-      </section>
+    <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-5 lg:p-4" data-testid="gre-guide">
+      <div className="space-y-2.5 lg:sticky lg:top-[126px] lg:col-span-5 lg:space-y-3.5">
+        <section className="bg-white px-3 py-3 lg:rounded-2xl lg:border lg:border-slate-200/90 lg:p-5 lg:shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+          <h1 className="text-lg font-bold">Keo chống cháy mép bonded joint (A12)</h1>
+          <p className="mt-1 text-base">Nhìn nhãn trên fitting để chọn keo. Cả hai loại đều không dùng để dán pipe.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Loại keo">
+            {(['PSX-111', 'RP-10'] as const).map((c) => (
+              <button key={c} type="button" aria-pressed={coat === c} onClick={() => setCoat(c)} className={seg(coat === c)}>
+                {NEED[c].fit.replace('2000M-', '')} dùng {c}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-base">
+            {coat} ({NEED[coat].look}), WFT ít nhất <b>{NEED[coat].mm} mm</b>.
+          </p>
+        </section>
 
-      <section className="mt-2 bg-white px-3 py-3">
-        <h2 className="text-lg font-bold">Cần bao nhiêu kit</h2>
-        <div className="mt-1 grid grid-cols-3 gap-2">
-          <label className="text-sm font-bold">
-            Pipe size
-            <select value={size} onChange={(e) => setSize(e.target.value)} className={FIELD}>
-              {Object.keys(A12_FIRE_KIT_TABLE).map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-bold">
-            Pipe series
-            <select value={series} onChange={(e) => setSeries(e.target.value as '2000M' | '2420')} className={FIELD}>
-              <option value="2000M">2000M</option>
-              <option value="2420">2420</option>
-            </select>
-          </label>
-          <label className="text-sm font-bold">
-            Số joint
-            <input inputMode="numeric" value={joints} onChange={(e) => setJoints(e.target.value.replace(/\D/g, ''))} className={FIELD} />
-          </label>
-        </div>
-        <p className="mt-3 text-xl font-bold tabular-nums" aria-live="polite" data-testid="kit-answer">
-          {kit.perJoint === null ? 'Bảng không có size này cho pipe series đã chọn' : `${kit.roundedUp} kit (${kit.perJoint} kit mỗi joint)`}
-        </p>
-        <p className="text-sm text-slate-700">50006-00 {coat === 'PSX-111' ? 'Appendix 7' : 'Appendix 8'}</p>
-      </section>
+        <section className="bg-white px-3 py-3 lg:rounded-2xl lg:border lg:border-slate-200/90 lg:p-5 lg:shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+          <h2 className="text-lg font-bold">Cần bao nhiêu kit</h2>
+          <div className="mt-1 grid grid-cols-3 gap-2">
+            <label className="text-sm font-bold">
+              Pipe size
+              <select value={size} onChange={(e) => setSize(e.target.value)} className={FIELD}>
+                {Object.keys(A12_FIRE_KIT_TABLE).map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm font-bold">
+              Pipe series
+              <select value={series} onChange={(e) => setSeries(e.target.value as '2000M' | '2420')} className={FIELD}>
+                <option value="2000M">2000M</option>
+                <option value="2420">2420</option>
+              </select>
+            </label>
+            <label className="text-sm font-bold">
+              Số joint
+              <input inputMode="numeric" value={joints} onChange={(e) => setJoints(e.target.value.replace(/\D/g, ''))} className={FIELD} />
+            </label>
+          </div>
+          <p className="mt-3 text-xl font-bold tabular-nums" aria-live="polite" data-testid="kit-answer">
+            {kit.perJoint === null ? 'Bảng không có size này cho pipe series đã chọn' : `${kit.roundedUp} kit (${kit.perJoint} kit mỗi joint)`}
+          </p>
+          <p className="text-sm text-slate-700">50006-00 {coat === 'PSX-111' ? 'Appendix 7' : 'Appendix 8'}</p>
+        </section>
 
-      {pack && <CoatForm key={coat} pack={pack} coat={coat} records={records} onSave={onSave} />}
+        {pack && (
+          <div className="px-2.5 lg:px-0">
+            <CoatForm key={coat} pack={pack} coat={coat} records={records} onSave={onSave} />
+          </div>
+        )}
+      </div>
 
-      <div className="mt-2 border-t border-slate-300">
+      <div className="mt-2.5 space-y-2.5 px-2.5 pb-3 lg:col-span-7 lg:mt-0 lg:space-y-3 lg:p-0">
         <Fold title="Các bước phủ chống cháy">
           <ol className="space-y-2 text-base">
             {A12_SEVEN_STEPS_VI.map((s) => (
@@ -249,8 +255,7 @@ function CoatForm({ pack, coat, records, onSave }: { pack: TestPackData; coat: C
   );
 
   return (
-    <div className="mt-2 border-t border-slate-300">
-      <Fold title="Ghi nhận WFT từng joint" count={records.length || undefined}>
+    <Fold title="Ghi nhận WFT từng joint" count={records.length || undefined}>
         <form onSubmit={submit}>
           <div className="grid grid-cols-2 gap-2">
             {text('iso', 'ISO', { list: 'a12-iso' })}
@@ -311,6 +316,5 @@ function CoatForm({ pack, coat, records, onSave }: { pack: TestPackData; coat: C
           </ul>
         )}
       </Fold>
-    </div>
   );
 }

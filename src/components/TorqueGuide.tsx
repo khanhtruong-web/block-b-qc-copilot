@@ -58,8 +58,9 @@ export default function TorqueGuide() {
   const calc = Number(k) * Number(d) * Number(f);
 
   return (
-    <div data-testid="torque-guide">
-      <section className="bg-white px-3 py-3">
+    <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-5 lg:p-4" data-testid="torque-guide">
+      <div className="lg:sticky lg:top-[126px] lg:col-span-5 lg:space-y-3">
+        <section className="bg-white px-3 py-3 lg:rounded-2xl lg:border lg:border-slate-200/90 lg:p-5 lg:shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
         <h1 className="text-lg font-bold">Tra lực siết flange</h1>
         <p className="text-xs text-slate-600">50010-00 Rev N02, 50006-00 và bảng gasket cao su KUKIL INNTOT cho flange RF</p>
         <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Loại flange joint">
@@ -163,19 +164,21 @@ export default function TorqueGuide() {
         </div>
       </section>
 
-      {rubber && (
-        <section className="mt-2 bg-white px-3 py-3">
-          <h2 className="text-base font-bold">Bảng KUKIL INNTOT, flange RF (Nm)</h2>
-          <p className="mb-2 text-sm text-slate-700">Dùng khi một phía là FF, phía kia là RF, gasket Flat Ring (PMS Note 40). Dự án siết không bôi trơn (bolt phủ PTFE) và giữ nguyên số trong bảng. Ghi chú gốc của KUKIL tính theo bolt bôi trơn, ma sát 0.16.</p>
-          <RubberTable size={n} rating={cls} shore={shore} />
-        </section>
-      )}
+        <p className="mt-2 border-l-8 border-red-700 bg-white px-3 py-3 text-sm leading-relaxed lg:mt-0 lg:rounded-2xl lg:border lg:border-slate-200/90 lg:border-l-8 lg:border-l-red-700 lg:p-4 lg:text-[15px] lg:shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+          <b>Rò khi đang thử áp:</b> xả áp về 0 rồi mới siết lại. Ứng suất bolt không quá 75% giới hạn chảy (50010-00 §5.11).
+        </p>
+      </div>
 
-      <p className="mt-2 border-l-8 border-red-700 bg-white px-3 py-3 text-base">
-        <b>Rò khi đang thử áp:</b> xả áp về 0 rồi mới siết lại. Ứng suất bolt không quá 75% giới hạn chảy (50010-00 §5.11).
-      </p>
+      <div className="mt-2 space-y-2.5 px-2.5 pb-3 lg:col-span-7 lg:mt-0 lg:space-y-3 lg:p-0">
+        {rubber && (
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] lg:p-5">
+            <h2 className="text-base font-bold text-slate-950 lg:text-lg">Bảng KUKIL INNTOT, flange RF (Nm)</h2>
+            <p className="mt-1 mb-3 text-sm text-slate-700">Dùng khi một phía là FF, phía kia là RF, gasket Flat Ring (PMS Note 40). Dự án siết không bôi trơn (bolt phủ PTFE) và giữ nguyên số trong bảng. Ghi chú gốc của KUKIL tính theo bolt bôi trơn, ma sát 0.16.</p>
+            <RubberTable size={n} rating={cls} shore={shore} />
+          </section>
+        )}
 
-      <div className="mt-2 border-t border-slate-300">
+        <div className="space-y-2.5 lg:space-y-3">
         <Fold title="Chọn dụng cụ siết theo Rating và size (50010-00 §5.11)">
           <table className="w-full text-left text-xs tabular-nums">
             <thead>
@@ -282,6 +285,7 @@ export default function TorqueGuide() {
             ))}
           </ul>
         </Fold>
+        </div>
       </div>
     </div>
   );

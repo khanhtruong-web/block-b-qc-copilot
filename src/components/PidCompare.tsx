@@ -168,7 +168,7 @@ export default function PidCompare({ pack, sheet, pairs, start, punches, onSheet
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col landscape:flex-row">
-        <div className="flex h-[54%] shrink-0 flex-col landscape:h-auto landscape:w-[62%] landscape:flex-row">
+        <div className="flex h-[54%] shrink-0 flex-col landscape:h-auto landscape:w-[62%] landscape:flex-row xl:w-[68%]">
           <Pane
             pack={pack}
             page={sheet?.page}

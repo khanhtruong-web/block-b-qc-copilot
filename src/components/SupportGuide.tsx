@@ -102,8 +102,9 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
   }, [q, sps, far, all]);
 
   return (
-    <div className="space-y-3" data-testid="support-guide">
-      <section className="rounded-xl border border-slate-300 bg-white p-3">
+    <div className="space-y-3 lg:grid lg:grid-cols-12 lg:items-start lg:gap-5 lg:space-y-0" data-testid="support-guide">
+      <div className="space-y-3 lg:sticky lg:top-[126px] lg:col-span-5">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] lg:p-5">
         <label className="block text-sm font-bold" htmlFor="sup-code">
           Gõ mã trên tem, mã trên ISO hoặc số SPS
         </label>
@@ -187,7 +188,30 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
         )}
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-300 bg-white" data-testid="sps-list">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] lg:p-5">
+        <h3 className="text-base font-bold">Hàn hay không hàn?</h3>
+        <p className="text-sm text-slate-700">Lỗi hay gặp nhất khi reinstatement. Theo ghi chú trên từng bản vẽ 00003-00.</p>
+        {RULE_ORDER.map((r) => (
+          <div key={r} className="mt-2 text-sm">
+            <p className={`inline-block rounded px-2 py-1 text-xs font-bold ${WELD_LABEL[r].c}`}>{RULE_TITLE[r]}</p>
+            <p className="mt-1 font-bold">
+              {GROUP.slice(0, 2)
+                .flatMap((g) => g.codes)
+                .filter((c) => SUPPORT_FAMILIES[c].weld === r)
+                .join(', ')}
+            </p>
+          </div>
+        ))}
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
+          <li>Clamp cho pipe A12 (mã có -FP) rộng hơn vì pipe có lớp chống cháy 7 mm. Lắp nhầm sẽ bóp nát lớp FP.</li>
+          <li>Vent hole trên pad để hở khi thử áp. Sau thử áp trám bằng mastic, không seal weld.</li>
+          <li>Chữ N, S, E, W trên ISO và Support schedule là hướng nhìn vào frame.</li>
+        </ul>
+      </section>
+      </div>
+
+      <div className="space-y-3 lg:col-span-7">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]" data-testid="sps-list">
         <div className="px-3 py-3">
           <h3 className="text-base font-bold">SPS, support làm riêng</h3>
           <p className="text-sm text-slate-700">
@@ -209,7 +233,7 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
         )}
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-300 bg-white" data-testid="std-list">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]" data-testid="std-list">
         <div className="px-3 py-3">
           <h3 className="text-base font-bold">Bản vẽ chuẩn 00003-00</h3>
           <p className="text-sm text-slate-700">{std ? `Rev ${std.rev || '?'}, ${all.length} loại support, ${std.pages} trang. Bấm vào mã để mở bản vẽ.` : 'Đang tải bảng support. Cần mạng ở lần mở đầu tiên.'}</p>
@@ -241,30 +265,10 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
         )}
       </section>
 
-      <section className="rounded-xl border border-slate-300 bg-white p-3">
-        <h3 className="text-base font-bold">Hàn hay không hàn?</h3>
-        <p className="text-sm text-slate-700">Lỗi hay gặp nhất khi reinstatement. Theo ghi chú trên từng bản vẽ 00003-00.</p>
-        {RULE_ORDER.map((r) => (
-          <div key={r} className="mt-2 text-sm">
-            <p className={`inline-block rounded px-2 py-1 text-xs font-bold ${WELD_LABEL[r].c}`}>{RULE_TITLE[r]}</p>
-            <p className="mt-1 font-bold">
-              {GROUP.slice(0, 2)
-                .flatMap((g) => g.codes)
-                .filter((c) => SUPPORT_FAMILIES[c].weld === r)
-                .join(', ')}
-            </p>
-          </div>
-        ))}
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
-          <li>Clamp cho pipe A12 (mã có -FP) rộng hơn vì pipe có lớp chống cháy 7 mm. Lắp nhầm sẽ bóp nát lớp FP.</li>
-          <li>Vent hole trên pad để hở khi thử áp. Sau thử áp trám bằng mastic, không seal weld.</li>
-          <li>Chữ N, S, E, W trên ISO và Support schedule là hướng nhìn vào frame.</li>
-        </ul>
-      </section>
-
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 xl:items-start">
       {GROUP.map((g) => (
-        <section key={g.title} className="rounded-xl border border-slate-300 bg-white">
-          <div className="px-3 pt-3">
+        <section key={g.title} className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+          <div className="px-3.5 pt-3.5">
             <h3 className="text-base font-bold">{g.title}</h3>
             <p className="text-sm text-slate-700">{g.note}</p>
           </div>
@@ -274,7 +278,7 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
               return (
                 <li key={c}>
                   <details>
-                    <summary className="flex min-h-13 cursor-pointer items-center gap-2 px-3 py-2 text-sm">
+                    <summary className="flex min-h-13 cursor-pointer items-center gap-2 px-3.5 py-2 text-sm">
                       <span className="w-12 shrink-0 text-base font-bold">{c}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-bold">{f.name}</span>
@@ -297,6 +301,8 @@ export default function SupportGuide({ std, onStd, packNo, sps, far, onSps }: Pr
           </ul>
         </section>
       ))}
+      </div>
+      </div>
     </div>
   );
 }

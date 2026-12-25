@@ -182,7 +182,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
         }}
       />
 
-      <div className="mx-auto mt-2 flex w-full max-w-3xl flex-1 flex-col overflow-hidden rounded-t-2xl border-t-4 border-amber-500 bg-white shadow-2xl">
+      <div className="mx-auto mt-2 flex w-full max-w-6xl flex-1 flex-col overflow-hidden rounded-t-2xl border-t-4 border-amber-500 bg-white shadow-2xl lg:my-5 lg:rounded-2xl">
         {/* Header */}
         <header className="flex items-start justify-between gap-2 bg-slate-900 px-3 py-2.5 text-white">
           <div className="min-w-0 flex-1">
@@ -209,7 +209,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
           </button>
         </header>
 
-        <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-slate-100 p-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-slate-100 p-3 pb-[max(16px,env(safe-area-inset-bottom))] lg:space-y-4 lg:p-5">
           {/* 1. ISO Item Code & BOM Classification */}
           <section className="rounded-xl border border-slate-300 bg-white p-3">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -447,7 +447,7 @@ export default function BoltProcedureModal({ sheet, spot, ctx, onOpenP05Page, on
             )}
 
             {/* Table Content by Matched Kind */}
-            <div ref={tableWrapRef} className="max-h-72 overflow-auto">
+            <div ref={tableWrapRef} className="max-h-72 overflow-auto lg:max-h-[48vh]">
               {proc.tableKind === 'GRE' && (
                 <table className="w-full text-left text-xs tabular-nums">
                   <thead className="sticky top-0 bg-slate-100 text-slate-700">

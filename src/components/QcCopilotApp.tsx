@@ -1115,9 +1115,9 @@ export default function QcCopilotApp() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#F4F6FA] pb-[calc(68px+env(safe-area-inset-bottom))] text-slate-950">
+    <div className="min-h-dvh bg-[#F4F6FA] pb-[calc(68px+env(safe-area-inset-bottom))] text-slate-950 lg:pb-8">
       <header className={`sticky top-0 z-30 border-b-[3px] bg-[#0B1528] pt-[env(safe-area-inset-top)] text-white shadow-sm ${active ? PHASE_LINE[phase] : 'border-[#0B1528]'}`}>
-        <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-2.5 sm:px-3">
+        <div className="mx-auto flex h-14 w-full max-w-[1800px] items-center gap-2 px-2.5 sm:px-4 lg:h-15 lg:gap-3 lg:px-6 xl:px-8">
           <button
             type="button"
             onClick={goHome}
@@ -1130,27 +1130,58 @@ export default function QcCopilotApp() {
           </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon.svg" alt="" className="hidden h-8 w-8 shrink-0 rounded-lg shadow-xs sm:block" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[14px] leading-tight font-bold sm:text-[15px]">{active ? active.cover.testPackNo : 'Block B Piping QC'}</p>
-            <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-slate-300">
+          <div className="min-w-0 flex-1 lg:max-w-md xl:max-w-lg">
+            <p className="truncate text-[14px] leading-tight font-bold sm:text-[15px] lg:text-[16px]">{active ? active.cover.testPackNo : 'Block B Piping QC'}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-slate-300 lg:text-xs">
               <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${online ? 'bg-emerald-400' : 'bg-amber-400'}`} aria-hidden />
               <span className="truncate">
                 {!online ? 'Đang offline · vẫn kiểm được' : !active ? 'CPP Topside · Line Check & Reinstatement' : phase === 'P02' ? 'P02-A · Line Check' : 'P05-A · Reinstatement'}
               </span>
             </p>
           </div>
-          {active && (
-            <button
-              type="button"
-              onClick={() => openMap3d({ kind: 'pack', code: active.cover.testPackNo })}
-              data-testid="header-map3d-btn"
-              aria-label="Mở Map 3D gói test pack"
-              className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-sky-400/30 bg-sky-600 px-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-sky-500 active:scale-95"
-            >
-              <Box className="h-3.5 w-3.5" aria-hidden /> 3D
-            </button>
-          )}
-          {active && <PhaseSwitch value={phase} onChange={setPhase} />}
+
+          {/* Thanh điều hướng ngang gọn đẹp trên Laptop / Desktop (>= 1024px) */}
+          <nav className="hidden lg:flex lg:flex-1 lg:items-center lg:justify-center lg:gap-1.5" aria-label="Điều hướng máy tính" data-testid="desktop-nav">
+            {TABS.map(({ id, label, icon: Icon }) => {
+              const on = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => go(id)}
+                  aria-current={on ? 'page' : undefined}
+                  className={`relative flex h-9.5 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-bold transition ${
+                    on
+                      ? 'bg-white text-[#0B1528] shadow-xs'
+                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden />
+                  <span>{label}</span>
+                  {id === 'REPORT' && openCount > 0 && (
+                    <span className="ml-0.5 min-w-4.5 rounded-full bg-rose-600 px-1.5 text-center text-[10px] leading-4.5 font-bold text-white tabular-nums">
+                      {openCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {active && (
+              <button
+                type="button"
+                onClick={() => openMap3d({ kind: 'pack', code: active.cover.testPackNo })}
+                data-testid="header-map3d-btn"
+                aria-label="Mở Map 3D gói test pack"
+                className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-sky-400/30 bg-sky-600 px-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-sky-500 active:scale-95 lg:px-3"
+              >
+                <Box className="h-3.5 w-3.5" aria-hidden /> 3D
+              </button>
+            )}
+            {active && <PhaseSwitch value={phase} onChange={setPhase} />}
+          </div>
         </div>
       </header>
 
@@ -1160,7 +1191,7 @@ export default function QcCopilotApp() {
         </button>
       )}
 
-      <main className="mx-auto max-w-3xl">
+      <main className="mx-auto w-full max-w-[1800px] lg:px-3 xl:px-5">
         {!booted && <Wait />}
         {booted && tab === 'PACK' && (
           <PackTab
@@ -1358,7 +1389,7 @@ export default function QcCopilotApp() {
         )}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(15,23,42,0.05)] backdrop-blur" aria-label="Chức năng">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(15,23,42,0.05)] backdrop-blur lg:hidden" aria-label="Chức năng">
         <div className="mx-auto grid max-w-3xl grid-cols-5">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button

@@ -37,48 +37,50 @@ export default function CheckTab({ phase, sheets, ctx, marks, checks, onCheck, o
   const punched = items.filter((c) => st(c.id) === 'PUNCH').length;
 
   return (
-    <div className="space-y-3 px-3 py-3">
-      <div className={`${CARD} border-l-4 p-3.5 ${phase === 'P02' ? 'border-l-amber-500' : 'border-l-emerald-500'}`}>
+    <div className="space-y-3 px-3 py-3 lg:space-y-4 lg:py-5">
+      <div className={`${CARD} border-l-4 p-3.5 lg:p-5 ${phase === 'P02' ? 'border-l-amber-500' : 'border-l-emerald-500'}`}>
         <div className="flex items-baseline justify-between gap-2">
-          <h1 className="text-[16px] font-bold text-slate-950">
+          <h1 className="text-[16px] font-bold text-slate-950 lg:text-lg">
             {phase === 'P02' ? 'P02-A Pre-Test Check Sheet' : 'P05-A Re-Instatement Certificate'}
           </h1>
-          <span className="shrink-0 text-xs font-bold text-slate-700 tabular-nums">
+          <span className="shrink-0 text-xs font-bold text-slate-700 tabular-nums lg:text-sm">
             {settled}/{items.length} chốt
           </span>
         </div>
-        <p className="mt-0.5 text-xs text-slate-600">
+        <p className="mt-0.5 text-xs text-slate-600 lg:text-sm">
           ITP {phase === 'P02' ? 'QC-P13' : 'QC-P16'}: nhà thầu giữ điểm H, chủ đầu tư chứng kiến (W).
         </p>
         <div className="mt-2">
           <Bar done={settled} ng={punched} total={items.length} label={`Đã chốt ${settled}/${items.length} mục`} />
         </div>
       </div>
-      {(['Preparatory Checks', 'Inspection Checks'] as const).map((sec, i) => (
-        <section key={sec} className={`${CARD} overflow-hidden`}>
-          <h2 className="bg-[#0F1E3A] px-3.5 py-2 text-[11px] font-bold tracking-wider text-slate-100 uppercase">
-            {i + 1}. {sec}
-          </h2>
-          <ul className="divide-y divide-slate-100">
-            {items
-              .filter((c) => c.section === sec)
-              .map((c) => (
-                <ClauseRow
-                  key={c.id}
-                  c={c}
-                  status={st(c.id)}
-                  note={checks[c.id]?.notes ?? ''}
-                  ev={ev.get(c.clauseNo)}
-                  open={open === c.id}
-                  onToggle={() => setOpen(open === c.id ? null : c.id)}
-                  onCheck={(s, n) => onCheck(c.id, s, n)}
-                  onIso={onIso}
-                  onPunch={() => onPunch(c)}
-                />
-              ))}
-          </ul>
-        </section>
-      ))}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start lg:gap-5">
+        {(['Preparatory Checks', 'Inspection Checks'] as const).map((sec, i) => (
+          <section key={sec} className={`${CARD} overflow-hidden`}>
+            <h2 className="bg-[#0F1E3A] px-3.5 py-2.5 text-[11px] font-bold tracking-wider text-slate-100 uppercase lg:text-xs">
+              {i + 1}. {sec}
+            </h2>
+            <ul className="divide-y divide-slate-100">
+              {items
+                .filter((c) => c.section === sec)
+                .map((c) => (
+                  <ClauseRow
+                    key={c.id}
+                    c={c}
+                    status={st(c.id)}
+                    note={checks[c.id]?.notes ?? ''}
+                    ev={ev.get(c.clauseNo)}
+                    open={open === c.id}
+                    onToggle={() => setOpen(open === c.id ? null : c.id)}
+                    onCheck={(s, n) => onCheck(c.id, s, n)}
+                    onIso={onIso}
+                    onPunch={() => onPunch(c)}
+                  />
+                ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

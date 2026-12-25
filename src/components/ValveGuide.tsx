@@ -15,8 +15,8 @@ export default function ValveGuide() {
   const m = c.match(VALVE_CODE_RE);
   const t = (m?.[1] as ValveType | undefined) ?? type;
   return (
-    <div data-testid="valve-guide">
-      <section className="bg-white px-3 py-3">
+    <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-5 lg:p-4" data-testid="valve-guide">
+      <section className="bg-white px-3 py-3 lg:col-span-6 lg:rounded-2xl lg:border lg:border-slate-200/90 lg:p-5 lg:shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
         <h1 className="text-lg font-bold">Kiểm valve</h1>
         <label className="mt-1 block text-sm font-bold">
           Mã dập trên tag hoặc trên ISO
@@ -42,7 +42,7 @@ export default function ValveGuide() {
         </ul>
         <p className="text-sm text-slate-700">Valve Material Specification 00001-00 Rev N02</p>
       </section>
-      <div className="mt-2 border-t border-slate-300">
+      <div className="mt-2.5 space-y-2.5 px-2.5 pb-3 lg:col-span-6 lg:mt-0 lg:space-y-3 lg:p-0">
         <Fold title="Valve nào phải có gearbox">
           <table className="w-full text-left text-sm tabular-nums">
             <thead>

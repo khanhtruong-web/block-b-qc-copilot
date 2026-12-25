@@ -114,7 +114,7 @@ export default function PackDashboard(p: Props) {
   return (
     <section className="space-y-3" data-testid="pack-dashboard" aria-label="Dashboard tổng quan gói kiểm tra">
       {/* 1. Lưới 4 tag KPI viền màu trái chuẩn Command Center */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:gap-3.5">
         {/* KPI 1: Tổng phạm vi gói */}
         <button
           type="button"
@@ -255,7 +255,7 @@ export default function PackDashboard(p: Props) {
                   <th className="py-2.5 pr-3.5 pl-2 text-right">% Đạt</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-[13px] tabular-nums">
+              <tbody className="divide-y divide-slate-100 text-[13px] tabular-nums lg:text-[14px]">
                 {categories.map((c) => {
                   const left = Math.max(0, c.total - c.done - c.ng);
                   const pct = pctOf(c.done, c.total);
@@ -277,7 +277,7 @@ export default function PackDashboard(p: Props) {
                       <td className="py-2.5 pr-3.5 pl-2">
                         <div className="flex items-center justify-end gap-2">
                           <span className="w-8 text-right text-xs font-bold text-slate-700">{pct}%</span>
-                          <span className="hidden h-2 w-16 overflow-hidden rounded-full bg-slate-200 sm:flex">
+                          <span className="hidden h-2 w-16 overflow-hidden rounded-full bg-slate-200 sm:flex lg:w-28">
                             <span className="bg-emerald-600" style={{ width: `${(c.done / c.total) * 100}%` }} />
                             <span className="bg-rose-600" style={{ width: `${(c.ng / c.total) * 100}%` }} />
                           </span>
@@ -298,7 +298,7 @@ export default function PackDashboard(p: Props) {
                   <td className="py-2.5 pr-3.5 pl-2">
                     <div className="flex items-center justify-end gap-2">
                       <span className="w-8 text-right text-xs font-bold text-slate-950">{activePct}%</span>
-                      <span className="hidden h-2 w-16 overflow-hidden rounded-full bg-slate-200 sm:flex">
+                      <span className="hidden h-2 w-16 overflow-hidden rounded-full bg-slate-200 sm:flex lg:w-28">
                         <span className="bg-emerald-600" style={{ width: `${activeProg.total ? (activeProg.done / activeProg.total) * 100 : 0}%` }} />
                         <span className="bg-rose-600" style={{ width: `${activeProg.total ? (activeProg.ng / activeProg.total) * 100 : 0}%` }} />
                       </span>

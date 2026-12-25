@@ -125,7 +125,13 @@ export default function IsoViewer(p: Props) {
 
   useEffect(() => {
     const f = () => {
-      setWide(innerWidth >= 640 && innerWidth > innerHeight ? Math.min(420, Math.round(innerWidth * 0.46)) : 0);
+      setWide(
+        innerWidth >= 1280
+          ? Math.min(500, Math.round(innerWidth * 0.3))
+          : innerWidth >= 640 && innerWidth > innerHeight
+            ? Math.min(420, Math.round(innerWidth * 0.46))
+            : 0
+      );
       setTall(innerHeight >= 560);
     };
     const onFs = () => setIsBrowserFs(Boolean(document.fullscreenElement));
@@ -650,7 +656,7 @@ export default function IsoViewer(p: Props) {
           data-testid="iso-switcher-modal"
         >
           <div
-            className="flex max-h-[78dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border-2 border-sky-600 bg-white text-slate-950 shadow-2xl"
+            className="flex max-h-[78dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border-2 border-sky-600 bg-white text-slate-950 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-[#0B1528] px-3.5 py-2.5 text-white">

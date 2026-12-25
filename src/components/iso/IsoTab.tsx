@@ -63,11 +63,11 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
   ];
 
   return (
-    <div className="space-y-3 px-3 py-3">
-      <div className={`${CARD} p-3.5`}>
+    <div className="space-y-3 px-3 py-3 lg:space-y-4 lg:py-5">
+      <div className={`${CARD} p-3.5 lg:p-5`}>
         <div className="flex items-baseline justify-between gap-2">
-          <h1 className="text-[16px] font-bold text-slate-950">Line walk theo ISO</h1>
-          <p className="text-xs font-bold text-slate-600 tabular-nums">
+          <h1 className="text-[16px] font-bold text-slate-950 lg:text-lg">Line walk theo ISO</h1>
+          <p className="text-xs font-bold text-slate-600 tabular-nums lg:text-sm">
             <span className="text-slate-950">{all.done}</span>/{all.total} vị trí
             {all.ng ? <span className="text-rose-600"> · {all.ng} lỗi</span> : ''}
           </p>
@@ -75,43 +75,45 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
         <div className="mt-2">
           <Bar {...all} label={`Đã đạt ${all.done} trên ${all.total} vị trí, ${all.ng} lỗi`} />
         </div>
-        <div className="mt-3 flex gap-2">
-          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
-            <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
-            <span className="sr-only">Tìm ISO, line, FLJ, valve, support</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm ISO, line, FLJ, valve, support..." className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
-          </label>
-          <button type="button" onClick={() => onMap3d({ kind: 'pack', code: packNo })} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0F1E3A] px-3 text-xs font-bold text-white shadow-xs">
-            <Box className="h-4 w-4" /> Map 3D
-          </button>
-        </div>
-        <div className="-mx-3.5 mt-2.5 flex gap-1.5 overflow-x-auto px-3.5">
-          {chips.map(([f, l]) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filter === f}
-              onClick={() => setFilter(f)}
-              className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-bold tabular-nums transition ${
-                filter === f ? 'border-[#0F1E3A] bg-[#0F1E3A] text-white' : 'border-slate-200 bg-white text-slate-700'
-              }`}
-            >
-              {l}
+        <div className="mt-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:gap-3">
+          <div className="flex min-w-0 flex-1 gap-2">
+            <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
+              <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+              <span className="sr-only">Tìm ISO, line, FLJ, valve, support</span>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm ISO, line, FLJ, valve, support..." className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
+            </label>
+            <button type="button" onClick={() => onMap3d({ kind: 'pack', code: packNo })} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0F1E3A] px-3.5 text-xs font-bold text-white shadow-xs hover:bg-slate-800">
+              <Box className="h-4 w-4" /> Map 3D
             </button>
-          ))}
+          </div>
+          <div className="-mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 lg:mx-0 lg:shrink-0 lg:px-0">
+            {chips.map(([f, l]) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+                className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-bold tabular-nums transition lg:h-10 ${
+                  filter === f ? 'border-[#0F1E3A] bg-[#0F1E3A] text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {shown.length > 0 ? (
         <LazyList
           key={`${filter}|${needle}`}
-          className={`${CARD} divide-y divide-slate-100 overflow-hidden`}
+          className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-3 2xl:grid-cols-3"
           items={shown}
           render={({ s, p, remove, limit, rev, doc }) => (
-            <li key={s.page} className="flex items-stretch">
-              <button type="button" onClick={() => onOpen(s.isoDrawing)} className="min-w-0 flex-1 px-3.5 py-2.5 text-left transition active:bg-slate-50">
+            <li key={s.page} className={`${CARD} flex items-stretch overflow-hidden transition hover:border-sky-300 hover:shadow-md`}>
+              <button type="button" onClick={() => onOpen(s.isoDrawing)} className="min-w-0 flex-1 px-3.5 py-3 text-left transition hover:bg-slate-50/70 active:bg-slate-50">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="text-[14px] font-bold text-slate-950 tabular-nums">
+                  <span className="text-[14px] font-bold text-slate-950 tabular-nums lg:text-[15px]">
                     {isoKey(s.isoDrawing)} <span className="text-xs font-normal text-slate-500">Rev {s.rev || '?'}</span>
                   </span>
                   <span className="text-xs font-bold text-slate-700 tabular-nums">
@@ -119,11 +121,11 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
                   </span>
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-slate-600">{s.lineNo}</span>
-                <span className="mt-1.5 block">
+                <span className="mt-2 block">
                   <Bar {...p} label={`${p.done} trên ${p.total} vị trí đạt`} />
                 </span>
                 {(p.ng > 0 || remove > 0 || limit > 0 || rev || doc > 0) && (
-                  <span className="mt-1.5 flex flex-wrap gap-1 text-[11px] font-bold">
+                  <span className="mt-2 flex flex-wrap gap-1 text-[11px] font-bold">
                     {p.ng > 0 && <span className="rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-rose-800">{p.ng} vị trí lỗi</span>}
                     {remove > 0 && <span className="rounded-md border border-rose-200 bg-rose-50/70 px-1.5 py-0.5 text-rose-700">{remove} phải tháo</span>}
                     {limit > 0 && <span className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-slate-700">{limit} cờ đỏ</span>}
@@ -136,7 +138,7 @@ function IsoTab({ sheets, phase, ctx, marks, findings, onOpen, onMap3d, packNo }
                 type="button"
                 onClick={() => onMap3d({ kind: 'iso', code: s.isoDrawing, isoDrawing: s.isoDrawing, lineNo: s.lineNo })}
                 aria-label={`Xem 3D ISO ${isoKey(s.isoDrawing)}`}
-                className="flex w-13 shrink-0 flex-col items-center justify-center gap-0.5 border-l border-slate-100 bg-sky-50/50 text-[11px] font-bold text-sky-900 active:bg-sky-100"
+                className="flex w-13 shrink-0 flex-col items-center justify-center gap-0.5 border-l border-slate-100 bg-sky-50/50 text-[11px] font-bold text-sky-900 hover:bg-sky-100 active:bg-sky-100"
               >
                 <Box className="h-4 w-4" aria-hidden />
                 3D

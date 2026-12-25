@@ -19,8 +19,8 @@ export default function ColourGuide({ lines }: { lines: string[] }) {
     .sort((a, b) => Number(mine.has(b.code)) - Number(mine.has(a.code)));
 
   return (
-    <div className="space-y-3" data-testid="colour-guide">
-      <section className="rounded-xl border border-slate-300 bg-white p-3">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start lg:gap-5" data-testid="colour-guide">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] lg:p-5">
         <h3 className="text-base font-bold">Màu bolt cho biết mác vật liệu</h3>
         <p className="text-sm text-slate-700">50001-00, Table 11-3. Nhìn màu trước khi siết: sai mác thì lực siết trong bảng không còn đúng. Hãng có thể dùng dải màu riêng nếu COMPANY đã chấp thuận, nên màu lạ thì đọc mác đóng rồi mới kết luận.</p>
         <ul className="mt-2 divide-y divide-slate-200">
@@ -44,7 +44,7 @@ export default function ColourGuide({ lines }: { lines: string[] }) {
         </ul>
       </section>
 
-      <section className="rounded-xl border border-slate-300 bg-white p-3">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] lg:p-5">
         <h3 className="text-base font-bold">Băng sơn theo hệ thống</h3>
         <p className="text-sm text-slate-700">50001-00, Table 11-2. Mã môi chất nằm sau pipe size trong số line: 10&quot;-<b>FW</b>-80084.</p>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder='FW, Glycol hoặc 8"-OW-36034' aria-label="Tìm môi chất" autoCapitalize="characters" autoCorrect="off" className="mt-2 h-12 w-full rounded-lg border border-slate-400 px-3 text-base" />

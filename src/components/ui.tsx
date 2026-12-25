@@ -87,7 +87,7 @@ export function LazyList<T>({ items, render, step = 40, className }: { items: T[
     <ul className={className}>
       {items.slice(0, n).map(render)}
       {more && (
-        <li ref={end} className="px-3 py-3 text-center text-xs font-semibold text-slate-500">
+        <li ref={end} className="col-span-full px-3 py-3 text-center text-xs font-semibold text-slate-500">
           Còn {items.length - n} dòng
         </li>
       )}

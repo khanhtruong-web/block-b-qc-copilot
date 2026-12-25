@@ -88,8 +88,8 @@ export default function ClassGuide({ spec, coded, lines, onStd }: Props) {
     ['Stress relief', c.stress],
   ];
   return (
-    <div data-testid="class-guide">
-      <section className="bg-white px-3 py-3">
+    <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-5 lg:p-4" data-testid="class-guide">
+      <section className="bg-white px-3 py-3 lg:sticky lg:top-[126px] lg:col-span-5 lg:rounded-2xl lg:border lg:border-slate-200/90 lg:p-5 lg:shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
         <h1 className="text-lg font-bold">Vật tư theo piping class</h1>
         <div className="mt-1 grid grid-cols-2 gap-3">
           <label className="block text-sm font-bold">
@@ -170,8 +170,11 @@ export default function ClassGuide({ spec, coded, lines, onStd }: Props) {
             </button>
           ))}
         </p>
+        <p className="mt-3 text-xs text-slate-600">
+          {spec.docNo} Rev {spec.rev}, {Object.keys(spec.classes).length} piping class.
+        </p>
       </section>
-      <div className="mt-2 border-t border-slate-300">
+      <div className="mt-2.5 space-y-2.5 px-2.5 pb-3 lg:col-span-7 lg:mt-0 lg:space-y-3 lg:p-0">
         {SECTION.map((s) => {
           const list = rows.filter((r) => r.sec === s.id);
           return (
@@ -202,9 +205,6 @@ export default function ClassGuide({ spec, coded, lines, onStd }: Props) {
           </Fold>
         )}
       </div>
-      <p className="px-3 py-3 text-sm text-slate-700">
-        {spec.docNo} Rev {spec.rev}, {Object.keys(spec.classes).length} piping class.
-      </p>
     </div>
   );
 }
