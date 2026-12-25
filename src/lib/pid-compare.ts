@@ -5,7 +5,7 @@
  */
 import { inch, isoKey, shortLine } from '@/lib/iso-checks';
 import { BomRow, Box, IsoSheet, IsoSpot, lockStateOf } from '@/lib/iso-parser';
-import { PidItem, PidMap, lineKeyOf } from '@/lib/pid-map';
+import { INLINE, lineKeyOf, PidItem, PidMap } from '@/lib/pid-map';
 import { VALVE_CODE_RE, classOfLine } from '@/lib/piping-class';
 import type { PidSummary } from '@/types/qc';
 
@@ -199,10 +199,12 @@ export function openEnds(sheet: IsoSheet): OpenEnd[] {
   return out;
 }
 
+/** Valve interlock gắn trên van: P&ID vẽ ô SPKY có đường dẫn chỉ vào van */
+const interlockOf = ({ map, it }: { map: PidMap; it: PidItem }) =>
+  it.at && map.items.find((i) => i.at && /^SPKY-/.test(i.tag) && i.mounted && Math.hypot(i.at[0] - it.at![0], i.at[1] - it.at![1]) < 24)?.tag;
+
 const ROLE_VI = { V: 'vent', D: 'drain' } as const;
 const VALVE_TAG = /^(V[A-Z]{1,2}|SDV|ESDV|BDV|XV|FCV|PCV|LCV|TCV|MOV|HCV|DV|PSV|SPSV)-/;
-/** nằm ngay trên ống */
-const INLINE = /^(SP[A-Z]{2}|RO|FO|FE|DV|PSV|SDV|BDV|XV)-/;
 /** đồng hồ, transmitter */
 const GAUGE = /^(PG|PI|PIT|PT|PDG|PDIT|TG|TI|TIT|TE|TW|FT|FIT|LG|LIT|LT)-/;
 const CLOSED_VI = { BLIND: 'blind flange', PLUG: 'plug', CAP: 'cap', NOZZLE: 'spray nozzle' } as const;
@@ -223,9 +225,13 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
   /** đầu bịt trên P&ID đã ghép với ISO */
   const usedCaps = new Set<PidItem>();
   const isoTags = new Set(sheets.flatMap((s) => s.spots.filter((x) => x.tag).map((x) => bare(x.tag!))));
-  /** thứ cùng loại trên P&ID nằm trên một line; tờ có tô phạm vi thì chỉ lấy phần của gói */
+  /** cùng số line nhưng nằm ngoài phần tô của gói: line đi tiếp sang gói khác */
+  const outside = (h: { map: PidMap; it: PidItem }) => h.map.marked && !h.it.scope;
+  /** thứ cùng loại trên P&ID nằm trên một line, phần của gói này đứng trước */
   const pidOn = (keys: string[], ok: (it: PidItem) => boolean) =>
-    env.maps.flatMap(({ map, pid }) => map.items.filter((i) => ok(i) && keys.some((k) => onLine(i, k))).map((it) => ({ map, pid, it })));
+    env.maps
+      .flatMap(({ map, pid }) => map.items.filter((i) => ok(i) && keys.some((k) => onLine(i, k))).map((it) => ({ map, pid, it })))
+      .sort((a, b) => Number(outside(a)) - Number(outside(b)));
   /** đầu bịt, đầu hở và van vent, drain mà ISO không nhắc tới tag */
   const capsOf = (key: string) => pidOn([key], (i) => i.kind === 'CAP' || i.kind === 'OPEN' || (i.kind === 'VALVE' && Boolean(i.role) && !isoTags.has(i.tag)));
   // Đầu ống chính khớp trước, nhánh nhỏ khớp sau, tính chung cho mọi tờ ISO cùng số line
@@ -239,8 +245,8 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
     const fits = (it: PidItem) => (it.kind === 'CAP' ? true : e.where === 'BRANCH' && (!e.role || it.role === e.role));
     const cap = capsOf(keyOf(sh))
       .filter((c) => !usedCaps.has(c.it) && fits(c.it))
-      // Có chữ V, D thì chắc hơn đầu bịt trơn
-      .sort((a, b) => Number(b.it.kind !== 'CAP') - Number(a.it.kind !== 'CAP'))[0];
+      // Trong phần tô của gói trước; có chữ V, D thì chắc hơn đầu bịt trơn
+      .sort((a, b) => Number(outside(a)) - Number(outside(b)) || Number(b.it.kind !== 'CAP') - Number(a.it.kind !== 'CAP'))[0];
     if (!cap) {
       const i = e.by === 'BLIND' || e.valve ? -1 : blanks.findIndex((b) => b.key === keyOf(sh) && (e.where === 'END' || b.stub));
       if (i >= 0) blankOf.set(e, blanks.splice(i, 1)[0]);
@@ -326,7 +332,7 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
       seen.add(tag);
       const conn = s.lines.some((l) => /^CONN\. TO/.test(l));
       const hits = findTag(env, tag);
-      const hit = hits?.find((h) => onLine(h.it, lk)) ?? hits?.[0];
+      const hit = hits?.find((h) => h.it.scope && onLine(h.it, lk)) ?? hits?.find((h) => onLine(h.it, lk)) ?? hits?.[0];
       const row = valveRow(s, sh, hit?.it.size);
       const code = row?.desc.toUpperCase().match(VALVE_CODE_RE)?.[0];
       const state = lockStateOf(s);
@@ -357,7 +363,7 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
         ...base,
         ...onPid(hit),
         state: why.length ? 'DIFF' : 'OK',
-        pidText: [show(p.size), p.code, p.state, p.role ? ROLE_VI[p.role] : ''].filter(Boolean).join(' ') || 'có',
+        pidText: [[show(p.size), p.code, p.state, p.role ? ROLE_VI[p.role] : ''].filter(Boolean).join(' ') || 'có', interlockOf(hit) && `valve interlock ${interlockOf(hit)}`].filter(Boolean).join(', '),
         why: why.length ? why.join('; ') : other ? `P&ID vẽ trên line ${p.line}` : undefined,
         punch: why.length ? { title: `${tag}: ${why.join('; ').replace(/loại valve ISO/, 'valve type ISO').replace(/trạng thái ISO/, 'valve status ISO')}`, description: `${isoRef} và P&ID ${hit.pid.pidNo}${hit.pid.rev ? ` Rev ${hit.pid.rev}` : ''} khác nhau: ${why.join('; ')}. Chốt bản đúng rồi sửa bản vẽ sai.` } : undefined,
       });
@@ -403,13 +409,15 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
       /* Open end: blind flange, plug, cap. Các đầu giống nhau trên một line gom một dòng */
       const groups = new Map<string, OpenEnd[]>();
       for (const { e } of ends.filter((x) => x.sh === sh)) {
-        const k = `${e.where}${e.role ?? ''}${e.valve ? 'v' : e.by === 'BLIND' ? '' : e.by}|${size1(e.size)}|${capOf.has(e) ? 1 : blankOf.has(e) ? 2 : 0}`;
+        const c = capOf.get(e);
+        const k = `${e.where}${e.role ?? ''}${e.valve ? 'v' : e.by === 'BLIND' ? '' : e.by}|${size1(e.size)}|${c ? (outside(c) ? 3 : 1) : blankOf.has(e) ? 2 : 0}`;
         groups.set(k, [...(groups.get(k) ?? []), e]);
       }
       for (const [k, list] of groups) {
         const e = list[0];
         const cap = capOf.get(e);
         const blank = blankOf.get(e);
+        const far = Boolean(cap && outside(cap));
         const n = list.length;
         const size = show(e.size);
         const what = e.where === 'END' ? 'open end' : e.role ? ROLE_VI[e.role] : 'branch';
@@ -421,12 +429,12 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
           group: 'Open end',
           name: `${n > 1 ? `${n} ` : ''}${n > 1 ? what : `${what.charAt(0).toUpperCase()}${what.slice(1)}`} ${size} ${shut}`,
           tag: list.map((o) => o.flange?.tag).filter(Boolean).join(', ') || line,
-          state: cap ? 'OK' : blank || !sure ? 'NOTE' : 'ISO',
+          state: far ? 'NOTE' : cap ? 'OK' : blank || !sure ? 'NOTE' : 'ISO',
           isoText: [`${size} ${shut}`, e.tee && `tee ${e.tee}`, at].filter(Boolean).join(', '),
           pidText: cap ? (cap.it.tag ? [cap.it.tag, show(cap.it.size), cap.it.role && ROLE_VI[cap.it.role]].filter(Boolean).join(' ') : cap.it.role ? ROLE_VI[cap.it.role] : 'blind flange') : blank ? 'có đầu line cụt, chưa rõ ký hiệu' : '',
           ...onIso(e.flange ?? e.spot),
           ...(cap ? onPid(cap) : blank ? { page: blank.page, pidBox: [blank.at[0] - 12, blank.at[1] - 12, blank.at[0] + 12, blank.at[1] + 12] as Box, pidAt: blank.at } : atLine),
-          why: cap ? undefined : !sure ? unsure : blank ? 'Xem đầu line này trên P&ID có ký hiệu blind, cap không' : `P&ID ${pidShort(pidNo)} không vẽ trên line ${line}`,
+          why: far ? 'P&ID chỉ vẽ ở phần ngoài nét tô của gói này. Xem có đúng là đầu này không' : cap ? undefined : !sure ? unsure : blank ? 'Xem đầu line này trên P&ID có ký hiệu blind, cap không' : `P&ID ${pidShort(pidNo)} không vẽ trên line ${line}`,
           punch: cap || !sure
             ? undefined
             : {
@@ -441,7 +449,7 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
       for (const e of mine.filter((x) => x.after)) {
         const tag = bare(e.after!.tag!);
         const hits = findTag(env, tag);
-        const hit = hits?.find((h) => onLine(h.it, lk)) ?? hits?.[0];
+        const hit = hits?.find((h) => h.it.scope && onLine(h.it, lk)) ?? hits?.find((h) => onLine(h.it, lk)) ?? hits?.[0];
         // Valve không có trên P&ID thì mục valve đã báo rồi
         if (!hit) continue;
         const shut = hit.it.shut;
@@ -535,16 +543,17 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
       const drawn = pidOn([lk], (i) => i.kind === 'REDUCER').map((h) => ({ ...h, k: h.it.tag.split('x').map((v) => num(size1(v))).join('x') }));
       for (const [k, c] of count) {
         const hit = drawn.find((d) => d.k === k);
+        const far = Boolean(hit && outside(hit));
         add({
           id: `R|${k}`,
           group: 'Reducer',
           name: `Reducer ${k.split('x').map((v) => `${v}"`).join(' x ')}`,
-          state: hit ? 'OK' : 'NOTE',
+          state: hit && !far ? 'OK' : 'NOTE',
           isoText: `${c.n} cái`,
           pidText: hit ? 'có' : '',
           ...onIso(c.spot),
           ...(hit ? onPid(hit) : atLine),
-          why: hit ? undefined : 'Không thấy reducer này trên line ở P&ID. Xem lại chỗ đổi pipe size',
+          why: far ? 'P&ID chỉ vẽ reducer cỡ này ở phần ngoài nét tô của gói. Xem lại chỗ đổi pipe size' : hit ? undefined : 'Không thấy reducer này trên line ở P&ID. Xem lại chỗ đổi pipe size',
         });
       }
     } else if (main)
@@ -565,20 +574,22 @@ export function comparePids(sheets: IsoSheet[], maps: PidMap[], pids: PidSummary
       const own = [it.line, it.to].filter((l): l is string => Boolean(l)).find((l) => isoLines.has(lineKeyOf(l)));
       if (map.marked ? !it.scope : !own) continue;
       const mine = own ?? it.line;
-      // Đồng hồ, transmitter chỉ tính khi gắn thẳng vào ống; tín hiệu treo cạnh line thì ISO không vẽ
-      if (it.kind === 'DEVICE' && !INLINE.test(it.tag) && !(it.mounted && GAUGE.test(it.tag))) continue;
+      // Thiết bị chỉ tính khi nằm trên ống hoặc có đường dẫn chỉ vào ống. Tag in gần ống có thể là của gói khác,
+      // tín hiệu treo cạnh line thì ISO không vẽ
+      if (it.kind === 'DEVICE' && !(it.mounted && (INLINE.test(it.tag) || GAUGE.test(it.tag)))) continue;
       told.add(it.tag);
+      const doubt = !map.marked ? '. Chưa nhận ra phần tô của gói này trên P&ID: xem thiết bị này có thuộc gói không' : it.at ? '' : '. Chưa thấy ký hiệu valve này trên ống được tô: xem có thuộc gói không';
       extra.push({
         id: `P|${it.tag}`,
         group: it.kind === 'VALVE' ? 'Valve' : 'Instrument',
         name: it.tag,
-        // P&ID không tô phạm vi gói thì line có thể còn đi tiếp sang gói khác
-        state: map.marked ? 'PID' : 'NOTE',
+        // Không biết chắc phạm vi gói thì line có thể còn đi tiếp sang gói khác
+        state: doubt ? 'NOTE' : 'PID',
         iso: ownerOf(mine)[0]?.isoDrawing ?? '',
         isoText: '',
         pidText: [show(it.size), it.code, it.state, it.role ? ROLE_VI[it.role] : ''].filter(Boolean).join(' ') || 'có',
         ...onPid({ map, it }),
-        why: `P&ID ${pidShort(pid.pidNo)} có trên line ${mine}, không thấy trên ISO nào của gói${map.marked ? '' : '. P&ID không tô phạm vi gói: xem thiết bị này có thuộc gói không'}`,
+        why: `P&ID ${pidShort(pid.pidNo)} có trên line ${mine}, không thấy trên ISO nào của gói${doubt}`,
         punch: { title: `${it.tag} shown on ${pid.pidNo} line ${mine} but missing on ISO`, description: `${pidRef(pid)} có ${it.tag}. Không ISO nào của gói vẽ thiết bị này. Bổ sung ISO hoặc xác nhận nằm ngoài phạm vi gói.` },
       });
     }

@@ -18,6 +18,8 @@ Copyright © 2026 PQPOC Piping Team. All rights reserved.
    - *Còn lại đạt hết* ghi đạt cho phần đã xem xong. Cờ đỏ, thứ phải tháo và chỗ sai khác hồ sơ không gom được, phải bấm riêng.
    - Bấm tên vị trí để xem vật tư ISO, màu bolt, lực siết, bản vẽ support, SPS. Punch, ảnh, P&ID và 3D nằm sẵn trên một hàng nút.
 4. **So ISO với P&ID.** Dòng *ISO khớp P&ID* trên mỗi ISO, nút *P&ID* của mỗi vị trí, hoặc chạm thiết bị trên trang P&ID đều mở hai bản vẽ cạnh nhau. App so hai chiều: số line, valve (tag, loại, size, trạng thái khoá), instrument, open end (vent, drain, blind flange), slope 1:100, reducer và tie-in. Chỗ một bên có một bên không thì có nút *Lập punch* với câu viết sẵn, ví dụ *Add vent 1" line … on PQ-…-PID-…*.
+   - **Trên P&ID, chỉ phần tô màu của gói này mới tính.** App đi từ nhãn số gói (`TP-CPPT-…`) theo mũi tên tới ống được tô, rồi đi dọc nét cùng màu. Tờ tô nhiều gói thì chỉ lấy phần của gói đang kiểm; không nhận ra được thì app ghi *cần xem*, không kết luận.
+   - Valve thuộc gói khi nét tô chạy qua nó, hoặc nó nằm giữa hai cờ. Thiết bị có khung tag thuộc gói khi đường dẫn của nó chỉ vào ống được tô; tag chỉ in gần ống thì không tính. Hết nét tô, qua cờ đỏ là của gói khác: bấm vào vẫn tra cứu được.
 5. **Chốt form.** Mục *Checklist* cộng dồn kết quả từ ISO vào từng mục của form. Còn lỗi thì không chốt OK được.
 6. **Xuất.** Mục *Báo cáo* → báo cáo P02-A, P05-A kèm ảnh hiện trường (in hoặc lưu PDF) và Excel, có bảng *ISO vs PID*.
 
@@ -89,7 +91,7 @@ npm run lint && npm run typecheck
 | Mục kiểm cho từng loại vị trí, kèm điều khoản | `src/lib/iso-checks.ts` |
 | Gom mục kiểm thành 1 đến 4 dòng, thứ tự đi dọc ống | `src/lib/quick.ts`, `src/lib/walk.ts`, `src/lib/route.ts` |
 | Ghi dấu, câu punch viết sẵn | `src/lib/marks.ts`, `src/lib/punch-seed.ts` |
-| Lần nét P&ID: line, valve, instrument, open end, slope, reducer, phạm vi tô | `src/lib/pid-trace.ts`, `src/lib/pid-map.ts` |
+| Lần nét P&ID: line, valve, instrument, open end, slope, reducer; phạm vi gói theo nhãn số gói và nét tô (`scopeLines`) | `src/lib/pid-trace.ts`, `src/lib/pid-map.ts` |
 | So ISO với P&ID | `src/lib/pid-compare.ts`, `src/components/PidCompare.tsx` |
 | So chéo ISO, P-05A, BOM, P&ID, P01-A, support | `src/lib/cross-check.ts` |
 | Loại support, quy tắc hàn, bảng kích thước đọc từ STD 00003-00 | `src/lib/support-standard.ts`, `src/lib/support-schedule.ts`, `src/data/support-codes.ts`, `public/std/` |

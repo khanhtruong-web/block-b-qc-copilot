@@ -90,6 +90,31 @@ function occurrences(env: LookupEnv, text: string, skip: number): LookupLink[] {
   return out;
 }
 
+/** Special piping codes, legend P&ID PQ-CPPT-PRO-PID-MPC-00002-00 */
+const SPECIAL: Record<string, string> = {
+  SPBS: 'Basket strainer',
+  SPCC: 'Corrosion coupon',
+  SPCP: 'Corrosion probe',
+  SPFN: 'Flame arrestor',
+  SPKY: 'Valve interlock',
+  SPHN: 'Hose connector',
+  SPHO: 'Hose',
+  SPIP: 'Injection quill point / chemical injection quill',
+  SPNP: 'Temporary strainer',
+  SPSC: 'Sample connection point',
+  SPSG: 'Sight glass',
+  SPSM: 'Static mixer',
+  SPBN: 'Bird / bug screen',
+  SPDR: 'Drip ring',
+  SPTB: 'Barred tee',
+  SPSV: 'Air release valve / combination valve',
+  SPSX: 'Silencer',
+  SPTR: 'Liquid drain trap',
+  SPTS: 'T-type strainer',
+  SPTV: 'Special type of valve',
+  SPYS: 'Y-type strainer',
+};
+
 /** P&ID in chữ và số của tag thành hai dòng trong vòng tròn: SPHN trên, 8009 dưới */
 export function wholeTag(toks: Tok[], t: Tok): string {
   const cx = (k: Tok) => k.x + (Math.abs(k.a) < 45 ? k.w / 2 : 0);
@@ -365,7 +390,10 @@ export function lookup(env: LookupEnv, page: number, toks: Tok[], hit: Tok): Loo
     for (const { s, q } of on) r.links.push({ label: `Tới vị trí trên ISO ${isoKey(s.isoDrawing)}`, iso: s.isoDrawing, spot: q.id });
     const inBom = sheets.flatMap((s) => s.bom.filter((b) => flat(`${b.desc}${b.code}`).includes(flat(bare))).map((b) => `${isoKey(s.isoDrawing)} PT ${b.pt}: ${b.desc}`));
     if (inBom.length) r.facts.push(['Bảng vật tư ISO', inBom.slice(0, 3).join('; ')]);
-    r.verdicts.push(on.length || inBom.length ? { level: 'OK', text: 'Có trên ISO của gói' } : { level: 'WARN', text: 'Không thấy trên ISO nào của gói', detail: 'Có thể nằm ngoài phạm vi gói thử.' });
+    if (SPECIAL[tag[1]]) r.facts.unshift(['Loại', `${SPECIAL[tag[1]]} (legend P&ID 00002-00)`]);
+    if (on.length || inBom.length) r.verdicts.push({ level: 'OK', text: 'Có trên ISO của gói' });
+    else if (tag[1] === 'SPKY') r.verdicts.push({ level: 'INFO', text: 'Khoá gắn trên valve ILO, ILC, không phải item nằm trên pipe' });
+    else r.verdicts.push({ level: 'WARN', text: 'Không thấy trên ISO nào của gói', detail: 'Có thể nằm ngoài phạm vi gói thử.' });
     return done(r, bare);
   }
 

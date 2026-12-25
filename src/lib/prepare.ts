@@ -2,7 +2,7 @@
  * Dựng sẵn ảnh bản vẽ để ra công trường mở tức thì, không cần PDF và không cần mạng.
  * Chạy nền từng trang một; trang inspector đang mở luôn được ưu tiên.
  */
-import { PageImage, getImage, getPdf, getPidMaps, getSheets, getText, listImagePages, saveImage, savePidMaps, saveSheets, stdPack } from '@/lib/db';
+import { PageImage, getImage, getPdf, getPidMaps, getSheets, getTestPack, getText, listImagePages, saveImage, savePidMaps, saveSheets, stdPack } from '@/lib/db';
 import { ISO_TRACE_V, IsoSheet, buildIsoSheet } from '@/lib/iso-parser';
 import { unpack } from '@/lib/page-text';
 import { readPageText, renderPage, sessionFor, traceIso, tracePid } from '@/lib/pdf-session';
@@ -47,7 +47,8 @@ async function build(packId: string, page: number, kind: PageKind): Promise<Buil
   const r = await renderPage(p, { trace: kind === 'OTHER' ? undefined : kind });
   const image: PageImage = { packId, page, w: r.w, h: r.h, blob: r.blob };
   const sheet = text && kind === 'ISO' ? buildIsoSheet({ page, w: text.w, h: text.h, toks: text.toks, segs: r.segs }) : null;
-  const map = text && kind === 'PID' ? readPidMap({ page, w: text.w, h: text.h, toks: text.toks, lines: r.lines }) : undefined;
+  // Tờ P&ID có khi tô nhiều gói: phải biết số gói này mới lấy đúng phần của nó
+  const map = text && kind === 'PID' ? readPidMap({ page, w: text.w, h: text.h, toks: text.toks, lines: r.lines, pack: (await getTestPack(packId))?.cover.testPackNo }) : undefined;
   await saveImage(image);
   if (sheet) await saveSheets(packId, [sheet]);
   if (map) await savePidMaps(packId, [map]);
@@ -56,13 +57,14 @@ async function build(packId: string, page: number, kind: PageKind): Promise<Buil
 
 /**
  * Bản đồ P&ID của gói: tờ nào chưa có, hoặc do bản app cũ đọc, thì đọc lại.
- * Còn PDF thì lần theo nét vẽ nên biết van, vent, drain nằm trên line nào; hết PDF thì chỉ đọc được chữ.
+ * Còn PDF thì lần theo nét vẽ nên biết van, vent, drain nằm trên line nào; hết PDF thì chỉ đọc được chữ,
+ * nên máy chỉ nhận file .qcpack giữ nguyên bản đã lần nét của người gửi, dù do bản app cũ đọc.
  */
 export async function ensurePidMaps(pack: TestPackData, hasPdf: boolean, signal: AbortSignal, onMap: (m: PidMap) => void): Promise<void> {
-  const have = new Map((await getPidMaps(pack.id)).filter((m) => m.v === PID_MAP_V).map((m) => [m.page, m]));
+  const have = new Map((await getPidMaps(pack.id)).map((m) => [m.page, m]));
   for (const { sourcePage: page } of pack.pids) {
     const old = have.get(page);
-    if (old && (old.traced || old.tried || !hasPdf)) continue;
+    if (old && (old.v === PID_MAP_V ? old.traced || old.tried || !hasPdf : old.traced && !hasPdf)) continue;
     while (urgent > 0 && !signal.aborted) await new Promise((r) => setTimeout(r, 120));
     if (signal.aborted) return;
     const map = await exclusive(async () => {
@@ -71,7 +73,7 @@ export async function ensurePidMaps(pack: TestPackData, hasPdf: boolean, signal:
       if (doc) {
         const p = await doc.getPage(page);
         const t = await readPageText(p);
-        return readPidMap({ page, w: t.w, h: t.h, toks: t.toks, lines: await tracePid(p) });
+        return readPidMap({ page, w: t.w, h: t.h, toks: t.toks, lines: await tracePid(p), pack: pack.cover.testPackNo });
       }
       const t = await getText(pack.id, page);
       return t && readPidMap({ page, w: t.w, h: t.h, toks: unpack(t) });

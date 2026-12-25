@@ -30,7 +30,7 @@ export interface PidItem {
   scope?: boolean;
   /** van ở đầu nhánh: phía ngoài van có vạch flange bịt lại */
   shut?: boolean;
-  /** đồng hồ nối thẳng vào ống, không phải tín hiệu treo cạnh line */
+  /** thiết bị có đường dẫn chạm vào ống, hoặc nằm ngay trên ống; không có thì chỉ là tag in gần đó */
   mounted?: boolean;
 }
 
@@ -62,7 +62,7 @@ export interface PidMap {
   tried?: boolean;
 }
 
-export const PID_MAP_V = 2;
+export const PID_MAP_V = 3;
 /** Nhánh vent, drain trên P&ID ngắn hơn mức này */
 const STUB = 90;
 /** Tờ P&ID thường có vài trăm đoạn ống; quá mức này là nét hoa văn, không phải ống, lần theo chỉ làm đứng máy */
@@ -76,6 +76,12 @@ const REDUCER = /^(\d+(?:\s*\d+\/\d+)?|\d+\/\d+)"\s*[xX]\s*(\d+(?:\s*\d+\/\d+)?|
 /** Chữ ở nửa trên vòng tròn hoặc ô vuông; số ở nửa dưới */
 const TOP = /^(?!TP$|HU$|NOTE$|NC$|NO$|LO$|LC$|FO$|FC$|CSO$|CSC$|TSO$)[A-Z]{2,5}$/;
 const EQUIP = /^(?:SHR|SMO|PK|P|V|E|F|T|D|DTH|DHH|DHN|DTN)-\d{4,5}[A-Z]?(?:\/N\d+)?$/;
+
+/**
+ * Nằm ngay trên ống, chỗ đường dẫn chỉ vào, nên ISO phải vẽ. PG, PIT, TG thì vòng tròn chính là đồng hồ, nối vào ống bằng nhánh riêng.
+ * SPKY là valve interlock gắn trên van (legend 00002-00), không phải piping item.
+ */
+export const INLINE = /^(SP(?!KY)[A-Z]{2}|RO|FO|FE|DV|PSV|SDV|BDV|XV)-/;
 
 /** FW-80082: phần không đổi của số line dù cỡ ống hay class thay đổi dọc tuyến */
 export const lineKeyOf = (no: string): string => no.replace(/\s/g, '').match(/"-([A-Z]{1,4}-\d{4,5})/)?.[1] ?? '';
@@ -185,6 +191,11 @@ interface Net {
 }
 
 const black = (c: string) => /^#(?:0|1|2|3)[0-9a-f](?:0|1|2|3)[0-9a-f](?:0|1|2|3)[0-9a-f]$/.test(c);
+/** Nét in của bản CAD: đen hoặc xám. Vài tờ in đường dẫn bằng xám nhạt; nét tô, cờ, ghi chú tay thì luôn là màu rõ */
+const grey = (c: string) => {
+  const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  return Math.max(...v) - Math.min(...v) < 40 && Math.min(...v) < 236;
+};
 const JOIN = 1.7;
 
 function buildNet(pipes: PidLine[]): Net {
@@ -369,54 +380,103 @@ function followLeader(w: Word, thin: PidLine[]): [number, number] | null {
   return null;
 }
 
-/**
- * Đường dẫn từ khung tag của thiết bị (ô vuông, vòng tròn) tới ký hiệu trên ống. Đường dẫn bắt đầu ở mép khung,
- * chạy theo hướng ra xa tâm khung; mọi nét của khung thì không ra khỏi khung.
- */
-function tagLeader(box: Box, lines: PidLine[]): [number, number] | null {
+/** Khung tag thiết bị: hình chữ nhật bốn nét quanh chữ. Không có thì là vòng tròn, nét cong không nằm trong danh sách nét */
+function frameOf(box: Box, lines: PidLine[]): Box | null {
   const x = cx(box);
   const y = cy(box);
-  let best: { to: [number, number]; q: number; l: PidLine } | null = null;
+  const up = lines.filter((l) => Math.abs(l.x0 - l.x1) < 0.6 && Math.min(l.y0, l.y1) < y - 5 && Math.max(l.y0, l.y1) > y + 5);
+  const flat = lines.filter((l) => Math.abs(l.y0 - l.y1) < 0.6 && Math.min(l.x0, l.x1) < x - 5 && Math.max(l.x0, l.x1) > x + 5);
+  const x0 = Math.max(...up.map((l) => l.x0).filter((v) => v < box[0] + 3));
+  const x1 = Math.min(...up.map((l) => l.x0).filter((v) => v > box[2] - 3));
+  const y0 = Math.max(...flat.map((l) => l.y0).filter((v) => v < box[1] + 3));
+  const y1 = Math.min(...flat.map((l) => l.y0).filter((v) => v > box[3] - 3));
+  if (!(x1 - x0 > 22 && x1 - x0 < 60 && y1 - y0 > 18 && y1 - y0 < 60)) return null;
+  // Bốn nét phải gặp nhau ở góc, không phải bốn ống tình cờ vây quanh
+  const meet = (v: number) => up.some((l) => Math.abs(l.x0 - v) < 0.6 && Math.min(l.y0, l.y1) < y0 + 2 && Math.max(l.y0, l.y1) > y1 - 2);
+  return meet(x0) && meet(x1) ? [x0, y0, x1, y1] : null;
+}
+
+/** Đi tiếp theo các nét nối đuôi nhau cùng bề dày tới điểm cuối. Hai cạnh mũi tên quay ngược hẳn lại thì không theo */
+function chase(first: PidLine, to: [number, number], all: PidLine[]): [number, number] {
+  let at = to;
+  let from: [number, number] = hyp(first.x0 - to[0], first.y0 - to[1]) < 0.1 ? [first.x1, first.y1] : [first.x0, first.y0];
+  const used = new Set<PidLine>([first]);
+  for (let k = 0; k < 3; k++) {
+    let next: [number, number] | undefined;
+    for (const l of all) {
+      if (used.has(l) || Math.abs(l.lw - first.lw) > 0.1 || hyp(l.x1 - l.x0, l.y1 - l.y0) < 9) continue;
+      const end: [number, number] | null = hyp(l.x0 - at[0], l.y0 - at[1]) < 0.6 ? [l.x1, l.y1] : hyp(l.x1 - at[0], l.y1 - at[1]) < 0.6 ? [l.x0, l.y0] : null;
+      if (!end) continue;
+      const turn = ((end[0] - at[0]) * (at[0] - from[0]) + (end[1] - at[1]) * (at[1] - from[1])) / (hyp(end[0] - at[0], end[1] - at[1]) * hyp(at[0] - from[0], at[1] - from[1]) || 1);
+      if (turn < -0.7) continue;
+      used.add(l);
+      next = end;
+      break;
+    }
+    if (!next) break;
+    from = at;
+    at = next;
+  }
+  return at;
+}
+
+/** Bán kính vòng tròn thiết bị trên P&ID dự án */
+const RING = 20;
+
+/**
+ * Đường dẫn từ khung tag của thiết bị (ô vuông, vòng tròn) tới ký hiệu trên ống: một đầu nằm đúng trên khung,
+ * đầu kia ở ngoài khung, đi hướng nào cũng được (SPKY thường vẽ chéo từ góc khung sang van bên cạnh).
+ * Có thể có vài nét như vậy, trả về hết theo thứ tự chắc chắn; nét nào dẫn tới ống thì người gọi mới dùng.
+ */
+function tagLeaders(box: Box, all: PidLine[]): [number, number][] {
+  const x = cx(box);
+  const y = cy(box);
+  const lines = all.filter((l) => Math.min(l.x0, l.x1) < x + 40 && Math.max(l.x0, l.x1) > x - 40 && Math.min(l.y0, l.y1) < y + 40 && Math.max(l.y0, l.y1) > y - 40);
+  const frame = frameOf(box, lines);
+  /** cách mép khung bao xa, số dương là ở ngoài */
+  const off = (px: number, py: number) => (frame ? boxDist(px, py, frame) || -Math.min(px - frame[0], frame[2] - px, py - frame[1], frame[3] - py) : hyp(px - x, py - y) - RING);
+  /** nét chạy dọc theo cạnh khung là cạnh của khung bên cạnh */
+  const along = (l: PidLine) =>
+    Boolean(frame) &&
+    ((Math.abs(l.y0 - l.y1) < 0.6 && (Math.abs(l.y0 - frame![1]) < 0.8 || Math.abs(l.y0 - frame![3]) < 0.8)) || (Math.abs(l.x0 - l.x1) < 0.6 && (Math.abs(l.x0 - frame![0]) < 0.8 || Math.abs(l.x0 - frame![2]) < 0.8)));
+  const found: { to: [number, number]; q: number; l: PidLine }[] = [];
   for (const l of lines) {
     const len = hyp(l.x1 - l.x0, l.y1 - l.y0);
-    if (len < 7 || len > 190) continue;
+    if (len < 4 || len > 190 || along(l)) continue;
     for (const [px, py, qx, qy] of [
       [l.x0, l.y0, l.x1, l.y1],
       [l.x1, l.y1, l.x0, l.y0],
     ]) {
       const r = hyp(px - x, py - y);
-      if (r < 13 || r > 26 || hyp(qx - x, qy - y) < r + 5) continue;
-      const cos = ((qx - px) * (px - x) + (qy - py) * (py - y)) / (len * r);
-      if (cos < 0.8) continue;
-      // Khung tròn bán kính 20, khung vuông có góc cách tâm 21: đường dẫn bắt đầu quanh đó
-      const q = (1 - cos) * 30 + Math.max(0, r - 21.5) + Math.max(0, 15 - r);
-      if (!best || q < best.q) best = { to: [qx, qy], q, l };
+      const cos = ((qx - px) * (px - x) + (qy - py) * (py - y)) / (len * r || 1);
+      const touch = Math.abs(off(px, py)) < 1.8 && off(qx, qy) > 3.5 && off((px + qx) / 2, (py + qy) / 2) > 0.8;
+      // Khung lục giác, vòng tròn cỡ khác: chưa đo được mép thì chỉ nhận nét đi thẳng ra từ tâm
+      const radial = !frame && len >= 7 && r > 13 && r < 26 && cos > 0.8 && hyp(qx - x, qy - y) > r + 5;
+      if (touch || radial) found.push({ to: [qx, qy], q: (touch ? 0 : 10) + (1 - cos) * 5 + Math.abs(r - RING) * 0.2, l });
     }
   }
-  if (!best) return null;
-  let at = best.to;
-  const used = new Set<PidLine>([best.l]);
-  for (let k = 0; k < 3; k++) {
-    const nx = lines.find((l) => !used.has(l) && hyp(l.x1 - l.x0, l.y1 - l.y0) > 9 && Math.abs(l.lw - best!.l.lw) < 0.1 && (hyp(l.x0 - at[0], l.y0 - at[1]) < 0.6 || hyp(l.x1 - at[0], l.y1 - at[1]) < 0.6));
-    if (!nx) break;
-    used.add(nx);
-    at = hyp(nx.x0 - at[0], nx.y0 - at[1]) < 0.6 ? [nx.x1, nx.y1] : [nx.x0, nx.y0];
-  }
-  return at;
+  return found
+    .sort((p, q) => p.q - q.q)
+    .slice(0, 6)
+    .map(({ to, l }) => chase(l, to, all));
 }
 
-/** Ký hiệu vẽ bằng khung chữ nhật (van an toàn, van xả khí) mà đường dẫn chỉ vào */
-function symbolBox(p: [number, number], lines: PidLine[]): Box | null {
-  for (let i = 0; i + 3 < lines.length; i++) {
-    const q = lines.slice(i, i + 4);
-    if (!q.every((l, k) => hyp(l.x1 - q[(k + 1) % 4].x0, l.y1 - q[(k + 1) % 4].y0) < 0.3)) continue;
-    const xs = q.map((l) => l.x0);
-    const ys = q.map((l) => l.y0);
-    const b: Box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    if (b[2] - b[0] < 8 || b[3] - b[1] < 8 || b[2] - b[0] > 46 || b[3] - b[1] > 46) continue;
-    if (boxDist(p[0], p[1], b) < 1.6) return b;
-  }
-  return null;
+/** Ký hiệu vẽ bằng khung chữ nhật (van an toàn, van xả khí, flow element, flame arrestor) mà đường dẫn chỉ vào. Bốn cạnh có thể vẽ rời, theo thứ tự bất kỳ */
+function symbolBox(p: [number, number], all: PidLine[]): Box | null {
+  const lines = all.filter((l) => segDist(p[0], p[1], l.x0, l.y0, l.x1, l.y1) < 66);
+  const ups = lines.filter((l) => Math.abs(l.x0 - l.x1) < 0.4 && Math.abs(l.y0 - l.y1) > 8 && Math.abs(l.y0 - l.y1) < 46);
+  const flats = lines.filter((l) => Math.abs(l.y0 - l.y1) < 0.4 && Math.abs(l.x0 - l.x1) > 8 && Math.abs(l.x0 - l.x1) < 46);
+  let best: Box | null = null;
+  for (const u of ups)
+    for (const v of ups) {
+      const b: Box = [u.x0, Math.min(u.y0, u.y1), v.x0, Math.max(u.y0, u.y1)];
+      if (b[2] - b[0] < 8 || b[2] - b[0] > 46 || Math.abs(Math.min(v.y0, v.y1) - b[1]) > 0.6 || Math.abs(Math.max(v.y0, v.y1) - b[3]) > 0.6) continue;
+      if (Math.min(...[p[0] - b[0], b[2] - p[0], p[1] - b[1], b[3] - p[1]]) < -1.6) continue;
+      const side = (y: number) => flats.some((l) => Math.abs(l.y0 - y) < 0.6 && Math.abs(Math.min(l.x0, l.x1) - b[0]) < 0.6 && Math.abs(Math.max(l.x0, l.x1) - b[2]) < 0.6);
+      // Hộp chia ô (flame arrestor): lấy khung ngoài cùng
+      if (side(b[1]) && side(b[3]) && (!best || b[2] - b[0] > best[2] - best[0])) best = b;
+    }
+  return best;
 }
 
 /** Loang số line từ chỗ ghi nhãn ra dọc ống. Rẽ nhánh và đi qua mặt bích tie-in đều tốn, nên nhánh có nhãn riêng không bị ống cái chiếm */
@@ -509,16 +569,45 @@ function stepsAt(net: Net, words: Word[], items: PidItem[]): void {
     }
 }
 
-/** Màu tô phạm vi gói thử: nét dày có màu chạy đè lên ống nhiều nhất */
-function scopeLines(net: Net, lines: PidLine[]): PidLine[] {
+/** Số gói thử in trên P&ID: TP-CPPT-36-04-OW-003-V */
+const PACK_NO = /TP-?[A-Z0-9]{3,6}-\d{2}-\d{2}-[A-Z]{1,4}-\d{3}[A-Z]?(?:-[A-Z0-9]{1,3})?(?![A-Z0-9])/;
+const packNoOf = (s: string) => s.replace(/\s/g, '').toUpperCase().match(PACK_NO)?.[0] ?? '';
+
+/** Nhãn số gói, và đầu mũi tên khi nhãn có đường dẫn chỉ vào ống */
+function packTags(words: Word[], lines: PidLine[]): { no: string; box: Box; tips: [number, number][] }[] {
+  const pens = lines.filter((l) => !l.solid && l.lw < 3 && !black(l.c) && !grey(l.c));
+  const tags = words.flatMap((w) => {
+    const no = packNoOf(w.s);
+    return no ? [{ no, box: w.box, tips: [] as [number, number][] }] : [];
+  });
+  for (const l of pens)
+    for (const [px, py, qx, qy] of [
+      [l.x0, l.y0, l.x1, l.y1],
+      [l.x1, l.y1, l.x0, l.y0],
+    ]) {
+      // Hai nhãn nằm sát nhau: đường dẫn là của nhãn gần đầu nó hơn
+      const t = tags.map((k) => ({ k, d: boxDist(px, py, k.box) })).sort((a, b) => a.d - b.d)[0];
+      if (!t || t.d >= 12 || boxDist(qx, qy, t.k.box) < t.d + 6) continue;
+      // Đường dẫn rời nhãn từ một đầu tự do; khuỷu của đường dẫn khác đi ngang gần nhãn thì có hai nét gặp nhau
+      if (pens.some((k) => k !== l && (hyp(k.x0 - px, k.y0 - py) < 0.6 || hyp(k.x1 - px, k.y1 - py) < 0.6))) continue;
+      t.k.tips.push(chase(l, [qx, qy], pens));
+    }
+  return tags;
+}
+
+/**
+ * Nét tô phạm vi của đúng gói này. Một tờ P&ID có khi tô nhiều gói, có gói còn trùng màu, nên phải đi từ nhãn số gói:
+ * nhãn chỉ vào nét tô nào thì nét đó cùng các nét cùng màu nối tiếp là của gói, nét nối tiếp từ nhãn gói khác thì không.
+ * Tờ không ghi số gói nào thì lấy màu phủ trên ống nhiều nhất. Không chắc thì trả về rỗng: báo chưa nhận ra vẫn hơn lấy nhầm gói khác.
+ */
+function scopeLines(net: Net, lines: PidLine[], words: Word[], pack = ''): PidLine[] {
   const groups = new Map<string, PidLine[]>();
   for (const l of lines) {
     if (l.solid || l.lw < 3 || black(l.c)) continue;
-    const k = `${l.c} ${l.lw.toFixed(0)}`;
+    const k = `${l.c} ${l.lw.toFixed(0)}${l.dash ? ' đứt' : ''}`;
     groups.set(k, [...(groups.get(k) ?? []), l]);
   }
-  let best: { on: number; list: PidLine[] } | null = null;
-  for (const list of groups.values()) {
+  const paint = [...groups.values()].map((list) => {
     let on = 0;
     let all = 0;
     for (const l of list) {
@@ -532,9 +621,65 @@ function scopeLines(net: Net, lines: PidLine[]): PidLine[] {
       }
       on += (len * hit) / 5;
     }
-    if (on > all * 0.45 && on > 60 && on > (best?.on ?? 0)) best = { on, list };
+    // Nét khép kín không chạy trên ống là khung ghi chú, mây sửa đổi; nét hở thì có thể là tubing, ống vẽ kiểu khác
+    const shut = list.length > 2 && hyp(list[0].x0 - list.at(-1)!.x1, list[0].y0 - list.at(-1)!.y1) < 3;
+    return { list, on, sure: on > all * 0.45, note: shut && on < all * 0.45 };
+  });
+  const widest = (list = paint, least = 60) => list.filter((g) => g.sure && g.on > least).sort((a, b) => b.on - a.on)[0]?.list ?? [];
+
+  const tags = packTags(words, lines);
+  const own = packNoOf(pack);
+  const bare = (no: string) => no.replace(/-[A-Z]{1,3}$/, '');
+  const mine = tags.some((t) => t.no === own) ? own : tags.find((t) => bare(t.no) === bare(own))?.no;
+  if (!own || !tags.length) return widest();
+
+  const segs = paint.flatMap(({ list, sure, note }, k) => (note ? [] : list.map((l) => ({ l, k, sure, no: '', cost: Infinity, done: false }))));
+  const apart = (p: PidLine, q: PidLine) =>
+    Math.min(segDist(p.x0, p.y0, q.x0, q.y0, q.x1, q.y1), segDist(p.x1, p.y1, q.x0, q.y0, q.x1, q.y1), segDist(q.x0, q.y0, p.x0, p.y0, p.x1, p.y1), segDist(q.x1, q.y1, p.x0, p.y0, p.x1, p.y1));
+  // Nhãn nào gần nét tô hơn thì nhận trước; nét đã có gói khác nhận thì nhãn sau lấy nét kế tiếp
+  const reach = tags.flatMap((t) =>
+    segs.flatMap((s) => {
+      const { x0, y0, x1, y1 } = s.l;
+      const d = t.tips.length
+        ? Math.min(...t.tips.map(([x, y]) => segDist(x, y, x0, y0, x1, y1)))
+        : Math.min(...[0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((k) => [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k]).map(([x, y]) => boxDist(x, y, t.box) + 0.08 * hyp(x - cx(t.box), y - cy(t.box))));
+      // Mũi tên phải chỉ sát nét tô; nhãn không có mũi tên thì đặt ngay cạnh nét của mình
+      return d < (t.tips.length ? (s.sure ? 25 : 10) : s.sure ? 90 : 30) ? [{ t, s, d }] : [];
+    })
+  );
+  const placed = new Set<(typeof tags)[number]>();
+  for (const { t, s, d } of reach.sort((p, q) => p.d - q.d)) {
+    if (placed.has(t) || (s.no && s.no !== t.no)) continue;
+    placed.add(t);
+    if (!s.no) [s.cost, s.no] = [d, t.no];
   }
-  return best?.list ?? [];
+  // Tờ có nhãn mà không có nhãn của gói này: chỉ còn màu không nhãn nào nhận
+  if (!mine) return widest(paint.filter((g) => !segs.some((s) => s.no && g.list.includes(s.l))));
+  // Loang từ nhãn dọc theo nét cùng màu nối nhau; hai gói trùng màu gặp nhau thì chia theo nhãn gần hơn
+  for (;;) {
+    let at: (typeof segs)[number] | undefined;
+    for (const s of segs) if (!s.done && s.no && s.cost < (at?.cost ?? Infinity)) at = s;
+    if (!at) break;
+    at.done = true;
+    const len = hyp(at.l.x1 - at.l.x0, at.l.y1 - at.l.y0);
+    for (const s of segs) {
+      if (s.done || s.k !== at.k) continue;
+      const gap = apart(at.l, s.l);
+      const cost = at.cost + Math.max(1, gap) + len * 0.06;
+      if (gap < 23 && cost < s.cost) [s.cost, s.no] = [cost, at.no];
+    }
+  }
+  // Nét cùng màu nằm rời, không nhãn nào với tới: theo nét đã có chủ gần nhất
+  const owned = segs.filter((s) => s.no);
+  const mixed = tags.some((t) => t.no !== mine);
+  const ownerOf = (s: (typeof segs)[number]) => {
+    if (s.no) return s.no;
+    const o = owned.filter((v) => v.k === s.k).map((v) => ({ v, d: apart(v.l, s.l) })).sort((a, b) => a.d - b.d)[0];
+    return o && (!mixed || o.d < 450) ? o.v.no : '';
+  };
+  const got = segs.filter((s) => ownerOf(s) === mine).map((s) => s.l);
+  // Nhãn đặt quá xa nét tô: tờ chỉ mang một số gói thì không có gì để nhầm; có gói khác nữa thì coi như chưa nhận ra
+  return got.length || mixed ? got : widest(paint, 12);
 }
 
 /* ------------------------------------------------------------------ */
@@ -560,6 +705,8 @@ export interface PidPage {
   h: number;
   toks: Tok[];
   lines?: PidLine[];
+  /** số gói thử: tờ P&ID tô nhiều gói thì chỉ lấy phần của gói này */
+  pack?: string;
 }
 
 /** Đọc cho chắc: tờ nào vẽ kiểu lạ làm hỏng bước lần ống thì vẫn lấy phần chữ, một tờ khó không chặn cả gói */
@@ -576,7 +723,7 @@ export function readPidMap(input: PidPage): PidMap {
 }
 
 export function buildPidMap(input: PidPage): PidMap {
-  const { page, w: W, h: H, toks, lines = [] } = input;
+  const { page, w: W, h: H, toks, lines = [], pack } = input;
   const words: Word[] = toks
     .filter((t) => t.h < 40 && t.w > 0.5)
     // Bỏ khung tên và cột ghi chú dưới đáy
@@ -623,6 +770,7 @@ export function buildPidMap(input: PidPage): PidMap {
   const thickest = 1.75;
   const pipes = ink.filter((l) => style(l) === top && (!l.solid || (l.lw > 0.45 && l.lw < thickest)) && hyp(l.x1 - l.x0, l.y1 - l.y0) > 3);
   const thin = ink.filter((l) => !l.solid && style(l) !== top);
+  const lead = [...thin, ...lines.filter((l) => !l.solid && !black(l.c) && grey(l.c) && inside(l))];
   if (pipes.length > MAX_PIPES) throw new Error(`${pipes.length} đoạn nét`);
 
   const net = buildNet(pipes);
@@ -630,21 +778,25 @@ export function buildPidMap(input: PidPage): PidMap {
 
   const pipeEdges = net.edges.map((e) => ({ x0: net.x[e.a], y0: net.y[e.a], x1: net.x[e.b], y1: net.y[e.b] }));
   const seeds: { e: number; no: string }[] = [];
+  /** đoạn ống mà nhãn line chỉ vào */
+  const pipeOf = new Map<Word, Edge>();
   for (const { w, no } of marks) {
     if (gone.has(w)) continue;
     let e = underText(w, pipeEdges);
     if (e < 0 || net.edges[e].len < 6) {
-      const tip = followLeader(w, thin);
+      const tip = followLeader(w, lead);
       const from = tip ?? [w.x, w.y];
       const near = net.edges.map((x, i) => ({ i, d: edgeDist(net, x, from[0], from[1]) })).sort((a, b) => a.d - b.d)[0];
       e = near && near.d < (tip ? 9 : 26) ? near.i : -1;
     }
-    if (e >= 0) seeds.push({ e, no });
+    if (e < 0) continue;
+    seeds.push({ e, no });
+    pipeOf.set(w, net.edges[e]);
   }
   stepsAt(net, words, items);
   flood(net, seeds);
 
-  const scope = scopeLines(net, lines);
+  const scope = scopeLines(net, lines, words, pack);
   const inScope = (x: number, y: number, r: number) => scope.some((l) => segDist(x, y, l.x0, l.y0, l.x1, l.y1) < r);
   if (scope.length)
     for (const e of net.edges) {
@@ -674,18 +826,35 @@ export function buildPidMap(input: PidPage): PidMap {
     if (to) it.to = to;
     it.scope = scopeOf(a);
   };
-  /** Cờ giới hạn gói cắm ngay mép van, nên van chỉ thuộc gói khi nét tô chạy qua nó hoặc cả hai bên đều tô */
-  const scopeOf = (a: Anchor) => {
+  /**
+   * Hết nét tô là hết gói: cờ giới hạn cắm ngay mép van, nên van chỉ thuộc gói khi nét tô chạy qua nó,
+   * hoặc cả hai bên đều tô (van nằm giữa hai cờ). Đầu bịt, đầu hở thì nằm đúng chỗ ống dừng.
+   */
+  const scopeOf = (a: Anchor, end = false) => {
     if (!scope.length) return undefined;
-    const sides = a.edges.map((i) => net.edges[i]).filter((e) => !e.gap && e.len > 4);
-    return a.gap ? inScope(a.x, a.y, 5) || (sides.length > 1 && sides.every((e) => e.scope)) : inScope(a.x, a.y, 7) || sides.some((e) => e.scope);
+    if (!a.gap) return end ? inScope(a.x - a.out![0] * 17, a.y - a.out![1] * 17, 8) : inScope(a.x, a.y, 7);
+    return inScope(a.x, a.y, 5) || between(a);
+  };
+  /** Hai mép của chỗ hở đều có nét tô chạm tới */
+  const between = ({ edges: [g] }: Anchor) => {
+    const painted = (n: number) =>
+      net.at[n].some((k) => {
+        const e = net.edges[k];
+        const o = other(e, n);
+        const t = Math.min(6, e.len / 2) / e.len;
+        return k !== g && inScope(net.x[n] + (net.x[o] - net.x[n]) * t, net.y[n] + (net.y[o] - net.y[n]) * t, 4);
+      });
+    return net.edges[g].gap && painted(net.edges[g].a) && painted(net.edges[g].b);
   };
 
   /* Van: mỗi chỗ hở chỉ có một van */
   const valves = items.filter((i) => i.kind === 'VALVE');
   const taken = new Set<Anchor>();
+  // Ký hiệu van nào cũng có nét chéo (nơ, chữ N, cánh bướm); chỗ hở trơn chỉ là ống vẽ ngắt nét
+  const slants = lead.filter((l) => Math.abs(l.x1 - l.x0) > 1 && Math.abs(l.y1 - l.y0) > 1 && hyp(l.x1 - l.x0, l.y1 - l.y0) > 4 && hyp(l.x1 - l.x0, l.y1 - l.y0) < 32);
+  const plain = new Set(anchors.filter((a) => !slants.some((l) => hyp((l.x0 + l.x1) / 2 - a.x, (l.y0 + l.y1) / 2 - a.y) < 16)));
   const pairs = valves
-    .flatMap((v) => anchors.filter((a) => a.gap === 0 || a.gap > 13).map((a) => ({ v, a, d: boxDist(a.x, a.y, v.box) + hyp(a.x - cx(v.box), a.y - cy(v.box)) * 0.12 + (lineOf(a) ? 0 : 24) })))
+    .flatMap((v) => anchors.filter((a) => a.gap === 0 || a.gap > 13).map((a) => ({ v, a, d: boxDist(a.x, a.y, v.box) + hyp(a.x - cx(v.box), a.y - cy(v.box)) * 0.12 + (lineOf(a) ? 0 : 24) + (plain.has(a) ? 20 : 0) })))
     .filter((o) => o.d < 52)
     .sort((p, q) => p.d - q.d);
   for (const { v, a } of pairs) {
@@ -735,7 +904,7 @@ export function buildPidMap(input: PidPage): PidMap {
     if (v) {
       v.role = role;
       v.box = join([v.box, w.box]);
-    } else if (hit) items.push({ kind: 'OPEN', tag: '', role, box: w.box, at: [hit.a.x, hit.a.y], line: lineOf(hit.a), scope: scopeOf(hit.a) });
+    } else if (hit) items.push({ kind: 'OPEN', tag: '', role, box: w.box, at: [hit.a.x, hit.a.y], line: lineOf(hit.a), scope: scopeOf(hit.a, true) });
   }
 
   /* Đầu ống cụt có vạch ngang chặn lại, không có van: bích mù */
@@ -758,7 +927,7 @@ export function buildPidMap(input: PidPage): PidMap {
     const at = [...new Set(bars.map((l) => Math.round(((l.x0 - ex) * ox + (l.y0 - ey) * oy) / 2)))];
     if (at.length < 2) continue;
     taken.add(a);
-    items.push({ kind: 'CAP', tag: '', box: [ex - 9, ey - 9, ex + 9, ey + 9], at: [ex, ey], line: lineOf(a), scope: scopeOf(a) });
+    items.push({ kind: 'CAP', tag: '', box: [ex - 9, ey - 9, ex + 9, ey + 9], at: [ex, ey], line: lineOf(a), scope: scopeOf(a, true) });
   }
 
   /* Spray nozzle: hình tam giác kín có đỉnh ở đầu ống */
@@ -789,7 +958,7 @@ export function buildPidMap(input: PidPage): PidMap {
     taken.add(a);
     const xs = [left.px, left.qx, right.qx];
     const ys = [left.py, left.qy, right.qy];
-    items.push({ kind: 'NOZZLE', tag: '', box: [Math.min(...xs) - 2, Math.min(...ys) - 2, Math.max(...xs) + 2, Math.max(...ys) + 2], at: [(left.px + left.qx + right.qx) / 3, (left.py + left.qy + right.qy) / 3], line: lineOf(a), scope: scopeOf(a) });
+    items.push({ kind: 'NOZZLE', tag: '', box: [Math.min(...xs) - 2, Math.min(...ys) - 2, Math.max(...xs) + 2, Math.max(...ys) + 2], at: [(left.px + left.qx + right.qx) / 3, (left.py + left.qy + right.qy) / 3], line: lineOf(a), scope: scopeOf(a, true) });
   }
 
   /* Van ở đầu nhánh: vạch ngang phía ngoài van là flange bịt */
@@ -806,39 +975,92 @@ export function buildPidMap(input: PidPage): PidMap {
     });
   }
 
+  /**
+   * Thiết bị thuộc gói khi nét tô chạy tiếp về cả hai phía của nó, hoặc nó nằm giữa hai đoạn đều tô.
+   * Nét tô chỉ có một phía là chỗ cắm cờ: RO kẹp ngay tại cặp flange đó thì còn thuộc gói vì nét tô chạy tới nó,
+   * còn PG, PIT nối vào đó thì nằm ngoài cờ.
+   */
+  const deviceIn = (it: PidItem, held = false) => {
+    const [x, y] = it.at!;
+    if (!scope.length) return undefined;
+    if (held) return true;
+    const near = scope.map((l) => ({ l, d: segDist(x, y, l.x0, l.y0, l.x1, l.y1) })).sort((a, b) => a.d - b.d)[0];
+    if (near.d > 7) return false;
+    const { x0, y0, x1, y1 } = near.l;
+    const t = Math.max(0, Math.min(1, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2 || 1)));
+    const [fx, fy] = [x0 + t * (x1 - x0), y0 + t * (y1 - y0)];
+    // Các hướng nét tô đi ra khỏi vòng tròn bán kính 11 quanh điểm này
+    const ways = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12).filter((a) => inScope(fx + 11 * Math.cos(a), fy + 11 * Math.sin(a), 2.2));
+    return ways.some((a) => ways.some((b) => Math.cos(a - b) < 0.3)) || (near.d < 3 && INLINE.test(it.tag));
+  };
+
   /* Thiết bị có khung tag và đường dẫn: đi theo đường dẫn tới đúng ký hiệu trên ống */
   const wide = net.edges.map((k, i) => ({ k, i })).filter((o) => !o.k.gap);
-  for (const it of items) {
-    if (it.kind !== 'DEVICE') continue;
-    const tip = tagLeader(it.box, thin);
-    if (!tip) continue;
-    const sym = symbolBox(tip, thin);
+  /** Đặt thiết bị vào chỗ đường dẫn chỉ tới; ở đó không có ống thì thôi */
+  const land = (it: PidItem, tip: [number, number]): boolean => {
+    const sym = symbolBox(tip, lead);
     const [x, y] = sym ? [cx(sym), cy(sym)] : tip;
     const reach = sym ? Math.max(sym[2] - sym[0], sym[3] - sym[1]) / 2 + 9 : 12;
     // Đường dẫn chỉ vào một đoạn ngắn giữa hai cặp flange: chính là thân thiết bị (Y-strainer)
     const body = sym ? undefined : wide.map((o) => ({ ...o, d: edgeDist(net, o.k, x, y) })).filter((o) => o.d < 3 && o.k.len > 12 && o.k.len < 46).sort((p, q) => p.d - q.d)[0];
     const gapAt = anchors.filter((a) => a.gap > 0).map((k) => ({ k, d: hyp(k.x - x, k.y - y) })).sort((p, q) => p.d - q.d)[0];
-    const endAt = anchors.filter((a) => a.out).map((k) => ({ k, d: hyp(k.x - k.out![0] * 17 - x, k.y - k.out![1] * 17 - y) })).sort((p, q) => p.d - q.d)[0];
+    // Đường dẫn chỉ vào đầu ống, hoặc vào tâm van đứng ngay sau đầu ống
+    const endAt = anchors.filter((a) => a.out).map((k) => ({ k, d: Math.min(hyp(k.x - k.out![0] * 17 - x, k.y - k.out![1] * 17 - y), hyp(k.x - x, k.y - y)) })).sort((p, q) => p.d - q.d)[0];
     const near = net.edges.map((k, i) => ({ k, i, d: edgeDist(net, k, x, y) })).sort((p, q) => p.d - q.d)[0];
+    let held = false;
     if (body) put(it, { x: (net.x[body.k.a] + net.x[body.k.b]) / 2, y: (net.y[body.k.a] + net.y[body.k.b]) / 2, edges: [body.i], gap: 1 });
-    else if (gapAt && gapAt.d < reach) put(it, gapAt.k);
-    else if (endAt && endAt.d < reach) {
+    else if (gapAt && gapAt.d < reach) {
+      put(it, gapAt.k);
+      held = between(gapAt.k);
+    } else if (endAt && endAt.d < reach) {
       put(it, endAt.k);
       it.at = [endAt.k.x - endAt.k.out![0] * 11, endAt.k.y - endAt.k.out![1] * 11];
-    }
-    else if (near && near.d < 12) {
+    } else if (near && near.d < 12) {
       const [fx, fy] = footOn(net, near.k, x, y);
       put(it, { x: fx, y: fy, edges: [near.i], gap: 1 });
-    } else continue;
+    } else if (inScope(tip[0], tip[1], 6)) {
+      // Cụm van, RO, reducer nối liền nhau không có đoạn ống nào ở giữa, nhưng nét tô chạy qua
+      it.at = tip;
+    } else return false;
     if (sym) it.at = [x, y];
-    if (!it.line) it.line = nearLine(x, y, 46)?.no;
-    // Tín hiệu, đồng hồ có đường dẫn chạm vào ống là gắn trên ống
+    if (!it.line) it.line = nearLine(x, y, 70)?.no;
+    it.scope = deviceIn(it, held);
+    return true;
+  };
+  const devices = items.filter((i) => i.kind === 'DEVICE');
+  for (const it of devices) {
+    const x = cx(it.box);
+    const y = cy(it.box);
+    const gapAt = anchors.filter((a) => a.gap > 0).map((k) => ({ k, d: hyp(k.x - x, k.y - y) })).sort((p, q) => p.d - q.d)[0];
+    const near = net.edges.map((k, i) => ({ k, i, d: edgeDist(net, k, x, y) })).sort((p, q) => p.d - q.d)[0];
+    if (gapAt && gapAt.d < 6) {
+      // Ống đi xuyên qua vòng tròn: LG trên standpipe, FG, FE trên ống
+      put(it, gapAt.k);
+      it.scope = deviceIn(it, between(gapAt.k));
+    } else if (near && near.d < 5) {
+      const [fx, fy] = footOn(net, near.k, x, y);
+      put(it, { x: fx, y: fy, edges: [near.i], gap: 1 });
+      it.scope = deviceIn(it);
+    } else if (!tagLeaders(it.box, lead).some((tip) => land(it, tip))) {
+      // Không có đường dẫn: ống chạy thẳng vào vòng tròn rồi dừng thì đồng hồ lắp ngay đầu nhánh.
+      // In gần ống thôi thì không gán, vì tag hay nằm cạnh ống của gói khác
+      const end = anchors.filter((a) => a.out).map((k) => ({ k, d: hyp(k.x - x, k.y - y) })).sort((p, q) => p.d - q.d)[0];
+      if (!end || end.d >= 12) continue;
+      put(it, end.k);
+      it.scope = deviceIn(it);
+    }
     it.mounted = true;
   }
+  // SPSG chỉ vào vòng tròn FG nằm trên ống, chứ không chỉ vào ống
+  for (const it of devices) {
+    if (it.mounted) continue;
+    const host = devices.find((k) => k !== it && k.mounted && k.at && hyp(k.at[0] - cx(k.box), k.at[1] - cy(k.box)) < 6 && tagLeaders(it.box, lead).some(([x, y]) => Math.abs(hyp(x - cx(k.box), y - cy(k.box)) - RING) < 2.5));
+    if (host) Object.assign(it, { at: host.at, line: host.line, to: host.to, scope: host.scope, mounted: true });
+  }
 
-  /* Côn, thiết bị, tie-in: chỗ gần nhất trên ống */
+  /* Côn, tên thiết bị, tie-in: chỗ gần nhất trên ống */
   for (const it of items) {
-    if (it.kind === 'VALVE' || it.kind === 'OPEN' || it.kind === 'CAP' || it.kind === 'NOZZLE' || it.at) continue;
+    if (!['REDUCER', 'EQUIP', 'TIEIN'].includes(it.kind)) continue;
     const x = cx(it.box);
     const y = cy(it.box);
     const reach = it.kind === 'REDUCER' ? 34 : it.kind === 'EQUIP' ? 110 : 95;
@@ -847,14 +1069,13 @@ export function buildPidMap(input: PidPage): PidMap {
     const e = net.edges.map((k) => ({ k, d: edgeDist(net, k, x, y) })).sort((p, q) => p.d - q.d)[0];
     if (a && a.d < reach && (it.kind === 'REDUCER' || a.d < (e?.d ?? Infinity) + 26)) {
       put(it, a.k);
-      // Đầu ống chạy thẳng vào vòng tròn: đồng hồ lắp ngay đầu nhánh
-      if (it.kind === 'DEVICE' && a.k.out && a.d < 12) it.mounted = true;
       if (it.kind === 'REDUCER') taken.add(a.k);
     } else if (e && e.d < reach) {
       it.line = e.k.no;
       it.scope = scope.length ? e.k.scope : undefined;
     }
-    if (!it.line && it.kind === 'DEVICE') it.line = nearLine(it.at?.[0] ?? x, it.at?.[1] ?? y, 46)?.no;
+    // Tên thiết bị, tie-in in cách ống khá xa: chỉ để tra cứu, không kết luận thuộc gói hay không
+    if (it.kind !== 'REDUCER') delete it.scope;
   }
 
   /* Độ dốc: chữ 1:100 kèm hình nêm đặt sát ống (legend 00002-00: chỗ nào phải có độ dốc thì ghi ra) */
@@ -863,7 +1084,8 @@ export function buildPidMap(input: PidPage): PidMap {
     if (!m) continue;
     const e = net.edges.map((k, i) => ({ k, i, d: edgeDist(net, k, w.x, w.y) })).filter((o) => o.k.no).sort((p, q) => p.d - q.d)[0];
     if (!e || e.d > 30) continue;
-    items.push({ kind: 'SLOPE', tag: `1:${m[1]}`, box: w.box, at: footOn(net, e.k, w.x, w.y), line: e.k.no, scope: scope.length ? e.k.scope : undefined });
+    const at = footOn(net, e.k, w.x, w.y);
+    items.push({ kind: 'SLOPE', tag: `1:${m[1]}`, box: w.box, at, line: e.k.no, scope: scope.length ? inScope(at[0], at[1], 5) : undefined });
   }
 
   const open = items.filter((i) => i.kind === 'OPEN');
@@ -880,10 +1102,8 @@ export function buildPidMap(input: PidPage): PidMap {
     for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) links.set(`${names[i]}|${names[j]}`, [names[i], names[j]]);
   });
 
-  for (const [i, { w }] of marks.entries()) {
-    const e = underText(w, pipeEdges);
-    if (scope.length) labels[i].scope = e >= 0 ? net.edges[e].scope : inScope(w.x, w.y, 16);
-  }
+  // Nhãn line thuộc gói khi chính đoạn ống nó chỉ vào được tô, không phải khi chữ in gần nét tô
+  if (scope.length) for (const [i, { w }] of marks.entries()) labels[i].scope = pipeOf.get(w)?.scope ?? inScope(w.x, w.y, 10);
   return { v: PID_MAP_V, page, labels, items: items.map(round), links: [...links.values()], ends, notes, marked: scope.length > 0, traced: true };
 }
 

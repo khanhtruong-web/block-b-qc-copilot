@@ -153,6 +153,10 @@ export async function saveTestPack(pack: TestPackData): Promise<void> {
   await withStore(STORES.PACKS, 'readwrite', (s) => s.put(pack));
 }
 
+export async function getTestPack(packId: string): Promise<TestPackData | undefined> {
+  return withStore<TestPackData | undefined>(STORES.PACKS, 'readonly', (s) => s.get(packId));
+}
+
 export async function getAllTestPacks(): Promise<TestPackData[]> {
   return withStore<TestPackData[]>(STORES.PACKS, 'readonly', (s) => s.getAll());
 }

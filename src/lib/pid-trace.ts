@@ -16,6 +16,8 @@ export interface PidLine {
   lw: number;
   /** nét đậm vẽ bằng đa giác tô kín */
   solid: boolean;
+  /** nét đứt: hai gói thử trùng màu thường phân biệt nhau bằng nét liền và nét đứt */
+  dash?: boolean;
 }
 
 interface OpList {
@@ -79,7 +81,8 @@ export function createPidTracer(OPS: Record<string, number>, base: number[]): { 
   let color = '#000000';
   let fill = '#000000';
   let lw = 1;
-  const stack: { m: M; color: string; fill: string; lw: number }[] = [];
+  let dash = false;
+  const stack: { m: M; color: string; fill: string; lw: number; dash: boolean }[] = [];
   const lines: PidLine[] = [];
   let last = -1;
 
@@ -126,7 +129,7 @@ export function createPidTracer(OPS: Record<string, number>, base: number[]): { 
       }
       return;
     }
-    for (const [x0, y0, x1, y1] of segs) if (Math.abs(x1 - x0) + Math.abs(y1 - y0) > MIN_LEN) lines.push({ x0, y0, x1, y1, c: color, lw: lw * scale, solid: false });
+    for (const [x0, y0, x1, y1] of segs) if (Math.abs(x1 - x0) + Math.abs(y1 - y0) > MIN_LEN) lines.push({ x0, y0, x1, y1, c: color, lw: lw * scale, solid: false, ...(dash ? { dash } : {}) });
   };
 
   const step = (i: number, list: OpList) => {
@@ -134,15 +137,16 @@ export function createPidTracer(OPS: Record<string, number>, base: number[]): { 
     last = i;
     const fn = list.fnArray[i];
     const args = list.argsArray[i] as unknown[] | null;
-    if (fn === OPS.save) stack.push({ m, color, fill, lw });
+    if (fn === OPS.save) stack.push({ m, color, fill, lw, dash });
     else if (fn === OPS.restore || fn === OPS.paintFormXObjectEnd) {
       const p = stack.pop();
-      if (p) ({ m, color, fill, lw } = p);
+      if (p) ({ m, color, fill, lw, dash } = p);
     } else if (fn === OPS.transform) m = mul(m, args as M);
     else if (fn === OPS.paintFormXObjectBegin) {
-      stack.push({ m, color, fill, lw });
+      stack.push({ m, color, fill, lw, dash });
       if (args?.[0]) m = mul(m, args[0] as M);
     } else if (fn === OPS.setLineWidth) lw = (args as number[])[0];
+    else if (fn === OPS.setDash) dash = Boolean((args as [ArrayLike<number>])[0]?.length);
     else if (fn === OPS.setStrokeRGBColor) color = String((args as string[])[0]).toLowerCase();
     else if (fn === OPS.setFillRGBColor) fill = String((args as string[])[0]).toLowerCase();
     else if (fn === OPS.constructPath) {
