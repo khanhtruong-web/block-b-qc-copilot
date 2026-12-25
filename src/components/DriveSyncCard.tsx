@@ -2,7 +2,7 @@
 
 import { Cloud, CloudUpload, ExternalLink, LogIn, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import { CARD, Fold } from '@/components/ui';
-import { DRIVE_API_ENABLE_URL, DriveManifest, DriveSessionInfo, DriveSyncPrefs } from '@/lib/drive-sync';
+import { DRIVE_API_ENABLE_URL, DriveManifest, DriveSessionInfo, DriveSyncPrefs, getEffectiveLinkedFolders } from '@/lib/drive-sync';
 
 interface Props {
   session: DriveSessionInfo;
@@ -52,6 +52,7 @@ export default function DriveSyncCard({
   const drivePackCount = manifest
     ? Object.values(manifest.packs).filter((x) => !x.deleted && Boolean(x.packFileId)).length
     : 0;
+  const linkedFolderCount = session.authenticated ? getEffectiveLinkedFolders(manifest).length : 0;
   const needsApiEnable = /Google Drive API chưa được bật/i.test(syncError);
 
   if (session.authenticated && session.user) {
@@ -74,7 +75,7 @@ export default function DriveSyncCard({
               {session.user.name} ({session.user.email})
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Thư mục Drive: <b>Block_B_QC_Sync</b> · {drivePackCount} gói trên Drive
+              Thư mục đồng bộ: <b>Block_B_QC_Sync</b> · {drivePackCount} gói trên Drive · {linkedFolderCount} kho PDF đã link
               {lastSyncedAt ? ` · Đồng bộ lúc ${new Date(lastSyncedAt).toLocaleTimeString('vi-VN')}` : ''}
             </p>
           </div>
@@ -213,7 +214,7 @@ export default function DriveSyncCard({
           <p className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-800" aria-hidden />
             <span>
-              App dùng chung <b>không cần đăng nhập</b> — dữ liệu mặc định lưu 100% offline trên máy này. Chức năng này dành riêng cho tài khoản Gmail được cấp quyền để đồng bộ gói test pack giữa máy tính và điện thoại qua Google Drive cá nhân (phạm vi <code>drive.file</code>).
+              App dùng chung <b>không cần đăng nhập</b> — dữ liệu mặc định lưu 100% offline trên máy này. Chức năng này dành riêng cho tài khoản Gmail được cấp quyền để đồng bộ gói test pack vào <b>Block_B_QC_Sync</b> (<code>drive.file</code>) và đọc kho PDF Test Package sẵn có trên Drive (<code>drive.readonly</code>, chỉ đọc — không sửa/xoá file gốc).
             </span>
           </p>
 

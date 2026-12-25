@@ -57,18 +57,29 @@ import {
 import {
   DEFAULT_DRIVE_PREFS,
   DriveAuthError,
+  DriveLinkedPdf,
   DriveManifest,
   DrivePackEntry,
   DriveSessionInfo,
   DriveSyncPrefs,
+  LinkedDriveFolder,
+  LinkedPdfSourceRef,
+  addLinkedDriveFolder,
   deletePackOnDrive,
+  downloadLinkedPdfAsFile,
   downloadPackFromDrive,
+  getEffectiveLinkedFolders,
+  loadCachedLinkedPdfs,
   loadCachedManifest,
   loadDriveManifest,
   loadDrivePrefs,
   logoutDrive,
+  rememberLinkedPdfSource,
+  removeLinkedDriveFolder,
   restoreFirebaseDriveSession,
+  saveCachedLinkedPdfs,
   saveDrivePrefs,
+  scanLinkedDriveFolders,
   signInGoogleDrive,
   syncPackState,
   uploadPackToDrive,
@@ -190,6 +201,14 @@ export default function QcCopilotApp() {
   const [driveBusyText, setDriveBusyText] = useState('');
   const [driveError, setDriveError] = useState('');
   const [driveLastSyncedAt, setDriveLastSyncedAt] = useState('');
+  const [linkedPdfs, setLinkedPdfs] = useState<DriveLinkedPdf[]>([]);
+  const [linkedScanText, setLinkedScanText] = useState('');
+  const [linkedScanError, setLinkedScanError] = useState('');
+
+  const linkedFolders = useMemo(
+    () => (driveSession.authenticated ? getEffectiveLinkedFolders(driveManifest) : []),
+    [driveSession.authenticated, driveManifest]
+  );
 
   const [layers, setLayers] = useState<Layer[]>([]);
   const serial = useRef(0);
@@ -291,7 +310,7 @@ export default function QcCopilotApp() {
   }, []);
 
   const importPdfs = useCallback(
-    async (files: File[]) => {
+    async (files: File[], linkedSource?: LinkedPdfSourceRef) => {
       if (!files.length) return;
       setBusy({ pct: 1, text: files[0].name });
       setMessage('');
@@ -327,6 +346,7 @@ export default function QcCopilotApp() {
             setBusy({ pct: Math.round(((i + 0.96) / files.length) * 100), text: 'Đang lưu vào máy' });
             await savePdf(pack.id, file);
             await saveTestPack(next);
+            if (linkedSource) rememberLinkedPdfSource(next.id, linkedSource);
             await replaceSheets(pack.id, found);
             await replaceTexts(pack.id, texts);
             const moved = before ? found.filter((s) => before.has(s.isoDrawing) && before.get(s.isoDrawing) !== s.rev) : [];
@@ -545,6 +565,44 @@ export default function QcCopilotApp() {
     setA12(a12All);
   }, []);
 
+  const scanLinkedFoldersNow = useCallback(
+    async (foldersOverride?: LinkedDriveFolder[], interactive = false) => {
+      if (!onlineRef.current) return;
+      if (interactive) {
+        const ok = await ensureDriveConnected(false);
+        if (!ok) return;
+      } else if (!driveSessionRef.current.authenticated || !driveSessionRef.current.driveReady) {
+        return;
+      }
+      const folders = foldersOverride ?? getEffectiveLinkedFolders(driveManifestRef.current);
+      if (!folders.length) {
+        setLinkedPdfs([]);
+        saveCachedLinkedPdfs([]);
+        setLinkedScanError('');
+        return;
+      }
+      setLinkedScanError('');
+      setLinkedScanText('Đang quét thư mục PDF trên Google Drive…');
+      try {
+        const res = await scanLinkedDriveFolders(folders, (t) => setLinkedScanText(t));
+        setLinkedPdfs(res.pdfs);
+        if (res.failedFolders.length) {
+          setLinkedScanError(`Không mở được thư mục: ${res.failedFolders.join(', ')} (kiểm tra quyền chia sẻ với Gmail đang đăng nhập).`);
+        }
+      } catch (e) {
+        if (e instanceof DriveAuthError) {
+          setDriveSession((s) => ({ ...s, driveReady: false }));
+          setLinkedScanError(errorText(e));
+        } else {
+          setLinkedScanError(`Chưa quét được thư mục Drive: ${errorText(e)}`);
+        }
+      } finally {
+        setLinkedScanText('');
+      }
+    },
+    [ensureDriveConnected]
+  );
+
   const refreshDrive = useCallback(
     async (syncStates = true, interactive = false) => {
       if (!onlineRef.current) return;
@@ -572,13 +630,15 @@ export default function QcCopilotApp() {
         }
         const now = new Date().toISOString();
         setDriveLastSyncedAt(now);
+        // Quét luôn các thư mục PDF Test Package đã gắn link (chỉ đọc, không chặn đồng bộ chính nếu lỗi)
+        await scanLinkedFoldersNow(getEffectiveLinkedFolders(manifest), false);
       } catch (e) {
         handleDriveError(e, 'Đồng bộ Google Drive lỗi');
       } finally {
         setDriveBusyText('');
       }
     },
-    [ensureDriveConnected, handleDriveError, reloadActiveStateFromDb]
+    [ensureDriveConnected, handleDriveError, reloadActiveStateFromDb, scanLinkedFoldersNow]
   );
 
   const onDriveLogin = async (selectAccount = false) => {
@@ -704,10 +764,66 @@ export default function QcCopilotApp() {
     setToast(`Đã đẩy xong ${todo.length} gói lên Google Drive.`);
   };
 
+  const onAddLinkedFolder = async (urlOrId: string) => {
+    if (!onlineRef.current) throw new Error('Máy đang offline — cần kết nối mạng để gắn thư mục Google Drive.');
+    const ok = await ensureDriveConnected(false);
+    if (!ok) throw new Error('Chưa kết nối được Google Drive.');
+    const { manifest: next, folder } = await addLinkedDriveFolder(urlOrId);
+    setDriveManifest(next);
+    setToast(`Đã gắn thư mục "${folder.name}" từ Google Drive.`);
+    await scanLinkedFoldersNow(getEffectiveLinkedFolders(next), false);
+  };
+
+  const onRemoveLinkedFolder = async (folderId: string) => {
+    if (!onlineRef.current) return;
+    const ok = await ensureDriveConnected(false);
+    if (!ok) return;
+    try {
+      const next = await removeLinkedDriveFolder(folderId);
+      setDriveManifest(next);
+      setLinkedPdfs((prev) => {
+        const kept = prev.filter((x) => x.rootFolderId !== folderId);
+        saveCachedLinkedPdfs(kept);
+        return kept;
+      });
+      setToast('Đã gỡ liên kết thư mục khỏi app (file gốc trên Google Drive giữ nguyên).');
+    } catch (e) {
+      setLinkedScanError(`Chưa gỡ được thư mục: ${errorText(e)}`);
+    }
+  };
+
+  const onImportLinkedPdf = async (pdf: DriveLinkedPdf) => {
+    if (!onlineRef.current) return;
+    const ok = await ensureDriveConnected(false);
+    if (!ok) return;
+    setBusy({ pct: 2, text: `Đang tải ${pdf.name} từ Google Drive…` });
+    setMessage('');
+    setLinkedScanError('');
+    try {
+      await settled();
+      const file = await downloadLinkedPdfAsFile(pdf, (pct) =>
+        setBusy({ pct: Math.max(2, Math.round(pct * 0.35)), text: `Đang tải ${pdf.name} từ Drive (${pct}%)…` })
+      );
+      await importPdfs([file], { fileId: pdf.fileId, name: pdf.name, rootFolderId: pdf.rootFolderId });
+      setToast(`Đã nạp ${pdf.name} từ thư mục Drive — đang dựng bản vẽ & tự đồng bộ sang Block_B_QC_Sync.`);
+    } catch (e) {
+      if (e instanceof DriveAuthError) {
+        setDriveSession((s) => ({ ...s, driveReady: false }));
+      }
+      const msg = errorText(e);
+      setLinkedScanError(`Không nạp được ${pdf.name}: ${msg}`);
+      setMessage(`Không tải được ${pdf.name} từ Google Drive: ${msg}`);
+      setBusy(null);
+    }
+  };
+
   const onDriveLogout = async () => {
     await logoutDrive().catch(() => undefined);
     setDriveSession({ configured: true, authenticated: false, driveReady: false });
     setDriveManifest(null);
+    setLinkedPdfs([]);
+    setLinkedScanText('');
+    setLinkedScanError('');
     setDriveError('');
     setDriveBusyText('');
     setToast('Đã đăng xuất Google Drive. Dữ liệu trên máy vẫn giữ nguyên để dùng offline.');
@@ -797,6 +913,7 @@ export default function QcCopilotApp() {
           if (session.authenticated) {
             const cachedM = loadCachedManifest();
             if (cachedM) setDriveManifest(cachedM);
+            setLinkedPdfs(loadCachedLinkedPdfs());
           }
           if (error) {
             setDriveError(error);
@@ -1252,9 +1369,17 @@ export default function QcCopilotApp() {
             lastBackupAt={active ? backups[active.id] : undefined}
             lastDriveSyncAt={active ? driveSyncs[active.id] : undefined}
             driveAuthenticated={driveSession.authenticated}
+            driveReady={driveSession.driveReady}
             drivePacks={driveManifest?.packs}
             driveBusyText={driveBusyText}
+            linkedFolders={linkedFolders}
+            linkedPdfs={linkedPdfs}
+            linkedScanText={linkedScanText}
+            linkedScanError={linkedScanError}
             online={online}
+            onDriveReconnect={() => {
+              onDriveLogin(false).catch(() => undefined);
+            }}
             onDownloadDrivePack={(entry) => {
               downloadFromDrive(entry).catch(failSave);
             }}
@@ -1263,6 +1388,14 @@ export default function QcCopilotApp() {
             }}
             onRefreshDrive={() => {
               refreshDrive(true, true).catch(() => undefined);
+            }}
+            onScanLinkedFolders={() => {
+              scanLinkedFoldersNow(undefined, true).catch(() => undefined);
+            }}
+            onAddLinkedFolder={onAddLinkedFolder}
+            onRemoveLinkedFolder={onRemoveLinkedFolder}
+            onImportLinkedPdf={(pdf) => {
+              onImportLinkedPdf(pdf).catch(() => undefined);
             }}
             onFinding={openFinding}
             onPage={openPage}

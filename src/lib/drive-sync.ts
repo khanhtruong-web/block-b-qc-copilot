@@ -1,8 +1,10 @@
 /**
- * Đồng bộ Google Drive 3 tầng trực tiếp từ trình duyệt ↔ Google Drive API (scope drive.file).
- *  - Tầng 1: Block_B_QC_Sync/manifest.json (~2 KB) — danh mục gói trên Drive
- *  - Tầng 2: Block_B_QC_Sync/packs/<id>.qcpack — bản vẽ đã bóc & dựng sẵn ảnh WebP (đẩy 1 lần từ PC)
- *  - Tầng 3: Block_B_QC_Sync/states/<id>.state.json + photos/<photo>.webp — trạng thái kiểm siêu nhẹ đồng bộ 2 chiều
+ * Đồng bộ Google Drive 3 tầng + Thư mục Test Package PDF có sẵn trực tiếp từ trình duyệt ↔ Google Drive API:
+ *  - Quyền drive.file: đọc/ghi riêng thư mục Block_B_QC_Sync do app tạo
+ *    + Tầng 1: Block_B_QC_Sync/manifest.json (~2 KB) — danh mục gói & thư mục đã link
+ *    + Tầng 2: Block_B_QC_Sync/packs/<id>.qcpack — bản vẽ đã bóc & dựng sẵn ảnh WebP (đẩy 1 lần từ PC)
+ *    + Tầng 3: Block_B_QC_Sync/states/<id>.state.json + photos/<photo>.webp — trạng thái kiểm siêu nhẹ đồng bộ 2 chiều
+ *  - Quyền drive.readonly: CHỈ ĐỌC các thư mục PDF Test Package người dùng gắn link (hỗ trợ nhiều thư mục & quét đệ quy thư mục con).
  *
  * Người dùng không đăng nhập hoàn toàn không gọi module này.
  */
@@ -56,6 +58,41 @@ const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 const ROOT_FOLDER = 'Block_B_QC_Sync';
 const PREFS_KEY = 'block_b_qc_drive_prefs_v1';
 const MANIFEST_CACHE_KEY = 'block_b_qc_drive_manifest_cache_v1';
+const LINKED_PDFS_CACHE_KEY = 'block_b_qc_drive_linked_pdfs_cache_v1';
+const LINKED_SOURCE_MAP_KEY = 'block_b_qc_drive_linked_sources_v1';
+
+/** Thư mục Test Package mặc định của chủ app (chỉ kích hoạt sau khi đăng nhập đúng Gmail chủ app) */
+export const DEFAULT_LINKED_FOLDERS: LinkedDriveFolder[] = [
+  {
+    id: '15W18Txhjxc6Y6l8HAP29uNZkSpndBNSX',
+    name: 'X. Test package',
+    addedAt: '2026-12-25T00:00:00.000Z',
+  },
+];
+
+export interface LinkedDriveFolder {
+  id: string;
+  name: string;
+  addedAt: string;
+}
+
+export interface DriveLinkedPdf {
+  fileId: string;
+  name: string;
+  sizeBytes: number;
+  modifiedTime?: string;
+  rootFolderId: string;
+  rootFolderName: string;
+  /** Đường dẫn thư mục con tương đối ("" nếu nằm ngay ở thư mục gốc được link) */
+  subPath: string;
+  webViewLink?: string;
+}
+
+export interface LinkedPdfSourceRef {
+  fileId: string;
+  name: string;
+  rootFolderId?: string;
+}
 
 export interface DriveSyncPrefs {
   autoUploadPacks: boolean;
@@ -99,6 +136,9 @@ export interface DrivePackEntry {
   packUpdatedAt?: string;
   pdfFileId?: string;
   pdfSizeBytes?: number;
+  /** Nếu gói được nạp từ file PDF sẵn có trong thư mục Drive đã link — KHÔNG upload trùng & KHÔNG xoá file này */
+  sourcePdfFileId?: string;
+  sourcePdfName?: string;
   stateFileId?: string;
   stateUpdatedAt?: string;
   updatedBy?: string;
@@ -110,6 +150,10 @@ export interface DriveManifest {
   v: 1;
   updatedAt: string;
   packs: Record<string, DrivePackEntry>;
+  /** Danh sách thư mục Google Drive chứa các gói Test Package PDF sẵn có (hỗ trợ nhiều thư mục) */
+  linkedFolders?: LinkedDriveFolder[];
+  /** true khi người dùng đã từng tuỳ chỉnh danh sách linkedFolders (tránh tự chèn lại mặc định nếu đã gỡ hết) */
+  linkedFoldersInitialized?: boolean;
 }
 
 export interface DrivePhotoRef extends PhotoInfo {
@@ -158,7 +202,7 @@ export function loadCachedManifest(): DriveManifest | null {
   }
 }
 
-function saveCachedManifest(manifest: DriveManifest | null): void {
+export function saveCachedManifest(manifest: DriveManifest | null): void {
   if (typeof window === 'undefined') return;
   try {
     if (manifest) window.localStorage.setItem(MANIFEST_CACHE_KEY, JSON.stringify(manifest));
@@ -166,9 +210,76 @@ function saveCachedManifest(manifest: DriveManifest | null): void {
   } catch {}
 }
 
+export function getEffectiveLinkedFolders(manifest: DriveManifest | null): LinkedDriveFolder[] {
+  if (!manifest) return DEFAULT_LINKED_FOLDERS;
+  if (Array.isArray(manifest.linkedFolders)) return manifest.linkedFolders;
+  if (manifest.linkedFoldersInitialized) return [];
+  return DEFAULT_LINKED_FOLDERS;
+}
+
+export function loadCachedLinkedPdfs(): DriveLinkedPdf[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LINKED_PDFS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as DriveLinkedPdf[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCachedLinkedPdfs(list: DriveLinkedPdf[] | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (list) window.localStorage.setItem(LINKED_PDFS_CACHE_KEY, JSON.stringify(list));
+    else window.localStorage.removeItem(LINKED_PDFS_CACHE_KEY);
+  } catch {}
+}
+
+function readLinkedSourceMap(): Record<string, LinkedPdfSourceRef> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(LINKED_SOURCE_MAP_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, LinkedPdfSourceRef>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function rememberLinkedPdfSource(packId: string, ref: LinkedPdfSourceRef): void {
+  if (typeof window === 'undefined' || !packId || !ref.fileId) return;
+  try {
+    const map = readLinkedSourceMap();
+    map[packId] = ref;
+    window.localStorage.setItem(LINKED_SOURCE_MAP_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export function getLinkedPdfSource(packId: string): LinkedPdfSourceRef | undefined {
+  return readLinkedSourceMap()[packId];
+}
+
+/** Tách Google Drive Folder ID từ nhiều dạng link (folders/..., open?id=..., hoặc ID trực tiếp) */
+export function extractDriveFolderId(input: string): string | null {
+  const raw = input.trim();
+  if (!raw) return null;
+  const patterns = [
+    /\/folders\/([a-zA-Z0-9_-]{10,})/,
+    /[?&]id=([a-zA-Z0-9_-]{10,})/,
+    /^([a-zA-Z0-9_-]{15,})$/,
+  ];
+  for (const re of patterns) {
+    const m = raw.match(re);
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+
 export async function logoutDrive(): Promise<void> {
   resetDriveClientCache();
   saveCachedManifest(null);
+  saveCachedLinkedPdfs(null);
   await signOutFirebaseDrive();
 }
 
@@ -194,6 +305,12 @@ async function driveFetch(url: string, init: RequestInit = {}): Promise<Response
     if (/accessNotConfigured|has not been used in project|is disabled/i.test(text)) {
       throw new Error(
         `Google Drive API chưa được bật trong Google Cloud project ops-findings-tracker. Vào bật tại: ${DRIVE_API_ENABLE_URL}`
+      );
+    }
+    if (/insufficientPermissions|insufficient authentication scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(text)) {
+      clearDriveAccessToken();
+      throw new DriveAuthError(
+        'Cần cấp thêm quyền chỉ-đọc Google Drive để xem thư mục Test Package đã link. Bấm "Kết nối lại Google Drive" rồi chọn Cho phép.'
       );
     }
   }
@@ -335,7 +452,7 @@ async function downloadJson<T>(fileId: string): Promise<T | null> {
 }
 
 async function downloadBlob(fileId: string, onProgress?: (pct: number) => void): Promise<Blob> {
-  const res = await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`);
+  const res = await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`);
   if (!res.ok) throw new Error(`Không tải được file từ Drive (${res.status})`);
   const total = Number(res.headers.get('Content-Length') ?? 0);
   if (!res.body || !total || !onProgress) {
@@ -397,10 +514,282 @@ async function updateManifestEntry(
       ...manifest.packs,
       [packId]: updater(manifest.packs[packId]),
     },
+    linkedFolders: manifest.linkedFolders,
+    linkedFoldersInitialized: manifest.linkedFoldersInitialized,
   };
   await uploadJsonFile('manifest.json', root, next, fileId);
   saveCachedManifest(next);
   return next;
+}
+
+/* ---------------- Thư mục Test Package sẵn có trên Google Drive (nhiều thư mục + quét đệ quy) ---------------- */
+
+export async function addLinkedDriveFolder(inputUrlOrId: string): Promise<{ manifest: DriveManifest; folder: LinkedDriveFolder }> {
+  const folderId = extractDriveFolderId(inputUrlOrId);
+  if (!folderId) {
+    throw new Error('Link thư mục Google Drive không hợp lệ. Dán nguyên link dạng https://drive.google.com/drive/folders/... hoặc ID thư mục.');
+  }
+  const metaRes = await driveFetch(
+    `${DRIVE_API}/files/${encodeURIComponent(folderId)}?fields=id,name,mimeType,trashed&supportsAllDrives=true`
+  );
+  if (metaRes.status === 404) {
+    throw new Error('Không tìm thấy thư mục này trên Google Drive (hoặc tài khoản Gmail hiện tại chưa có quyền truy cập).');
+  }
+  if (!metaRes.ok) {
+    throw new Error(`Không đọc được thông tin thư mục trên Drive (${metaRes.status})`);
+  }
+  const meta = (await metaRes.json()) as { id: string; name?: string; mimeType?: string; trashed?: boolean };
+  if (meta.trashed) {
+    throw new Error('Thư mục này đang nằm trong Thùng rác Google Drive.');
+  }
+  if (meta.mimeType !== 'application/vnd.google-apps.folder') {
+    throw new Error('Link này không phải là một thư mục Google Drive.');
+  }
+
+  const { root } = await ensureFolders();
+  const { manifest, fileId } = await loadDriveManifest();
+  const current = getEffectiveLinkedFolders(manifest);
+  const now = new Date().toISOString();
+  const folder: LinkedDriveFolder = {
+    id: meta.id,
+    name: (meta.name || 'Thư mục Test Package').trim(),
+    addedAt: now,
+  };
+  const deduped = [folder, ...current.filter((f) => f.id !== folder.id)];
+  const next: DriveManifest = {
+    v: 1,
+    updatedAt: now,
+    packs: manifest.packs,
+    linkedFolders: deduped,
+    linkedFoldersInitialized: true,
+  };
+  await uploadJsonFile('manifest.json', root, next, fileId);
+  saveCachedManifest(next);
+  return { manifest: next, folder };
+}
+
+export async function removeLinkedDriveFolder(folderId: string): Promise<DriveManifest> {
+  const { root } = await ensureFolders();
+  const { manifest, fileId } = await loadDriveManifest();
+  const current = getEffectiveLinkedFolders(manifest);
+  const now = new Date().toISOString();
+  const next: DriveManifest = {
+    v: 1,
+    updatedAt: now,
+    packs: manifest.packs,
+    linkedFolders: current.filter((f) => f.id !== folderId),
+    linkedFoldersInitialized: true,
+  };
+  await uploadJsonFile('manifest.json', root, next, fileId);
+  saveCachedManifest(next);
+  return next;
+}
+
+interface RawDriveNode {
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: string;
+  modifiedTime?: string;
+  parents?: string[];
+  webViewLink?: string;
+  shortcutDetails?: { targetId?: string; targetMimeType?: string };
+}
+
+/**
+ * Quét đệ quy toàn bộ file PDF trong các thư mục Google Drive đã link (gộp nhiều thư mục con mỗi lần gọi API để chạy nhanh).
+ * Chỉ sử dụng quyền đọc (drive.readonly), tuyệt đối không sửa/xoá dữ liệu gốc của người dùng.
+ */
+export async function scanLinkedDriveFolders(
+  folders: LinkedDriveFolder[],
+  onProgress?: (text: string) => void
+): Promise<{ pdfs: DriveLinkedPdf[]; scannedFolders: number; failedFolders: string[] }> {
+  const pdfMap = new Map<string, DriveLinkedPdf>();
+  const failedFolders: string[] = [];
+  let scannedFolders = 0;
+
+  const FOLDER_MIME = 'application/vnd.google-apps.folder';
+  const PDF_MIME = 'application/pdf';
+  const SHORTCUT_MIME = 'application/vnd.google-apps.shortcut';
+  const MAX_SUBFOLDERS = 200;
+  const BATCH_SIZE = 10;
+
+  for (const rootFolder of folders) {
+    let rootName = rootFolder.name;
+    // Kiểm tra quyền truy cập và cập nhật tên thật của thư mục gốc
+    try {
+      const mRes = await driveFetch(
+        `${DRIVE_API}/files/${encodeURIComponent(rootFolder.id)}?fields=id,name,mimeType,trashed&supportsAllDrives=true`
+      );
+      if (!mRes.ok) {
+        failedFolders.push(rootFolder.name || rootFolder.id);
+        continue;
+      }
+      const mData = (await mRes.json()) as { name?: string; trashed?: boolean };
+      if (mData.trashed) {
+        failedFolders.push(rootFolder.name || rootFolder.id);
+        continue;
+      }
+      if (mData.name) rootName = mData.name;
+    } catch (e) {
+      if (e instanceof DriveAuthError) throw e;
+      failedFolders.push(rootFolder.name || rootFolder.id);
+      continue;
+    }
+
+    const visited = new Set<string>([rootFolder.id]);
+    const queue: { id: string; subPath: string }[] = [{ id: rootFolder.id, subPath: '' }];
+
+    while (queue.length > 0 && scannedFolders < MAX_SUBFOLDERS) {
+      const batch = queue.splice(0, BATCH_SIZE);
+      scannedFolders += batch.length;
+      const pathById = new Map(batch.map((b) => [b.id, b.subPath]));
+      onProgress?.(`Đang quét "${rootName}" (${scannedFolders} thư mục, ${pdfMap.size} PDF)…`);
+
+      const parentClause = batch.map((b) => `'${escQ(b.id)}' in parents`).join(' or ');
+      const q = `(${parentClause}) and trashed = false and (mimeType = '${FOLDER_MIME}' or mimeType = '${PDF_MIME}' or mimeType = '${SHORTCUT_MIME}')`;
+      let pageToken = '';
+      do {
+        const params = new URLSearchParams({
+          q,
+          fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,parents,webViewLink,shortcutDetails(targetId,targetMimeType))',
+          pageSize: '200',
+          supportsAllDrives: 'true',
+          includeItemsFromAllDrives: 'true',
+          orderBy: 'folder,name',
+        });
+        if (pageToken) params.set('pageToken', pageToken);
+        const res = await driveFetch(`${DRIVE_API}/files?${params.toString()}`);
+        if (!res.ok) throw new Error(`Không quét được thư mục "${rootName}" (${res.status})`);
+        const data = (await res.json()) as { nextPageToken?: string; files?: RawDriveNode[] };
+
+        for (const f of data.files ?? []) {
+          const parentId = f.parents?.find((pid) => pathById.has(pid));
+          const parentSubPath = parentId ? (pathById.get(parentId) ?? '') : '';
+
+          if (f.mimeType === FOLDER_MIME) {
+            if (!visited.has(f.id) && visited.size < MAX_SUBFOLDERS) {
+              visited.add(f.id);
+              queue.push({ id: f.id, subPath: parentSubPath ? `${parentSubPath} / ${f.name}` : f.name });
+            }
+            continue;
+          }
+
+          if (f.mimeType === SHORTCUT_MIME && f.shortcutDetails?.targetId) {
+            const targetId = f.shortcutDetails.targetId;
+            const targetMime = f.shortcutDetails.targetMimeType;
+            if (targetMime === FOLDER_MIME) {
+              if (!visited.has(targetId) && visited.size < MAX_SUBFOLDERS) {
+                visited.add(targetId);
+                queue.push({ id: targetId, subPath: parentSubPath ? `${parentSubPath} / ${f.name}` : f.name });
+              }
+            } else if (targetMime === PDF_MIME && !pdfMap.has(targetId)) {
+              pdfMap.set(targetId, {
+                fileId: targetId,
+                name: f.name.toLowerCase().endsWith('.pdf') ? f.name : `${f.name}.pdf`,
+                sizeBytes: Number(f.size ?? 0),
+                modifiedTime: f.modifiedTime,
+                rootFolderId: rootFolder.id,
+                rootFolderName: rootName,
+                subPath: parentSubPath,
+                webViewLink: f.webViewLink,
+              });
+            }
+            continue;
+          }
+
+          if (f.mimeType === PDF_MIME && !pdfMap.has(f.id)) {
+            pdfMap.set(f.id, {
+              fileId: f.id,
+              name: f.name,
+              sizeBytes: Number(f.size ?? 0),
+              modifiedTime: f.modifiedTime,
+              rootFolderId: rootFolder.id,
+              rootFolderName: rootName,
+              subPath: parentSubPath,
+              webViewLink: f.webViewLink,
+            });
+          }
+        }
+        pageToken = data.nextPageToken ?? '';
+      } while (pageToken);
+    }
+  }
+
+  const pdfs = [...pdfMap.values()].sort((a, b) => {
+    const byRoot = a.rootFolderName.localeCompare(b.rootFolderName, undefined, { numeric: true });
+    if (byRoot !== 0) return byRoot;
+    const bySub = a.subPath.localeCompare(b.subPath, undefined, { numeric: true });
+    if (bySub !== 0) return bySub;
+    return a.name.localeCompare(b.name, undefined, { numeric: true });
+  });
+
+  saveCachedLinkedPdfs(pdfs);
+  return { pdfs, scannedFolders, failedFolders };
+}
+
+export async function downloadLinkedPdfAsFile(
+  pdf: DriveLinkedPdf,
+  onProgress?: (pct: number) => void
+): Promise<File> {
+  const blob = await downloadBlob(pdf.fileId, onProgress);
+  const safeFileName = pdf.name.toLowerCase().endsWith('.pdf') ? pdf.name : `${pdf.name}.pdf`;
+  return new File([blob], safeFileName, { type: 'application/pdf' });
+}
+
+const normCode = (s: string) =>
+  s
+    .replace(/\.pdf$/i, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '');
+
+export type LinkedPdfMatch =
+  | { status: 'LOCAL'; localPackId: string; testPackNo: string }
+  | { status: 'SYNCED'; driveEntry: DrivePackEntry }
+  | { status: 'RAW_PDF' };
+
+/** Đối chiếu một file PDF trong thư mục Drive đã link với các gói trên máy và các gói đã bóc sẵn trên Block_B_QC_Sync */
+export function matchLinkedPdfStatus(
+  pdf: DriveLinkedPdf,
+  localPacks: Pick<TestPackData, 'id' | 'fileName' | 'cover'>[],
+  drivePacks?: Record<string, DrivePackEntry>
+): LinkedPdfMatch {
+  const stem = normCode(pdf.name);
+  const entries = Object.values(drivePacks ?? {}).filter((e) => !e.deleted && Boolean(e.packFileId));
+
+  // 1. Ưu tiên khớp chính xác theo sourcePdfFileId (tuyệt đối chính xác 100%)
+  const byFileId = entries.find((e) => e.sourcePdfFileId === pdf.fileId);
+  if (byFileId) {
+    const localHit = localPacks.find((p) => p.id === byFileId.id);
+    if (localHit) return { status: 'LOCAL', localPackId: localHit.id, testPackNo: localHit.cover.testPackNo };
+    return { status: 'SYNCED', driveEntry: byFileId };
+  }
+
+  // 2. Khớp theo tên file hoặc mã testPackNo trên máy
+  for (const p of localPacks) {
+    const pCode = normCode(p.cover.testPackNo);
+    const pFile = normCode(p.fileName || '');
+    if (
+      (pFile && pFile === stem) ||
+      (pCode.length >= 6 && (stem === pCode || stem.startsWith(pCode) || pCode.startsWith(stem)))
+    ) {
+      return { status: 'LOCAL', localPackId: p.id, testPackNo: p.cover.testPackNo };
+    }
+  }
+
+  // 3. Khớp theo mã testPackNo trên Block_B_QC_Sync (đã bóc sẵn từ máy tính)
+  for (const e of entries) {
+    const eCode = normCode(e.testPackNo);
+    const eSrc = normCode(e.sourcePdfName || '');
+    if (
+      (eSrc && eSrc === stem) ||
+      (eCode.length >= 6 && (stem === eCode || stem.startsWith(eCode) || eCode.startsWith(stem)))
+    ) {
+      return { status: 'SYNCED', driveEntry: e };
+    }
+  }
+
+  return { status: 'RAW_PDF' };
 }
 
 /* ---------------- Trộn trạng thái 2 chiều không mất dữ liệu ---------------- */
@@ -641,7 +1030,14 @@ export async function uploadPackToDrive(
 
   let pdfFileId = prev?.pdfFileId;
   let pdfSizeBytes = prev?.pdfSizeBytes;
-  if (opts.includePdf) {
+  const linkedSource = getLinkedPdfSource(pack.id);
+  const sourcePdfFileId = linkedSource?.fileId ?? prev?.sourcePdfFileId;
+  const sourcePdfName = linkedSource?.name ?? prev?.sourcePdfName;
+
+  // Nếu gói xuất phát từ file PDF đã có sẵn trong thư mục Drive được link -> trỏ thẳng về file đó, KHÔNG upload trùng lặp!
+  if (sourcePdfFileId) {
+    pdfFileId = sourcePdfFileId;
+  } else if (opts.includePdf) {
     const pdf = await getPdf(pack.id);
     if (pdf) {
       step(72, `Đang đẩy kèm PDF gốc (${(pdf.size / 1e6).toFixed(1)} MB)…`);
@@ -675,6 +1071,8 @@ export async function uploadPackToDrive(
     packUpdatedAt: now,
     pdfFileId,
     pdfSizeBytes,
+    sourcePdfFileId,
+    sourcePdfName,
     stateFileId: st.stateFileId,
     stateUpdatedAt: st.syncedAt,
     updatedBy: opts.by,
@@ -744,10 +1142,13 @@ export async function deletePackOnDrive(packId: string): Promise<DriveManifest> 
         await deleteDriveFile(ph.driveFileId).catch(() => undefined);
       }
     }
+    // Chỉ xoá PDF nằm trong Block_B_QC_Sync/pdfs; TUYỆT ĐỐI KHÔNG xoá file PDF gốc nằm trong thư mục người dùng đã link!
+    const safeOwnedPdfId =
+      entry.pdfFileId && entry.pdfFileId !== entry.sourcePdfFileId ? entry.pdfFileId : undefined;
     await Promise.all([
       deleteDriveFile(entry.packFileId).catch(() => undefined),
       deleteDriveFile(entry.stateFileId).catch(() => undefined),
-      deleteDriveFile(entry.pdfFileId).catch(() => undefined),
+      deleteDriveFile(safeOwnedPdfId).catch(() => undefined),
     ]);
   }
   const now = new Date().toISOString();

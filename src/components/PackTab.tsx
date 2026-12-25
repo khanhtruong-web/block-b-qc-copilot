@@ -3,12 +3,13 @@
 import { AlertTriangle, Box, Cloud, CloudDownload, CloudUpload, FileUp, Play, RefreshCw, Route, Search, Share2, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import AiPanel from '@/components/AiPanel';
+import DriveLinkedLibrary from '@/components/DriveLinkedLibrary';
 import PackDashboard from '@/components/PackDashboard';
 import StorageManager from '@/components/StorageManager';
 import { Bar, CARD, Fold, LazyList } from '@/components/ui';
 import { Finding } from '@/lib/cross-check';
 import type { IsoMarks } from '@/lib/db';
-import type { DrivePackEntry } from '@/lib/drive-sync';
+import type { DriveLinkedPdf, DrivePackEntry, LinkedDriveFolder } from '@/lib/drive-sync';
 import { PackContext, Phase } from '@/lib/iso-checks';
 import { runTrapEngine } from '@/lib/rules-engine';
 import type { IsoSheet } from '@/lib/iso-parser';
@@ -61,12 +62,22 @@ interface Props {
   lastBackupAt?: string;
   lastDriveSyncAt?: string;
   driveAuthenticated?: boolean;
+  driveReady?: boolean;
   drivePacks?: Record<string, DrivePackEntry>;
   driveBusyText?: string;
+  linkedFolders?: LinkedDriveFolder[];
+  linkedPdfs?: DriveLinkedPdf[];
+  linkedScanText?: string;
+  linkedScanError?: string;
   online?: boolean;
+  onDriveReconnect?: () => void;
   onDownloadDrivePack?: (entry: DrivePackEntry) => void;
   onUploadActiveToDrive?: () => void;
   onRefreshDrive?: () => void;
+  onScanLinkedFolders?: () => void;
+  onAddLinkedFolder?: (urlOrId: string) => Promise<void>;
+  onRemoveLinkedFolder?: (folderId: string) => Promise<void>;
+  onImportLinkedPdf?: (pdf: DriveLinkedPdf) => void;
   onFinding: (f: Finding) => void;
   onPage: (page: number, query?: string) => void;
   onPhase: (phase: Phase) => void;
@@ -262,6 +273,31 @@ export default function PackTab(p: Props) {
             Bản vẽ đã bóc sẵn từ máy tính — tải về mở kiểm ngay, không cần load lại PDF từ đầu.
           </p>
         </section>
+      )}
+
+      {/* Kho PDF Google Drive đã link khi chưa có gói nào trên máy */}
+      {!p.packs.length && p.driveAuthenticated && (
+        <div className="mx-auto max-w-4xl">
+          <DriveLinkedLibrary
+            authenticated={Boolean(p.driveAuthenticated)}
+            driveReady={Boolean(p.driveReady)}
+            online={Boolean(p.online)}
+            folders={p.linkedFolders ?? []}
+            pdfs={p.linkedPdfs ?? []}
+            localPacks={p.packs}
+            drivePacks={p.drivePacks}
+            scanningText={p.linkedScanText ?? ''}
+            scanError={p.linkedScanError ?? ''}
+            busy={Boolean(p.busy) || Boolean(p.driveBusyText)}
+            onReconnect={() => p.onDriveReconnect?.()}
+            onScan={() => p.onScanLinkedFolders?.()}
+            onAddFolder={(u) => (p.onAddLinkedFolder ? p.onAddLinkedFolder(u) : Promise.resolve())}
+            onRemoveFolder={(id) => (p.onRemoveLinkedFolder ? p.onRemoveLinkedFolder(id) : Promise.resolve())}
+            onOpenLocal={p.onSelect}
+            onDownloadSynced={(e) => p.onDownloadDrivePack?.(e)}
+            onImportRawPdf={(pdf) => p.onImportLinkedPdf?.(pdf)}
+          />
+        </div>
       )}
 
       {/* Bố cục chính 2 cột trên Laptop (Trái: Gói đang mở + Dashboard + Đối chiếu · Phải: Drive + Danh sách gói + Bộ nhớ) */}
@@ -559,6 +595,29 @@ export default function PackTab(p: Props) {
                   Bản vẽ đã bóc sẵn từ máy tính — tải về mở kiểm ngay, không cần load lại PDF từ đầu.
                 </p>
               </section>
+            )}
+
+            {/* Kho PDF Test Package đã gắn link trên Google Drive */}
+            {p.driveAuthenticated && (
+              <DriveLinkedLibrary
+                authenticated={Boolean(p.driveAuthenticated)}
+                driveReady={Boolean(p.driveReady)}
+                online={Boolean(p.online)}
+                folders={p.linkedFolders ?? []}
+                pdfs={p.linkedPdfs ?? []}
+                localPacks={p.packs}
+                drivePacks={p.drivePacks}
+                scanningText={p.linkedScanText ?? ''}
+                scanError={p.linkedScanError ?? ''}
+                busy={Boolean(p.busy) || Boolean(p.driveBusyText)}
+                onReconnect={() => p.onDriveReconnect?.()}
+                onScan={() => p.onScanLinkedFolders?.()}
+                onAddFolder={(u) => (p.onAddLinkedFolder ? p.onAddLinkedFolder(u) : Promise.resolve())}
+                onRemoveFolder={(id) => (p.onRemoveLinkedFolder ? p.onRemoveLinkedFolder(id) : Promise.resolve())}
+                onOpenLocal={p.onSelect}
+                onDownloadSynced={(e) => p.onDownloadDrivePack?.(e)}
+                onImportRawPdf={(pdf) => p.onImportLinkedPdf?.(pdf)}
+              />
             )}
 
             {/* Danh sách gói trên máy */}

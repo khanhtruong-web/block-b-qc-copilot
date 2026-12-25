@@ -1,6 +1,8 @@
 /**
  * Xác thực Gmail cá nhân qua Firebase Authentication (project ops-findings-tracker — Block B Piping QC PWA)
- * kèm quyền tối thiểu Google Drive (drive.file).
+ * kèm quyền Google Drive tối thiểu:
+ *  - drive.file: đọc/ghi riêng thư mục đồng bộ Block_B_QC_Sync do app tạo
+ *  - drive.readonly: CHỈ ĐỌC các thư mục PDF Test Package người dùng gắn link (tuyệt đối không sửa/xoá file gốc)
  *
  * - Người dùng chung mở link app không bị bắt đăng nhập và không tải SDK Firebase (0 chi phí hiệu năng).
  * - Chỉ email nằm trong danh sách chủ sở hữu (ALLOWED_OWNER_EMAILS) mới bật được chế độ đồng bộ Google Drive.
@@ -25,8 +27,12 @@ const DEFAULT_OWNER_EMAILS = ['khanhdcn@gmail.com'];
 const OWNER_HINT_KEY = 'bbqc_fb_owner_hint_v1';
 const OWNER_CACHE_KEY = 'bbqc_fb_owner_user_v1';
 const REDIR_FLAG_KEY = 'bbqc_fb_redir_pending_v1';
-const DRIVE_TOKEN_KEY = 'bbqc_gdrive_token_v1';
-const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+// Đổi key sang v2 khi bổ sung scope drive.readonly để token cũ (chỉ có drive.file) tự yêu cầu kết nối lại 1 lần
+const DRIVE_TOKEN_KEY = 'bbqc_gdrive_token_v2';
+export const DRIVE_SCOPES = [
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive.readonly',
+] as const;
 const TOKEN_TTL_MS = 55 * 60 * 1000; // 55 phút (Google OAuth access token sống 60 phút)
 
 export interface DriveAuthUser {
@@ -331,7 +337,7 @@ export async function signInGoogleDrive(opts?: {
   }
   const [auth, authMod] = await Promise.all([getFirebaseAuth(), import('firebase/auth')]);
   const provider = new authMod.GoogleAuthProvider();
-  provider.addScope(DRIVE_SCOPE);
+  for (const scope of DRIVE_SCOPES) provider.addScope(scope);
   const customParams: Record<string, string> = {};
   if (opts?.loginHint) customParams.login_hint = opts.loginHint;
   if (opts?.selectAccount) customParams.prompt = 'select_account';
@@ -360,7 +366,7 @@ export async function signInGoogleDrive(opts?: {
     saveCachedOwnerUser(user);
     const oauthCred = authMod.GoogleAuthProvider.credentialFromResult(cred);
     if (!oauthCred?.accessToken) {
-      throw new Error('Google chưa cấp quyền truy cập Google Drive (drive.file). Vui lòng thử lại và chọn Cho phép.');
+      throw new Error('Google chưa cấp quyền truy cập Google Drive. Vui lòng thử lại và chọn Cho phép.');
     }
     const expiresAt = saveDriveAccessToken(oauthCred.accessToken, email);
     return {
